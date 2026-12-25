@@ -10,17 +10,19 @@ products, many of them popular. Those are filled in from the CSV, whose allergen
 typed in by hand: the app reads the ingredients text as well, so it does not rely on that column.
 
   pip install pyarrow
-  python3 tools/build_products.py food.parquet products.csv.gz app/src/main/assets/products.db
+  python3 tools/build_products.py food.parquet products.csv.gz app/src/main/assets/products.bin
 
-The result is a database derived from Open Food Facts and is available under the ODbL 1.0:
+The result is a gzipped SQLite file. It is a database derived from Open Food Facts and is available under the ODbL 1.0:
 https://opendatacommons.org/licenses/odbl/1-0/
 """
 import csv
 import gzip
 import os
 import re
+import shutil
 import sqlite3
 import sys
+import tempfile
 
 import pyarrow.parquet as pq
 
@@ -106,10 +108,8 @@ def from_csv(path):
 
 
 def main(parquet, bulk_csv, target):
-    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
-    if os.path.exists(target):
-        os.remove(target)
-    db = sqlite3.connect(target)
+    work = os.path.join(tempfile.mkdtemp(), "products.db")
+    db = sqlite3.connect(work)
     # The barcode is stored as a number, so 12-digit, 13-digit and zero-padded forms of one code are the same row.
     db.executescript(
         f"""
@@ -165,7 +165,19 @@ def main(parquet, bulk_csv, target):
     db.commit()
     db.execute("VACUUM")
     db.close()
-    print(f"{len(codes)} products, {filled} of them from the CSV, {os.path.getsize(target) / 1e6:.1f} MB")
+    pack(work, target)
+    print(
+        f"{len(codes)} products, {filled} of them from the CSV, "
+        f"{os.path.getsize(work) / 1e6:.1f} MB on the phone, {os.path.getsize(target) / 1e6:.1f} MB in the app"
+    )
+    shutil.rmtree(os.path.dirname(work))
+
+
+def pack(database, target):
+    os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+    # mtime=0 keeps the file identical when the data is.
+    with open(database, "rb") as src, open(target, "wb") as raw, gzip.GzipFile("", "wb", 9, raw, mtime=0) as out:
+        shutil.copyfileobj(src, out)
 
 
 if __name__ == "__main__":
