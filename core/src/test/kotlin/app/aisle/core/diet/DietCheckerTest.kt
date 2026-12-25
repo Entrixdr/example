@@ -496,6 +496,11 @@ class DietCheckerTest {
         assertEquals(NOTHING_FOUND, finding(GLUTEN, photo("water, teff flour, rice flour, potato flour, salt.")).verdict)
     }
 
+    @Test fun `corn read as com is still corn`() {
+        assertEquals(CONFLICT, findingForWord("corn", photo("water, com starch, salt.")).verdict)
+        assertEquals(NOTHING_FOUND, finding(GLUTEN, photo("water, com flour, salt.")).verdict)
+    }
+
     @Test fun `a misread look-alike still protects the plain word`() {
         assertEquals(NOTHING_FOUND, finding(MILK, photo("water, c0conut milk, salt.")).verdict)
     }

@@ -20,9 +20,6 @@ internal class Token(
 
     /** Allergen words this could be with one misread character. Only filled for photos. */
     var misreadOf: Set<String> = emptySet()
-
-    /** True for a word on a photo that is not known, whatever it may resemble. */
-    var isUnreadable: Boolean = false
 }
 
 private val MARKS = Regex("\\p{M}+")
@@ -36,8 +33,11 @@ internal fun normalizeWord(word: String): String =
     MARKS.replace(Normalizer.normalize(word.lowercase(), Normalizer.Form.NFD), "")
         .replace("ß", "ss").replace("œ", "oe").replace("æ", "ae").replace("ø", "o")
 
-/** Undoes HTML entities and markup that turn up in crowd-sourced text, and drops soft hyphens. */
-internal fun cleanText(raw: String): String =
+/** Undoes HTML entities and markup that turn up in crowd-sourced text, and spells it in ordinary letters. */
+internal fun cleanText(raw: String): String = unescaped(raw).replace('_', ' ').trim()
+
+/** Like [cleanText], but keeps the underscores that mark allergens. */
+internal fun unescaped(raw: String): String = plainLetters(
     ENTITY.replace(raw) {
         when (it.groupValues[1]) {
             "quot" -> "\""
@@ -47,7 +47,33 @@ internal fun cleanText(raw: String): String =
             "#39" -> "'"
             else -> " "
         }
-    }.replace("\u00AD", "").replace('_', ' ').trim()
+    },
+)
+
+/** Some records set allergens in Unicode's bold letters, or mix in Cyrillic and Greek letters that look like Latin ones. */
+private fun plainLetters(text: String): String {
+    val plain = buildString(text.length) {
+        text.codePoints().forEach { c ->
+            when {
+                c == 0xAD || c in 0x200B..0x200F || c == 0x2060 || c == 0xFEFF -> Unit
+                // Raised digits and circled letters are footnote and trade marks, not part of the word before them.
+                c == 0xB2 || c == 0xB3 || c == 0xB9 || c in 0x2070..0x2089 || c in 0x2460..0x24FF -> append(' ')
+                c in 0x1D400..0x1D7FF || c in 0xFF01..0xFF5E || c in 0xFB00..0xFB06 ->
+                    append(Normalizer.normalize(String(Character.toChars(c)), Normalizer.Form.NFKC))
+                else -> appendCodePoint(c)
+            }
+        }
+    }
+    return LETTERS.replace(plain) { m ->
+        if (m.value.any(::isLatin) && !m.value.all(::isLatin)) m.value.map { LATIN_TWINS[it] ?: it }.joinToString("") else m.value
+    }
+}
+
+internal fun isLatin(c: Char): Boolean = Character.UnicodeScript.of(c.code) == Character.UnicodeScript.LATIN
+
+private val LETTERS = Regex("\\p{L}+")
+private val LATIN_TWINS: Map<Char, Char> =
+    ("АВЕКМНОРСТУХаеорсухіјѕ".toList() zip "ABEKMHOPCTYXaeopcyxijs".toList()).toMap() + ("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧο".toList() zip "ABEZHIKMNOPTYXo".toList())
 
 internal fun tokenize(text: String): List<Token> {
     val out = ArrayList<Token>()

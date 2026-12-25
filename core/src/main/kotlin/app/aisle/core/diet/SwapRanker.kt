@@ -5,11 +5,12 @@ import app.aisle.core.itemKey
 /** Picks products to offer instead of one that conflicts with someone's diet. */
 object SwapRanker {
     fun rank(profile: DietProfile, original: ProductFacts, candidates: List<ProductFacts>, limit: Int = 5): List<ProductFacts> {
-        val shelf = original.categoryTags.map { it.lowercase() }
+        val categories = original.categoryTags.map { it.lowercase() }
+        val shelf = categories.filter { it !in WIDE_CATEGORIES }.ifEmpty { categories }
         val seenBarcodes = hashSetOf(original.barcodeKey())
         val seenNames = hashSetOf(original.nameKey())
         return candidates
-            .filter { it.name.isNotBlank() && DietChecker.check(profile, it).overall == Verdict.NOTHING_FOUND }
+            .filter { it.name.isNotBlank() && (shelf.isEmpty() || closeness(shelf, it) > 0) && DietChecker.check(profile, it).overall == Verdict.NOTHING_FOUND }
             .sortedWith(compareByDescending<ProductFacts> { closeness(shelf, it) }.thenByDescending(::completeness))
             .filter { c ->
                 val newBarcode = c.barcodeKey()?.let(seenBarcodes::add) ?: true
@@ -18,6 +19,12 @@ object SwapRanker {
             }
             .take(limit.coerceAtLeast(0))
     }
+
+    /** Too wide to say that two products are alike: bread and orange juice share the first two. */
+    private val WIDE_CATEGORIES = setOf(
+        "en:plant-based-foods-and-beverages", "en:plant-based-foods", "en:beverages-and-beverages-preparations", "en:groceries", "en:frozen-foods", "en:fresh-foods", "en:fermented-foods",
+        "en:canned-foods", "en:dried-products", "en:farming-products", "en:festive-foods",
+    )
 
     /** Shared categories, each counting for more the more specific it is. */
     private fun closeness(shelf: List<String>, candidate: ProductFacts): Int {

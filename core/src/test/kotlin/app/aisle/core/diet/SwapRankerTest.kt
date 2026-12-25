@@ -48,14 +48,39 @@ class SwapRankerTest {
 
     @Test fun `closer categories come first`() {
         assertEquals(
-            listOf("Same shelf", "Sweet", "Broad", "Elsewhere"),
+            listOf("Same shelf", "Sweet", "Broad"),
             names(
-                candidate("1", "Elsewhere", categories = listOf("en:snacks")),
                 candidate("2", "Broad", categories = listOf("en:spreads")),
                 candidate("3", "Same shelf"),
                 candidate("4", "Sweet", categories = listOf("en:spreads", "en:sweet-spreads")),
             ),
         )
+    }
+
+    @Test fun `products from another category are not offered`() {
+        assertEquals(
+            listOf("Same shelf"),
+            names(
+                candidate("1", "Elsewhere", categories = listOf("en:snacks")),
+                candidate("2", "Uncategorised", categories = emptyList()),
+                candidate("3", "Same shelf"),
+            ),
+        )
+    }
+
+    @Test fun `sharing only a category as wide as plant-based foods is not the same shelf`() {
+        val bread = original.copy(categoryTags = listOf("en:plant-based-foods-and-beverages", "en:plant-based-foods", "en:breads"))
+        val offered = SwapRanker.rank(profile, bread, listOf(
+            candidate("1", "Orange juice", categories = listOf("en:plant-based-foods-and-beverages", "en:beverages")),
+            candidate("2", "Bloomer", categories = listOf("en:plant-based-foods-and-beverages", "en:plant-based-foods", "en:breads")),
+        ))
+        assertEquals(listOf("Bloomer"), offered.map { it.name })
+    }
+
+    @Test fun `without a category to go by the candidates are only checked`() {
+        val unknown = original.copy(categoryTags = emptyList())
+        val offered = SwapRanker.rank(profile, unknown, listOf(candidate("1", "Milky", ingredients = "sugar, whey"), candidate("2", "Plain")))
+        assertEquals(listOf("Plain"), offered.map { it.name })
     }
 
     @Test fun `one specific shared category beats one broad one`() {

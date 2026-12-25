@@ -5,7 +5,7 @@ internal class TextHit(val verdict: Verdict, val evidence: String)
 /** An ingredients text broken into words, with what its allergen statements and "free from" claims apply to. */
 internal class IngredientsText(raw: String, private val languageHint: String?, private val photo: Boolean) {
     private val text = cleanText(raw)
-    private val tokens = numberedAdditives(tokenize(text)).let { if (photo) it.map(Misreadings::correct) else it }
+    private val tokens = numberedAdditives(tokenize(text)).map { if (photo) Misreadings.correct(it) else it }.map(::withoutStuckNumber)
     private val english = isEnglish(tokens, languageHint)
     private val found = HashMap<Lexicon, List<Match>>()
 
@@ -15,13 +15,20 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
             if (m.kind != TermKind.LOOK_ALIKE) for (i in m.first..m.last) marks[i] = true
         }
     }
-    private val negated = BooleanArray(tokens.size).also(::markNegations)
+
+    /** The same for everything a free-from claim may be about, meat and honey included. */
+    private val claimable = allergenWord.copyOf().also { marks ->
+        for (lexicon in Lexicons.all - Lexicons.allergens.toSet()) for (m in matches(lexicon)) {
+            if (m.kind != TermKind.LOOK_ALIKE) for (i in m.first..m.last) marks[i] = true
+        }
+    }
 
     /** The "may contain" phrase each word falls under, if any. */
     private val warnedBy = arrayOfNulls<IntRange>(tokens.size)
 
-    /** Words belonging to allergen statements rather than to the list itself. */
+    /** Words belonging to claims and allergen statements rather than to the list itself. */
     private val aside = BooleanArray(tokens.size)
+    private val negated = BooleanArray(tokens.size).also { markNegations(it); markPointers(it) }
 
     init {
         markWarnings()
@@ -31,23 +38,36 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
     /** Why the absence of a match would prove nothing, or null when this is a complete, readable list. */
     val problem: String? by lazy(LazyThreadSafetyMode.NONE) {
         val words = tokens.filter { it.isWord }
-        val listed = tokens.indices.filter { tokens[it].isWord && !aside[it] && tokens[it].norm !in STATEMENT_WORDS }
+        val table = nutritionTable()
+        val listed = tokens.indices.filter {
+            tokens[it].isWord && !aside[it] && !negated[it] && !table[it] && tokens[it].norm !in STATEMENT_WORDS && tokens[it].norm !in Vocabulary.packaging
+        }
+        val isOneItem = listed.isEmpty() || (listed.first() + 1..listed.last()).none { tokens[it].startsItem }
         when {
             words.all { it.norm in Vocabulary.placeholder } || listed.isEmpty() && !isCutOff() -> NO_LIST
+            tokens.indices.count { !table[it] && tokens[it].norm in Vocabulary.nutritionTable } >= 4 -> SCRAMBLED
             !isEnglish(listed.map { tokens[it] }, languageHint) -> NOT_ENGLISH
-            tokens.count { it.norm in Vocabulary.nutritionTable } >= 4 -> SCRAMBLED
+            unreadable(raw) != null -> unreadable(raw)
             isCutOff() -> PART_MISSING
             listed.size == 1 -> SINGLE
-            listed.none { it != listed.first() && tokens[it].startsItem } &&
-                listed.any { i -> tokens[i].singulars.any { it in Vocabulary.composite } } -> SINGLE
+            isOneItem && listed.any { i -> tokens[i].singulars.any { it in Vocabulary.composite } } -> SINGLE
+            isOneItem && (listed.size >= 6 && text.lines().size < 3 || listed.size >= 4 && table.any { it }) -> RUN_ON
             else -> null
         }
     }
 
     /** The worst thing this text says about any of the [lexicons]. */
     fun find(lexicons: List<Lexicon>): TextHit? = lexicons.flatMap { lexicon ->
-        matches(lexicon).filter { it.kind != TermKind.LOOK_ALIKE && !negated[it.first] && !isSettled(it, lexicon) }
-    }.sortedBy { it.first }.map { it to verdict(it) }.maxByOrNull { it.second }?.let { (m, v) -> TextHit(v, evidence(m)) }
+        matches(lexicon).filter { it.kind != TermKind.LOOK_ALIKE && !negated[it.first] && !isSomethingElse(it, lexicon) && !isSettled(it, lexicon) }
+            .map { it to verdict(it, lexicon) }
+    }.sortedBy { it.first.first }.maxByOrNull { it.second }?.let { (m, v) -> TextHit(v, evidence(m)) }
+
+    /** What to say about a short word on a photo that may have been "egg" or "milk", or null when there is none. */
+    fun unclearWord(lexicons: List<Lexicon>): String? {
+        if (!photo) return null
+        val names = SHORT_NAMES.filterTo(HashSet()) { name -> lexicons.any { name in it.nameWords } }
+        return tokens.firstOrNull { it.isWord && Misreadings.mayBeOneOf(names, it.norm) }?.let { "A word could not be read: ${text.substring(it.start, it.end)}" }
+    }
 
     /** Whole-word search for something the user typed. */
     fun findPhrase(phrase: List<Token>): TextHit? {
@@ -63,13 +83,14 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
                         Misreadings.withinOneEdit(t.norm, phrase[k].norm).also { if (it) misread = phrase[k].norm }
                     )
             }
-            if (fits) Match(first, last, TermKind.NAMES, misread) else null
+            if (fits && !isDenied(first, last)) Match(first, last, TermKind.NAMES, misread, 0) else null
         }
         return hits.map { it to if (it.misreadAs != null || warnedBy[it.first] != null) Verdict.MAY_CONTAIN else Verdict.CONFLICT }
             .maxByOrNull { it.second }?.let { (m, v) -> TextHit(v, evidence(m)) }
     }
 
-    private class Match(val first: Int, val last: Int, val kind: TermKind, val misreadAs: String?)
+    /** [precision] counts the letters the term spells out, so that "wheatgrass" is preferred to anything with "wheat" in it. */
+    private class Match(val first: Int, val last: Int, val kind: TermKind, val misreadAs: String?, val precision: Int)
 
     private fun matches(lexicon: Lexicon): List<Match> = found.getOrPut(lexicon) {
         val all = ArrayList<Match>()
@@ -79,26 +100,66 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         all.filter { m ->
             all.none { o ->
                 o.first <= m.first && o.last >= m.last &&
-                    (o.last - o.first > m.last - m.first || o.kind == TermKind.LOOK_ALIKE && m.kind != TermKind.LOOK_ALIKE)
+                    (o.last - o.first > m.last - m.first || m.kind != TermKind.LOOK_ALIKE && (o.kind == TermKind.LOOK_ALIKE || o.precision > m.precision))
             }
         }
     }
 
     private fun matchAt(first: Int, term: Term): Match? {
         var misread: String? = null
+        var precision = 0
+        if (term.endsItem && tokens.getOrNull(first + term.words.size)?.let { it.isWord && !it.startsItem } == true) return null
         for ((k, word) in term.words.withIndex()) {
             val t = tokens[first + k]
             if (k > 0 && t.startsItem) return null
-            if (word.matches(t)) continue
+            if (word.matches(t)) {
+                precision += word.precision(t)
+                continue
+            }
             if (!word.matchesMisread(t)) return null
             misread = t.misreadOf.first { it in word.stems }
         }
-        return Match(first + term.contextWords, first + term.words.lastIndex, term.kind, misread)
+        return Match(first, first + term.words.lastIndex, term.kind, misread, precision)
     }
 
-    private fun verdict(m: Match): Verdict = when {
-        m.kind != TermKind.NAMES || m.misreadAs != null || warnedBy[m.first] != null || isImitation(m) -> Verdict.MAY_CONTAIN
-        else -> Verdict.CONFLICT
+    private fun verdict(m: Match, lexicon: Lexicon): Verdict = when {
+        m.misreadAs != null || warnedBy[m.first] != null || isImitation(m) || isFlavour(m, lexicon) -> Verdict.MAY_CONTAIN
+        m.kind == TermKind.NAMES || m.kind == TermKind.NAMED_RECIPE && !hasOwnList(m) -> Verdict.CONFLICT
+        else -> Verdict.MAY_CONTAIN
+    }
+
+    /** "prawn cocktail flavour", "roast chicken seasoning". Mustard, celery and malt flavourings really are made from the food they name. */
+    private fun isFlavour(m: Match, lexicon: Lexicon): Boolean {
+        if (!lexicon.isAnimal && lexicon !== Lexicons.treeNuts && lexicon !== Lexicons.peanuts) return false
+        val item = itemAround(m.first, m.last)
+        if ((item.first until m.first).any { tokens[it].norm == "natural" }) return false
+        val next = (m.last + 1..minOf(item.last, m.last + 4)).map { tokens[it].norm }
+        return next.takeWhile { it !in NOT_IN_A_FLAVOUR }.any { it in FLAVOURS }
+    }
+
+    /** True for a name that belongs to a plant version of the food, or to a mushroom, whatever the words between them. */
+    private fun isSomethingElse(m: Match, lexicon: Lexicon): Boolean {
+        if (lexicon === Lexicons.treeNuts || lexicon === Lexicons.molluscs) return isMushroom(m)
+        val before = (itemAround(m.first, m.last).first until m.first).map { tokens[it].norm }.takeLast(5).takeLastWhile { it !in NOT_IN_A_FLAVOUR }
+        fun says(first: String, second: String) = before.zipWithNext().any { it.first == first && it.second == second }
+        return when {
+            lexicon === Lexicons.gluten -> m.kind != TermKind.NAMES && m.kind != TermKind.AMBIGUOUS && (says("gluten", "free") || says("wheat", "free"))
+            !lexicon.isAnimal || lexicon === Lexicons.milk && m.kind == TermKind.AMBIGUOUS -> false
+            "vegan" in before || says("plant", "based") || says("alternative", "to") || says("substitute", "for") -> true
+            lexicon === Lexicons.milk -> says("dairy", "free") || says("non", "dairy")
+            lexicon === Lexicons.eggs -> false
+            else -> before.any { it in setOf("vegetarian", "veggie", "meatless", "meatfree") } || says("meat", "free")
+        }
+    }
+
+    /** "chestnut and oyster mushrooms", "mushrooms (white, chestnut)", but not "chestnut and mushroom stuffing". */
+    private fun isMushroom(m: Match): Boolean {
+        if (tokens[m.first].singulars.none { it in MUSHROOMS }) return false
+        val next = (m.last + 1..itemAround(m.first, m.last).last).map { tokens[it] }.dropWhile { it.norm == "and" || it.norm == "or" || it.singulars.any { w -> w in MUSHROOMS } }
+        val isPlainMix = tokens.getOrNull(m.last + 1)?.norm in setOf("and", "or") && tokens.getOrNull(m.last + 2)?.singulars?.contains("mushroom") == true
+        if (!isPlainMix && next.firstOrNull()?.singulars?.contains("mushroom") == true) return true
+        val outside = (m.first - 1 downTo 0).firstOrNull { tokens[it].depth < tokens[m.first].depth } ?: return false
+        return itemAround(outside, outside).any { "mushroom" in tokens[it].singulars }
     }
 
     private fun isImitation(m: Match): Boolean {
@@ -108,15 +169,18 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         return "imitation" in before || ("artificial" in before || "artificially" in before) && after.any { it.startsWith("flavo") }
     }
 
-    private fun isSettled(m: Match, lexicon: Lexicon): Boolean {
-        val item = itemAround(m.first, m.last)
-        val details = bracketAfter(item.last)
-        return when (m.kind) {
-            TermKind.RECIPE -> details.count { tokens[it].startsItem } >= 3
-            TermKind.SOURCE_UNSTATED -> (item + details).any { tokens[it].norm in lexicon.statedSources }
-            else -> false
-        }
+    private fun isSettled(m: Match, lexicon: Lexicon): Boolean = when (m.kind) {
+        // Added to wheat flour by law in the UK, so a bracket of these is not the list of what a flour was milled from.
+        TermKind.RECIPE -> hasOwnList(m) && !(tokens[m.last].norm == "flour" && detailsOf(m).any { tokens[it].norm in FLOUR_VITAMINS })
+        TermKind.NAMED_RECIPE -> hasOwnList(m) && detailsOf(m).any { tokens[it].norm in lexicon.statedSources }
+        TermKind.SOURCE_UNSTATED -> (itemAround(m.first, m.last) + detailsOf(m)).any { tokens[it].norm in lexicon.statedSources }
+        // A flavouring has to name the allergens in it, but not the meat.
+        TermKind.NAMES -> isFlavour(m, lexicon) && hasOwnList(m) && (lexicon !== Lexicons.meat || detailsOf(m).none { "flavouring" in tokens[it].singulars || "flavoring" in tokens[it].singulars })
+        else -> false
     }
+
+    private fun detailsOf(m: Match): List<Int> = bracketAfter(itemAround(m.first, m.last).last)
+    private fun hasOwnList(m: Match): Boolean = detailsOf(m).count { tokens[it].startsItem } >= 3
 
     private fun itemAround(first: Int, last: Int): IntRange {
         var s = first
@@ -152,15 +216,51 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         for (i in tokens.indices) {
             val norm = tokens[i].norm
             when {
-                norm == "non" -> if (tokens.getOrNull(i + 1)?.startsItem == false && allergenWord[i + 1]) out[i + 1] = true
+                isPromiseDenied(i) -> Unit
+                norm == "non" -> if (tokens.getOrNull(i + 1)?.startsItem == false && claimable[i + 1]) out[i + 1] = true
                 isListNegation(i) -> negateList(i + 1, out)
                 norm in NO_WORDS -> {
                     val opensSentence = i == 0 || tokens[i].sentence != tokens[i - 1].sentence
                     if (opensSentence) negateList(i + 1, out) else negateRun(skipFillers(i + 1), out)
                 }
-                (norm == "free" || norm == "frei") && !tokens[i].startsItem -> negateBefore(i, out)
+                norm in FREE && !tokens[i].startsItem -> negateBefore(i, out)
             }
         }
+    }
+
+    /** "We cannot guarantee that this is free from nuts" is the opposite of a claim. */
+    private fun isPromiseDenied(i: Int): Boolean = (i - 1 downTo maxOf(0, i - 12)).takeWhile { tokens[it].sentence == tokens[i].sentence }
+        .any { tokens[it].norm in GUARANTEES && (1..3).any { d -> tokens.getOrNull(it - d)?.norm in DENIALS } }
+
+    /** True when the words [first]..[last] are what a claim such as "no palm oil" or "palm oil free" is about. */
+    private fun isDenied(first: Int, last: Int): Boolean {
+        val free = tokens.getOrNull(last + 1)
+        if (free != null && free.norm in FREE && !free.startsItem) {
+            return !isPromiseDenied(last + 1) && tokens.getOrNull(last + 2)?.takeIf { !it.startsItem }?.norm !in NOT_A_CLAIM
+        }
+        var i = first - 1
+        while (i >= 0 && tokens[i].norm in FILLERS && !tokens[i + 1].startsItem) i--
+        return i >= 0 && !isPromiseDenied(i) && (isListNegation(i) || tokens[i].norm in NO_WORDS && !tokens[i + 1].startsItem)
+    }
+
+    /** "For allergens, including cereals containing gluten, see ingredients in bold" says where to look, not what is inside. */
+    private fun markPointers(out: BooleanArray) {
+        for (i in tokens.indices) {
+            if (tokens[i].norm != "gluten" && "gluten" !in tokens[i].misreadOf) continue
+            val lead = (i - 1 downTo maxOf(0, i - 3)).firstOrNull { reads(it, POINTER_STARTS) } ?: continue
+            if ((lead + 1 until i).none { reads(it, CEREALS) } || (maxOf(0, lead - 3) until lead).any { reads(it, CONTAIN_WORDS) }) continue
+            val around = maxOf(0, i - 12)..minOf(tokens.lastIndex, i + 12)
+            if (around.any { reads(it, EMPHASIS) } || around.any { reads(it, SEE) } && around.any { reads(it, INGREDIENTS) }) {
+                out[i] = true
+                for (k in lead..i) aside[k] = true
+            }
+        }
+    }
+
+    /** True when word [i] is one of [words], give or take a letter on a photo. */
+    private fun reads(i: Int, words: Set<String>): Boolean {
+        val norm = tokens[i].norm
+        return norm in words || photo && !Misreadings.isKnown(norm) && words.any { it.length >= 7 && Misreadings.withinOneEdit(it, Misreadings.shape(norm)) }
     }
 
     /** True at the last word of "contains no", "does not contain", "free from" and the like. */
@@ -169,8 +269,9 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         return when (tokens[i].norm) {
             "no" -> before in CONTAIN_WORDS
             "contain", "containing", "contains", "contiene", "enthalten" -> before in setOf("not", "no", "non", "never")
+            "with" -> before in MAKING && (2..3).any { tokens.getOrNull(i - it)?.norm == "not" }
             "from", "of" -> before == "free"
-            "de" -> before in setOf("libre", "exempt", "pas")
+            "de" -> before in setOf("libre", "exempt", "pas", "isento", "exento", "livre")
             "von" -> before == "frei"
             else -> false
         }
@@ -184,19 +285,27 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
 
     private fun negateRun(from: Int, out: BooleanArray) {
         var i = from
-        while (i < tokens.size && !tokens[i].startsItem && allergenWord[i]) out[i++] = true
+        while (i < tokens.size && !tokens[i].startsItem && claimable[i]) out[i++] = true
     }
 
     /**
-     * "Contains no milk, eggs or nuts." covers the whole list, but only when nothing except allergens follows until the sentence ends.
-     * Otherwise the text may have gone back to listing ingredients, so only the first food is covered.
+     * "Contains no milk, eggs, nuts or artificial colours." covers the whole list, but only when nothing except allergens and then other
+     * claims follows until the sentence ends. Otherwise the text may have gone back to listing ingredients, so only the first food is covered.
      */
     private fun negateList(from: Int, out: BooleanArray) {
         val sentence = tokens[from - 1].sentence
-        var end = from
-        while (end < tokens.size && tokens[end].sentence == sentence && (allergenWord[end] || tokens[end].norm in LIST_WORDS)) end++
+        fun runFrom(start: Int, belongs: (Int) -> Boolean): Int {
+            var end = start
+            while (end < tokens.size && tokens[end].sentence == sentence && belongs(end)) end++
+            return end
+        }
+        val foodsEnd = runFrom(from) { claimable[it] || tokens[it].norm in LIST_WORDS }
+        val end = runFrom(foodsEnd) { tokens[it].norm in CLAIMED || tokens[it].norm in LIST_WORDS }
         if (end == tokens.size || tokens[end].sentence != sentence || tokens[end].norm in CLAUSE_STARTS) {
-            for (i in from until end) if (allergenWord[i]) out[i] = true
+            for (i in from - 1 until end) {
+                aside[i] = true
+                if (claimable[i]) out[i] = true
+            }
         } else {
             negateRun(skipFillers(from), out)
         }
@@ -207,15 +316,15 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         val next = tokens.getOrNull(free + 1)?.takeIf { !it.startsItem }?.norm
         if (next in NOT_A_CLAIM) return
         var i = free - 1
-        while (i >= 0 && allergenWord[i]) {
+        while (i >= 0 && claimable[i]) {
             out[i] = true
             if (tokens[i].startsItem) return
             i--
         }
         if (next != null) return
         val item = itemAround(free, free).first
-        if ((item until free).all { allergenWord[it] || tokens[it].norm in LIST_WORDS }) {
-            for (k in item until free) if (allergenWord[k]) out[k] = true
+        if ((item until free).all { claimable[it] || tokens[it].norm in LIST_WORDS }) {
+            for (k in item until free) if (claimable[k]) out[k] = true
         }
     }
 
@@ -225,7 +334,7 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         for (i in tokens.indices) {
             val phrase = warningEndingAt(i) ?: continue
             for (k in phrase) aside[k] = true
-            if (tokens[i].norm == "present") {
+            if (tokens[i].norm in LOOKING_BACK) {
                 val item = itemAround(i, i).first
                 for (k in item until phrase.first) {
                     if (warnedBy[k] == null) warnedBy[k] = phrase
@@ -234,7 +343,7 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
                 continue
             }
             var k = i + 1
-            while (k < tokens.size && tokens[k].sentence == tokens[i].sentence && tokens[k].depth >= tokens[i].depth && !startsStatement(k)) {
+            while (k < tokens.size && tokens[k].sentence == tokens[i].sentence && tokens[k].depth >= tokens[i].depth && !startsStatement(k) && !followsSufferers(k)) {
                 if (warnedBy[k] == null) warnedBy[k] = phrase
                 aside[k] = true
                 k++
@@ -242,28 +351,44 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         }
     }
 
+    /** True for the first word after "not suitable for nut allergy sufferers" when no full stop was read. */
+    private fun followsSufferers(i: Int): Boolean =
+        tokens[i - 1].norm in ALLERGIES && !tokens[i].startsItem && tokens[i].norm !in ALLERGIES && tokens[i].norm !in STILL_WARNING
+
     /** The warning phrase whose last word is [i], such as "may contain" or "made in a facility". */
     private fun warningEndingAt(i: Int): IntRange? {
         fun word(k: Int) = tokens.getOrNull(k)?.takeIf { it.sentence == tokens[i].sentence }?.norm
         fun after(vararg words: String): IntRange? {
-            for (k in i - 1 downTo maxOf(0, i - 2)) if (word(k) in words) return k..i
+            for (k in i - 1 downTo maxOf(0, i - 3)) if (word(k) in words) return k..i
             return null
         }
+        fun sentenceHas(words: Set<String>, from: Int = 0) = tokens.indices.any { it >= from && word(it) in words }
         return when (tokens[i].norm) {
             "contain", "include" -> after("may", "can", "could", "might")
-            "present" -> if (word(i - 1) == "be") after("may") else null
+            "present" -> after("may", "can", "could", "might") ?: if (word(i - 1) in ARE && after("where") != null) i - 1..i else null
+            "handled" -> if (word(i - 1) in ARE) i - 1..i else null
+            "used" -> if (word(i + 1) == "elsewhere" || word(i - 1) in ARE && sentenceHas(FACILITIES + LOOSE_FACILITIES, i)) i..i else null
             "contenir" -> after("peut", "peuvent")
             "contener", "tener" -> after("puede", "pueden")
             "contenere" -> after("puo", "possono")
-            "traces", "trazas", "tracce", "spuren" -> i..i
+            "conter" -> after("pode", "podem")
+            "traces", "trazas", "tracce", "spuren", "vestigios", "contaminated" -> i..i
             "trace" -> if (word(i + 1) in setOf("of", "amounts")) i..i else null
-            "kann", "konnen" -> if ((i + 1 until tokens.size).any { word(it) == "enthalten" }) i..i else null
-            "for" -> if (word(i - 1) == "suitable" && word(i - 2) == "not") i - 2..i else if (word(i - 1) == "unsuitable") i - 1..i else null
-            "guarantee" -> after("cannot", "not")
+            "kann", "konnen" -> if (sentenceHas(setOf("enthalten"), i + 1)) i..i else null
+            "suitable" -> if (word(i + 1) == "for") null else after("not")
+            "for" -> when (word(i - 1)) {
+                "suitable", "recommended" -> (2..4).firstOrNull { word(i - it) == "not" }?.let { i - it..i }
+                "unsuitable" -> i - 1..i
+                "not" -> if (sentenceHas(ALLERGIES, i)) i - 1..i else null
+                else -> null
+            }
+            "to", "aux", "au", "a", "al" -> if (word(i - 1)?.startsWith("allerg") == true) i - 1..i else null
+            "guarantee", "guaranteed" -> after("cannot", "not", "t", "unable")
             "contact", "contamination" -> after("cross")
             in FACILITIES -> facilityPhrase(i, ::word)
             in LOOSE_FACILITIES -> if ((1..3).any { word(i - it) in setOf("in", "at", "same", "shared") }) facilityPhrase(i, ::word) else null
             "line", "lines" -> if ((1..3).any { word(i - it) in setOf("production", "processing", "packing", "packaging", "same", "shared", "on") }) facilityPhrase(i, ::word) else null
+            in HANDLING -> after("also") ?: after("we", "our").takeIf { sentenceHas(FACILITIES + LOOSE_FACILITIES) }
             else -> null
         }
     }
@@ -276,8 +401,10 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
     /** True where a new statement or list begins and a warning before it no longer applies. */
     private fun startsStatement(i: Int): Boolean = when (tokens[i].norm) {
         "contains", "enthalt", "contient", "contiene" -> tokens.getOrNull(i - 1)?.norm !in NOT_A_STATEMENT
-        "ingredients", "allergens", "ingredientes", "ingredienti", "zutaten" -> tokens.getOrNull(i + 1)?.gap?.trimStart()?.startsWith(":") == true
-        else -> false
+        "ingredients", "allergens", "ingredientes", "ingredienti", "zutaten" -> tokens.getOrNull(i + 1)?.gap?.trimStart()?.startsWith(":") == true ||
+            tokens[i].norm == "ingredients" && tokens[i].startsItem && tokens.getOrNull(i + 1)?.norm !in ABOUT_INGREDIENTS
+        // "May contain nuts, (23%) filling …": only a list gives percentages.
+        else -> !tokens[i].isWord && tokens.getOrNull(i + 1)?.gap?.trimStart()?.startsWith("%") == true
     }
 
     /** "Contains: milk, soy." says nothing about what else is in the product. */
@@ -296,11 +423,41 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
 
     private fun isEnglish(words: List<Token>, hint: String?): Boolean {
         val letters = text.filter { it.isLetter() }
-        if (letters.count { Character.UnicodeScript.of(it.code) != Character.UnicodeScript.LATIN } * 10 > letters.length) return false
-        val telling = words.filter { it.isWord && it.norm.length > 1 && it.norm !in Vocabulary.neutral && !E_NUMBER.matches(it.norm) }
+        if (letters.count { !isLatin(it) } * 10 > letters.length) return false
+        val telling = words.filter { it.isWord && it.norm.length > 1 && it.norm !in Vocabulary.neutral && it.norm !in Vocabulary.packaging && !E_NUMBER.matches(it.norm) }
         if (telling.isEmpty()) return false
         val share = telling.count { Vocabulary.isEnglish(it.norm) }.toDouble() / telling.size
         return share >= if (hint.equals("en", ignoreCase = true)) 0.5 else 0.6
+    }
+
+    /** What is wrong when a word cannot be read at all, or an ingredient is marked as an allergen and it is not clear which. */
+    private fun unreadable(raw: String): String? {
+        if (GARBLED.containsMatchIn(text) || LETTERS.findAll(text).any { it.value.length > 2 && it.value.none(::isLatin) }) return GARBLED_WORD
+        val marked = MARKED.findAll(unescaped(raw)).map { it.groupValues[1] }.firstOrNull { mark ->
+            tokenize(mark).any { it.norm.length > 2 && !Misreadings.isKnown(it.norm) } && IngredientsText(mark, languageHint, photo).find(Lexicons.allergens) == null
+        }
+        return marked?.let { "A marked allergen could not be read: $it" }
+    }
+
+    /** Marks the nutrition table that is often printed, and copied, right after the list. */
+    private fun nutritionTable(): BooleanArray {
+        val table = BooleanArray(tokens.size)
+        fun names(i: Int, words: Set<String>) = tokens[i].norm in words || UNIT_ENDING.containsMatchIn(tokens[i].norm)
+        var i = 0
+        while (i < tokens.size) {
+            var last = i
+            if (names(i, Vocabulary.nutritionHeadings)) {
+                var k = i + 1
+                while (k < tokens.size && k <= last + 8 && tokens[k].norm != "ingredients") {
+                    if (names(k, Vocabulary.nutritionSummary)) last = k
+                    k++
+                }
+                while (last + 1 < tokens.size && AMOUNT.matches(tokens[last + 1].norm)) last++
+                if ((i..last).mapNotNull { n -> tokens[n].norm.takeIf { it in Vocabulary.nutritionSummary } }.distinct().size >= 4) for (n in i..last) table[n] = true
+            }
+            i = last + 1
+        }
+        return table
     }
 
     private fun isCutOff(): Boolean {
@@ -353,6 +510,8 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         const val PART_MISSING = "Part of the list may be missing"
         const val SCRAMBLED = "The ingredients text is mixed up with other text"
         const val SINGLE = "Only one ingredient is listed"
+        const val RUN_ON = "The ingredients are not listed one by one"
+        const val GARBLED_WORD = "Some of the words could not be read"
 
         private const val OPEN = "([{（"
         private const val CLOSE = ")]}）"
@@ -363,7 +522,35 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         private val SPACES = Regex("\\s+")
         private val E_NUMBER = Regex("e\\d{3,4}[a-z]?")
 
-        private val NO_WORDS = setOf("no", "without", "sans", "sin", "ohne", "senza", "zero", "kein", "keine", "keinen")
+        private val LETTERS = Regex("[\\p{L}\\p{M}]+")
+        private val GARBLED = Regex("\\p{L}[?\uFFFD]+\\p{L}|\uFFFD\\p{L}|\\p{L}\uFFFD")
+        private val MARKED = Regex("_(\\p{L}[\\p{L}\\p{M}' -]*\\p{L})_")
+        private val AMOUNT = Regex("[\\d.,]+(g|mg|kj|kcal)?|g|mg")
+        private val UNIT_ENDING = Regex("\\d(kj|kcal)$")
+
+        private val NO_WORDS = setOf("no", "without", "sans", "sin", "ohne", "senza", "zero", "kein", "keine", "keinen", "sem", "bez", "utan", "uten", "uden", "zonder")
+        private val FREE = setOf("free", "frei", "vrij", "fri")
+        private val GUARANTEES = setOf("guarantee", "guaranteed", "guarantees")
+        private val DENIALS = setOf("cannot", "not", "t", "no", "never", "unable")
+        private val MAKING = setOf("made", "manufactured", "produced", "prepared", "processed")
+
+        /** What free-from lists go on to after the allergens. */
+        private val CLAIMED = setOf(
+            "artificial", "colour", "colours", "color", "colors", "colouring", "colourings", "flavour", "flavours", "flavor", "flavors", "flavouring", "flavourings", "preservative", "preservatives",
+            "additive", "additives", "sweetener", "sweeteners", "enhancer", "enhancers", "gm", "gmo", "gmos", "msg", "genetically", "modified", "hydrogenated", "fat", "fats", "trans",
+        )
+        private val SHORT_NAMES = setOf(
+            "egg", "milk", "whey", "ghee", "curd", "brie", "feta", "nut", "soy", "soya", "tofu", "miso", "rye", "malt", "fish", "cod", "tuna", "hake", "bass", "crab", "clam", "beef", "pork", "ham", "lamb", "meat", "duck", "lard",
+        )
+        private val FLOUR_VITAMINS = setOf("thiamin", "thiamine", "niacin", "nicotinic", "nicotinamide")
+        private val SEE = setOf("see")
+        private val INGREDIENTS = setOf("ingredients")
+        private val POINTER_STARTS = setOf("including", "include", "includes", "incl", "inc", "for")
+        private val CEREALS = setOf("cereal", "cereals", "containing")
+        private val EMPHASIS = setOf("bold", "capital", "capitals", "caps", "uppercase", "underlined", "highlighted", "emphasised", "italics")
+        private val FLAVOURS = setOf("flavour", "flavor", "flavoured", "flavored", "flavouring", "flavoring", "seasoning", "style", "type", "taste")
+        private val NOT_IN_A_FLAVOUR = setOf("with", "contains", "containing", "from", "in", "natural", "powder", "protein", "suitable", "not")
+        private val MUSHROOMS = setOf("chestnut", "oyster", "abalone", "shiitake", "shitake", "button", "portobello", "portobellini", "porcini", "enoki", "shimeji", "white", "closed", "cup")
         private val FILLERS = setOf("added", "any", "of", "de", "d", "di", "trace", "traces", "detectable", "known", "intentionally", "tree", "the", "other")
         private val LIST_WORDS = setOf("and", "or", "nor", "any", "added", "other", "tree", "of", "the", "product", "products", "ingredients", "ingredient", "derivatives", "protein", "proteins", "et", "y", "e", "und", "oder", "ou", "o")
         private val CLAUSE_STARTS = setOf("but", "may", "made", "manufactured", "produced", "packed", "packaged", "processed", "however", "contains", "ingredients")
@@ -372,14 +559,31 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         private val STATEMENT_WORDS = setOf("contains", "contain", "allergens", "allergen", "allergy", "advice", "information", "ingredients", "ingredient")
         private val STATEMENT_STARTS = setOf("contains", "contain", "allergens", "allergen", "enthalt", "contient", "contiene")
         private val NOT_A_STATEMENT = setOf("that", "which", "also", "may", "not", "facility", "equipment", "factory")
+        private val ABOUT_INGREDIENTS = setOf("in", "that", "which", "containing", "from", "with", "shown", "listed", "marked", "highlighted", "above", "below", "and", "or")
         private val FACILITIES = setOf("facility", "facilities", "equipment", "premises", "factory", "factories")
-        private val LOOSE_FACILITIES = setOf("plant", "bakery", "kitchen", "site", "environment", "area", "machinery")
+        private val LOOSE_FACILITIES = setOf("plant", "bakery", "kitchen", "site", "environment", "area", "machinery", "location", "locations", "unit", "workshop", "chocolaterie")
+        private val HANDLING = setOf("handle", "handles", "handling", "process", "processes", "use", "uses", "using", "pack", "packs", "produces")
+        private val ARE = setOf("are", "is", "be")
+        private val ALLERGIES = setOf("allergy", "allergies", "allergic", "intolerance", "intolerant", "sufferers")
+
+        private val STILL_WARNING = setOf("to", "or", "and", "due", "because", "as", "with", "should", "must", "please")
+
+        /** Warnings that come after the food: "nuts may be present". */
+        private val LOOKING_BACK = setOf("present", "handled", "used")
         private val PROCESSING = setOf("made", "manufactured", "produced", "processed", "packed", "packaged", "prepared", "baked", "roasted", "handled", "shared", "same", "in", "on", "at")
         private val UNFINISHED = setOf("and", "or", "with", "of", "from", "contains", "contain", "the", "in", "less", "than")
         private val LEADING = setOf("and", "or", "with", "of", "the", "less", "than", "following", "from", "in", "a")
         private val ADDITIVE_CLASSES = setOf("preservative", "emulsifier", "colour", "color")
         private val ADDITIVE_NUMBER = Regex("\\d{3}[a-z]?")
         private val QUANTITY = Regex("^\\s*(%|mg|g|ml|iu|ppm)")
+
+        private val STUCK_NUMBER = Regex("\\d+(\\p{L}{3,})|(\\p{L}{3,})\\d+")
+
+        /** "12egg" and "cream25%" lost a space, and "eggs1" its raised footnote number. */
+        private fun withoutStuckNumber(t: Token): Token {
+            val word = STUCK_NUMBER.matchEntire(t.norm)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() } ?: return t
+            return if (Misreadings.isKnown(word)) Token(word, t.start, t.end, t.gap, t.startsItem, t.depth, t.sentence) else t
+        }
 
         /** Some countries print "preservative (220)" without the E. */
         private fun numberedAdditives(tokens: List<Token>): List<Token> = tokens.mapIndexed { i, t ->

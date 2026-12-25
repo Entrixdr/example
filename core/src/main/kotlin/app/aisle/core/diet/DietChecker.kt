@@ -65,6 +65,10 @@ private class Sources(facts: ProductFacts) {
         val missing = when {
             ingredients == null -> IngredientsText.NO_LIST
             ingredients.problem != null -> ingredients.problem
+            concern is Concern.ForAllergen -> ingredients.unclearWord(listOf(Lexicons.of(concern.allergen)))
+            concern is Concern.ForDiet -> ingredients.unclearWord(Lexicons.of(concern.diet))
+            else -> null
+        } ?: when {
             unreadable != null -> "An allergen entry could not be read: ${unreadable.words}"
             else -> null
         }

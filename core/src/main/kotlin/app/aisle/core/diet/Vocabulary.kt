@@ -7,6 +7,20 @@ internal object Vocabulary {
     /** Words of English ingredient lists that are not spelled the same in the other languages seen on packages. */
     val english = words(
         """
+        spirulina mace desiccated balsamic treacle bamboo marinated icing lemongrass psyllium basmati muscovado cardamom fenugreek anise star aniseed caraway masala garam hops hop lovage galangal
+        courgette courgettes haricot passata swede bramley brandy barbecue bbq cannellini liquorice gherkin gherkins aubergine rocket redcurrant fava faba pinto borlotti adzuki mung habanero
+        chipotle jalapeno tikka pilau kombucha kaffir mirin koji truffle elderflower rosehip juniper hickory beechwood oak nibbed nibs blanched kibbled popped puffed rolled candied glace caster
+        demerara jackfruit mycoprotein beansprouts silverskin peppercorn rasher rashers belly loin mince steak minced gravy ketchup chutney marinade dip mash snack bar pudding rusk pastry
+        mature mild vintage medium single double clotted soured rehydrated reformed formed cured curing unpasteurised homogenised decaffeinated demineralised inverted hydrated anhydrous
+        glycerol glycerine esters ester diphosphate diphosphates triphosphate triphosphates polyphosphate polyphosphates ascorbate nitrate anthocyanins anthocyanin carnauba arabic acacia
+        silicon acetate norbixin bixin hydroxypropyl phenylalanine pantothenic nicotinamide ammonia spicy smoky sundried chargrilled roasting infused british irish scottish welsh english cornish
+        italian french greek belgian spanish thai indian chinese mexican himalayan madagascan alaska sicilian young baby wholewheat wheatflour wheatflakes oatmeal cornflour soyabean soyabeans
+        potatoes florets strips curls balls granules oleoresin glutinous glutenfree urid urad jowar bajra ragi plantain blackgram seeds cress fromage frais salad fudge sponge scone scones
+        methylcellulose microcrystalline methyl cholecalciferol stearic dicalcium manganese titanium saccharin oleic nutrient dextrin seafood crustacean crustaceans mollusc molluscs flavoured
+        split splits button buttons bake bakes better steam steamed thin thins halves barn barns come case cases cafe same name smell melt melted melts river lever spray break late cape marina mulled
+        nail nails drum crate crates silver mine cave gamble species tonne yacon cinder grinder roman mile amber batons baton ferro poison liter speak burst peace salmo porcini jerk loose moose
+        anchor rather lychee lychees dipper dippers dream album stall shall guard quest founder nurse cage pinot ancho hass lollo rosso apollo harvest dipping malate malates mallow mallows alto quality
+        smooth sparkling fruity premium classic original finest selected grown lightly large
         lactone glucono delta spent pods pod yellowfin albacore skipjack atlantic pacific caught farmed teff konjac tigernut fonio urad besan mung moong pulse pulses
         a about acetic acid acidifier acidity acids active added additives adds advice after agave aged agent agents aging alcohol alfalfa alkali
         alkalized all allergen allergens allergy allspice almond almondmilk almonds amaranth anchovies anchovy ancient and annatto
@@ -74,8 +88,46 @@ internal object Vocabulary {
         """,
     )
 
+    /** What a British nutrition table is made of. Most of these also turn up in lists, so only several together mean a table. */
+    val nutritionSummary = words(
+        """
+        energy kj kcal fat saturates saturated carbohydrate carbohydrates sugars fibre protein salt sodium typical values value per nutrition nutritional which reference intake adult average
+        """,
+    )
+
+    /** The ones among them that no list contains. */
+    val nutritionHeadings = words("energy kj kcal saturates carbohydrate carbohydrates typical nutrition nutritional")
+
     /** Real words that belong to the nutrition table. They show that a word was read correctly, not that a list is readable. */
     val nutritionTable = words("daily value values serving servings size container percent diet day calories calorie total amount facts nutrition")
+
+    /**
+     * Claims, instructions and addresses printed around the list. They say neither that a list is there nor that it is in English,
+     * so a text of nothing else is not a list and a good list is not spoiled by them.
+     */
+    val packaging = words(
+        """
+        see www co uk ltd plc keep use using used by best before end once opened open opening consume consumed within day days hour hours week weeks month months minute minutes mins until then
+        store stored storage cool dry place away direct sunlight heat refrigerate refrigerated refrigerator fridge freezer freezing refreeze defrost defrosted thawed chilled
+        warning caution instructions information info advice your you our we us please children small choking hazard supervision suffocation danger babies adults adult pregnant women
+        recycle recycled recycling recyclable remove film tray lid sleeve bottle jar sachet bag pouch carton foil packaging packaged packed pack packs atmosphere protective
+        cook oven microwave preheat piping thoroughly stir serve serves serving served suggestion portion portions approx approximately average appliances vary guidelines
+        careline customer customers freephone freepost visit website contact tel email questions comments address road street house park london dublin belfast northern ireland england scotland
+        wales britain kingdom united country origin eu non produced manufactured made in for from the and or to of on at a an is are be not may can do don t this these which that has have been with
+        highlighted shown listed marked bold capitals capital underlined allergens allergen allergy allergies allergic intolerance sufferers sufferer including include suitable unsuitable
+        vegetarian vegetarians vegan vegans coeliac coeliacs home certified alliance rainforest fairtrade registered trademark
+        free no without gm gmo halal kosher
+        when make so net dish eye sake hey re out care some under over add healthy well balanced source limited should provides varied replace reach remain lifestyle recommend recommended weight units unit refund eat eating sold return
+        will important responsibly perfect how rights regularly where take taken shake call specially below above time times get does statutory directions suggest exceed avoid love happy find
+        stand through further why way years year try but ready reheat delicious sight pour drained drain rinse allow age help code purchase purchased imported here glass company boil boiling throughout
+        temperature plastic results pan fan safety know just affect widely contributes additional cover satisfied attention hand hands carefully finished activity guide clean sourced farms produce
+        touch seal sure marks supermarket supermarkets consumption due off bring let talk occasionally halfway gently least reduce simmer real price west east south life little immediately
+        excessive required front bowl heating batch bottom entirely both empty scan preparation those selected promise two number leave point main professional different follow according first old
+        conditions between equivalent room stirring middle onto ask provide local while family world prepare give turning must pressurised factory during inside could handles still yet drop
+        reference raw piece pieces stone stones bones bone shell made using mail write writing consult large new top more than any all
+        cereal cereals containing contains contain ingredient ingredients label back state since recipe always check every ensure although effort great taste enjoy
+        """,
+    )
 
     /** What people type when they have no list to enter. */
     val placeholder = words(
@@ -90,10 +142,10 @@ internal object Vocabulary {
         """
         bar biscuit bread burger cake candy cereal chocolate cookie cracker crisp cup dessert dinner dip dough doughnut dressing granola gravy jam jelly
         loaf meal mix muesli muffin noodle pasta pastry pie pizza pretzel roll sandwich sauce sausage seasoning snack soup spread stock syrup
-        topping tortilla wafer waffle wrap ravioli brownie bun chips broth spices flavoring flavouring ketchup mayonnaise yogurt yoghurt
+        topping tortilla wafer waffle wrap ravioli salad curry stew casserole lasagne risotto pudding cheesecake tart crumble trifle selection brownie bun chips broth spices flavoring flavouring ketchup mayonnaise yogurt yoghurt
         """,
     ) - setOf("syrup", "jam", "yogurt", "yoghurt", "crisp")
 
     fun isEnglish(word: String): Boolean = singulars(word).any { it in english }
-    fun isKnown(word: String): Boolean = singulars(word).any { it in english || it in neutral || it in nutritionTable }
+    fun isKnown(word: String): Boolean = singulars(word).any { it in english || it in neutral || it in nutritionTable || it in packaging || it in nutritionSummary }
 }
