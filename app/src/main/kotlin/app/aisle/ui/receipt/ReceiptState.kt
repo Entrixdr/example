@@ -18,10 +18,12 @@ data class ReceiptState(
     val check: ReceiptCheck? = null,
     val edit: LineEdit? = null,
     val removed: RemovedLine? = null,
-    /** How many prices were kept for next time. Null until the user asked for it. */
+    /** How many prices were kept for next time. Null until the user decided. */
     val savedPrices: Int? = null,
     val isBusy: Boolean = false,
     val isFinished: Boolean = false,
+    /** The prices or the end of the trip could not be stored, which only happens when the phone has no space left. */
+    val isNotSaved: Boolean = false,
     /** Taking the last photo again would lose everything, as corrections made one receipt of several photos. */
     val retakesAll: Boolean = false,
 ) {

@@ -8,6 +8,9 @@ import app.aisle.core.diet.DietProfile
 import app.aisle.core.walk.WalkPoint
 import app.aisle.data.AppContainer
 import app.aisle.data.SeenProduct
+import app.aisle.data.SettingsRepository
+import app.aisle.data.ShoppingRepository
+import app.aisle.ui.shelf.refusingWhenFull
 import app.aisle.walk.FakeSensors
 import app.aisle.walk.FakeStop
 import app.aisle.walk.WalkController
@@ -34,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 /** Runs against the app's real storage. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -84,6 +88,24 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `a full phone is said instead of closing the app`() = runBlocking {
+        val shop = container.shopping.addStore("Corner Shop")
+        val full = object : SettingsRepository by container.settings {
+            override suspend fun setLimit(cents: Long?) = throw IOException("No space left on device")
+        }
+        val model = SettingsViewModel(full, refusingWhenFull<ShoppingRepository>(container.shopping) { true }, container.storeMap, walk)
+        watching.launch { model.state.collect {} }
+        for (change in listOf({ model.setLimit(5_000) }, { model.setCard(shop, true) })) {
+            change()
+            model.await { it.isNotSaved }
+            model.notSavedSeen()
+            model.await { !it.isNotSaved }
+        }
+        model.setCurrencySymbol("€")
+        assertEquals("€", model.await { it.currencySymbol == "€" }.currencySymbol)
+    }
+
+    @Test
     fun `the diet is summed up in UK words`() = runBlocking {
         val model = open()
         assertNull(model.await { true }.diet)
@@ -112,18 +134,33 @@ class SettingsViewModelTest {
         container.settings.setStepTracking(true)
         container.storeMap.sawOnShelf(listOf(SeenProduct("Custard", 200)))
         val model = open()
-        assertEquals(false, model.await { true }.isWalking)
+        assertNull(walk.live.value)
         val service = watching.launch { walk.track() }
-        model.await { it.isWalking }
+        withTimeout(5_000) { walk.live.filterNotNull().first() }
         withTimeout(5_000) { while (sensors.listeners == 0) yield() }
         sensors.step(System.currentTimeMillis())
         model.deleteSteps()
-        model.await { it.areStepsDeleted && !it.isWalking }
+        model.await { it.areStepsDeleted }
         withTimeout(5_000) { service.join() }
         assertNull(walk.live.value)
         assertEquals(container.shopping.activeTrip.first()!!.id, walk.stopped.value)
         assertTrue(container.storeMap.walks(shop).first().isEmpty())
         assertTrue("the next trip is tracked again", model.await { true }.isTrackingSteps)
+    }
+
+    @Test
+    fun `deleting the steps ends tracking for the trip also while no walk is going on`() = runBlocking {
+        container.shopping.addStore("Corner Shop")
+        container.settings.setStepTracking(true)
+        container.storeMap.addSteps(container.storeMap.startWalk()!!, listOf(WalkPoint(1_000, 0.0, 0.0, 0.1)))
+        val model = open()
+        model.await { it.isTrackingSteps }
+        model.deleteSteps()
+        model.await { it.areStepsDeleted }
+        assertEquals(container.shopping.activeTrip.first()!!.id, walk.stopped.value)
+        container.storeMap.sawOnShelf(listOf(SeenProduct("Custard", 200)))
+        withTimeout(5_000) { walk.track() }
+        assertEquals("nothing listens to the steps", 0, sensors.listeners)
     }
 
     @Test

@@ -42,6 +42,7 @@ import app.aisle.core.itemKey
 import app.aisle.core.receipt.ReceiptLine
 import app.aisle.ui.components.LocalCurrency
 import app.aisle.ui.components.MainButton
+import app.aisle.ui.components.NotSaved
 import app.aisle.ui.components.PriceText
 import app.aisle.ui.components.SideButton
 import app.aisle.ui.components.money
@@ -78,6 +79,7 @@ fun ReceiptReport(state: ReceiptState, check: ReceiptCheck, actions: ReceiptActi
         Afterwards(state, check, actions)
     }
     state.edit?.let { EditSheet(it, actions) }
+    if (state.isNotSaved) NotSaved(actions::notSavedSeen)
 }
 
 @Composable
@@ -244,12 +246,18 @@ private fun Afterwards(state: ReceiptState, check: ReceiptCheck, actions: Receip
     if (state.savedPrices == null && check.toSave.isNotEmpty()) {
         val n = check.toSave.size
         return Buttons {
-            Text(if (n == 1) "1 price to keep for next time." else "$n prices to keep for next time.", style = MaterialTheme.typography.bodyLarge)
+            Text((if (n == 1) "1 price" else "$n prices") + " to keep for next time, as charged on the receipt.", style = MaterialTheme.typography.bodyLarge)
             MainButton("Use these prices", actions::usePrices, Modifier.fillMaxWidth(), canUse)
+            SideButton("Don\u2019t keep them", actions::skipPrices, Modifier.fillMaxWidth(), canUse)
         }
     }
     if (check.comparison == Comparison.NOTHING_IN_TROLLEY) return
-    val kept = state.savedPrices?.let { if (it == 1) "1 price kept." else "$it prices kept." }
+    val kept = when (val n = state.savedPrices) {
+        null -> null
+        0 -> "No prices kept."
+        1 -> "1 price kept."
+        else -> "$n prices kept."
+    }
     val left = when (check.stillOnList) {
         0 -> null
         1 -> "1 thing left on your list."

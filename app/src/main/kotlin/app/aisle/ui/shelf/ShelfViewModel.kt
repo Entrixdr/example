@@ -27,6 +27,7 @@ import app.aisle.data.ProductsOnPhone
 import app.aisle.data.SeenProduct
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
+import app.aisle.data.isStored
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,7 @@ class ShelfViewModel(
             shopping.activeTrip.collect { now ->
                 val before = trip
                 if (before != null && (before.id != now?.id || before.store.id != now.store.id)) sightings.reset()
+                if (before != null && before.id != now?.id) state.value.added?.let { forgetAdded(it.id) }
                 trip = now
                 tripIsKnown = true
                 if (before?.store?.hasCard != now?.store?.hasCard && tags.isNotEmpty()) showAgain()
@@ -223,7 +225,7 @@ class ShelfViewModel(
 
     private fun finishSightings() {
         val now = clock()
-        viewModelScope.launch { withContext(NonCancellable) { sightings.write(now, isLast = true) } }
+        viewModelScope.launch { withContext(NonCancellable) { isStored { sightings.write(now, isLast = true) } } }
     }
 
     private fun ShelfTag.seen(): SeenProduct? =
@@ -275,7 +277,7 @@ class ShelfViewModel(
         _state.update { it.copy(photo = ShelfPhoto(taken, status), results = reading.results, outlines = reading.outlines(place)) }
         val now = clock()
         sightings.saw(found?.first?.sure.orEmpty().mapNotNull { it.seen() }, now, isWhole = true)
-        sightings.write(now, isLast = true)
+        isStored { sightings.write(now, isLast = true) }
     }
 
     private suspend fun named(read: PhotoTags, barcodes: List<SeenBarcode>): PhotoTags {
@@ -316,34 +318,39 @@ class ShelfViewModel(
     override fun dismissChoice() = setChoice { null }
     override fun editName() = setChoice { it?.copy(isEditingName = true) }
     override fun editPrice() = setChoice { it?.copy(isEditingPrice = true) }
-    override fun setName(name: String) = setChoice { it?.copy(name = name, nameIsMissing = false) }
+    override fun setName(name: String) = setChoice { it?.copy(name = name, nameIsMissing = false, nameIsTaken = false) }
     override fun setPrice(price: String) = setChoice { it?.copy(price = price, priceIsUnreadable = false) }
     override fun pickAnother() = setChoice { it?.copy(isAnother = true) }
     override fun showWholeList() = setChoice { it?.copy(showsWholeList = true) }
 
     /** Ticks [itemId] off with the price on the tag, or adds a new item when it is null. */
-    override fun addToTrolley(itemId: Long?) = save { choice, price ->
-        val item = onList(itemId) ?: waitingItem(choice.name)
-        val another = if (item == null) onePackOf(choice, price) else null
-        if (item != null) {
-            shopping.tick(item.id, price, choice.offer)
-            undo = { putBack(item) }
-            item.name to AddedWhere.TROLLEY
-        } else if (another != null) {
-            shopping.updateItem(another.id, another.name, another.quantity + 1)
-            undo = { shopping.updateItem(another.id, another.name, another.quantity) }
-            "${another.name} × ${another.quantity + 1}" to AddedWhere.TROLLEY
-        } else {
-            val id = shopping.addItem(choice.name.trim(), 1, price, choice.offer)
-            shopping.tick(id, null)
-            undo = { forget(id) }
-            choice.name.trim() to AddedWhere.TROLLEY
+    override fun addToTrolley(itemId: Long?) {
+        if (itemId == null && needsOtherName()) return
+        save { choice, price ->
+            val item = onList(itemId) ?: waitingItem(choice.name)
+            val another = if (item == null) onePackOf(choice, price) else null
+            if (item != null) {
+                shopping.tick(item.id, price, choice.offer)
+                undo = undoOf(item)
+                item.name to AddedWhere.TROLLEY
+            } else if (another != null) {
+                shopping.notePrice(another.id, price, choice.offer)
+                shopping.updateItem(another.id, another.name, another.quantity + 1)
+                undo = undoOf(another)
+                "${another.name} × ${another.quantity + 1}" to AddedWhere.TROLLEY
+            } else {
+                val id = shopping.addItem(choice.name.trim(), 1, price, choice.offer)
+                shopping.tick(id, null)
+                undo = { forget(id) }
+                choice.name.trim() to AddedWhere.TROLLEY
+            }
         }
     }
 
     /** For later: puts it on the list, or notes the price when it is there already. */
     override fun addToList() {
         val shown = state.value.choice ?: return
+        if (needsOtherName()) return
         val isThere = (onList(shown.target?.id) ?: waitingItem(shown.name)) != null
         if (isThere && shown.price.isBlank() && shown.offer == null) return setChoice { it?.copy(isEditingPrice = true, priceIsUnreadable = true) }
         save(::noteOnList)
@@ -353,7 +360,7 @@ class ShelfViewModel(
         val item = onList(choice.target?.id) ?: waitingItem(choice.name)
         return if (item != null) {
             shopping.notePrice(item.id, price, choice.offer)
-            undo = { putBack(item) }
+            undo = undoOf(item)
             item.name to if (price == null) AddedWhere.OFFER_ON_LIST else AddedWhere.PRICE_ON_LIST
         } else {
             val id = shopping.addItem(choice.name.trim(), 1, price, choice.offer)
@@ -366,12 +373,27 @@ class ShelfViewModel(
 
     private fun waitingItem(name: String) = trip?.items?.find { it.pickedAtMillis == null && it.key == itemKey(name) }
 
+    /** Under the name of something still to get, it would become one line with the thing that the user said it is not. */
+    private fun needsOtherName(): Boolean {
+        val choice = state.value.choice ?: return false
+        if (!choice.isAnother || waitingItem(choice.name) == null) return false
+        setChoice { it?.copy(isEditingName = true, nameIsTaken = true) }
+        return true
+    }
+
     /**
-     * The line in the trolley that another pack of [choice] belongs to: an offer only counts within a line. Bags that were weighed
-     * each have a price of their own, and a pack without any price may cost something else.
+     * The line in the trolley that another pack of [choice] belongs to: an offer only counts within a line, and not every reading
+     * of a tag has both price and offer. Bags that were weighed each have a price of their own, and a pack without any price may
+     * cost something else.
      */
-    private fun onePackOf(choice: Choice, price: Long?): ListItem? = if (price == null && (choice.soldPer != null || choice.offer == null)) null
-    else sameInTrolley(choice.name, trip?.items.orEmpty()).find { (price == null || it.priceCents == price) && it.multiBuy == choice.offer }
+    private fun onePackOf(choice: Choice, price: Long?): ListItem? {
+        val offer = choice.offer
+        if (price == null && (choice.soldPer != null || offer == null)) return null
+        val same = sameInTrolley(choice.name, trip?.items.orEmpty()).filter { it.priceCents != null || it.multiBuy != null }
+        return same.find { it.priceCents == price && it.multiBuy == offer } ?: same.find {
+            (price == null || it.priceCents == null || it.priceCents == price) && (offer == null || it.multiBuy == null || it.multiBuy == offer)
+        }
+    }
 
     private fun save(change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {
         val choice = state.value.choice ?: return
@@ -382,10 +404,13 @@ class ShelfViewModel(
         _state.update { it.copy(choice = choice.copy(isSaving = true)) }
         viewModelScope.launch {
             withContext(NonCancellable) {
-                val (name, where) = change(choice, price)
-                setChoice { null }
-                if (state.value.mode == ShelfMode.HELD) scanAgain()
-                tell(name, where)
+                val isStored = isStored {
+                    val (name, where) = change(choice, price)
+                    setChoice { null }
+                    if (state.value.mode == ShelfMode.HELD) scanAgain()
+                    tell(name, where)
+                }
+                if (!isStored) _state.update { it.copy(choice = it.choice?.copy(isSaving = false), isNotSaved = true) }
             }
         }
     }
@@ -402,8 +427,14 @@ class ShelfViewModel(
         undo = null
         viewModelScope.launch {
             withContext(NonCancellable) {
-                back()
-                tell(name, AddedWhere.TAKEN_BACK)
+                val isStored = isStored {
+                    back()
+                    tell(name, AddedWhere.TAKEN_BACK)
+                }
+                if (!isStored) {
+                    undo = back
+                    _state.update { it.copy(isNotSaved = true) }
+                }
             }
         }
     }
@@ -414,13 +445,29 @@ class ShelfViewModel(
         _state.update { it.copy(added = null) }
     }
 
-    /** Makes an item what it was before, which for a remembered price means that this trip never confirmed one. */
-    private suspend fun putBack(before: ListItem) {
-        shopping.untick(before.id)
+    override fun notSavedSeen() = _state.update { it.copy(isNotSaved = false) }
+
+    private suspend fun line(id: Long) = shopping.activeTrip.first()?.items?.find { it.id == id }
+
+    /** Takes back what was just done to the line that was [before], and leaves alone what is changed on the list from now on. */
+    private suspend fun undoOf(before: ListItem): suspend () -> Unit {
+        val after = line(before.id)
+        return {
+            val now = line(before.id)
+            if (now != null && after != null) {
+                if (now.priceCents == after.priceCents && now.multiBuy == after.multiBuy) giveBackPrice(before)
+                if (after.quantity > before.quantity && now.quantity > 1) shopping.updateItem(now.id, now.name, now.quantity - 1)
+                if (after.pickedAtMillis != null && before.pickedAtMillis == null) shopping.untick(now.id)
+            }
+        }
+    }
+
+    /** For a remembered price that means that this trip never confirmed one. */
+    private suspend fun giveBackPrice(before: ListItem) {
         if (before.priceIsRemembered || before.priceCents == null && before.multiBuy == null) {
             shopping.setPrice(before.id, null)
-            shopping.removeItem(before.id)
-            shopping.restoreItem(before)
+            shopping.removeOffer(before.id)
+            before.multiBuy?.let { shopping.notePrice(before.id, null, it) }
         } else {
             shopping.setPrice(before.id, before.priceCents, before.multiBuy)
         }
@@ -436,7 +483,7 @@ class ShelfViewModel(
     private fun setChoice(change: (Choice?) -> Choice?) {
         val choice = change(state.value.choice)?.let {
             it.copy(matches = matchesOnList(it.name, trip?.items.orEmpty()), hasShop = trip != null || !tripIsKnown)
-        }
+        }?.let { it.copy(isOneMore = it.target == null && onePackOf(it, parsePrice(it.price)) != null) }
         saved[CHOICE] = choice?.let { Json.encodeToString(it) }
         _state.update { it.copy(choice = choice) }
     }

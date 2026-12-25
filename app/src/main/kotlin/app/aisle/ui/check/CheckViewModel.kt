@@ -94,10 +94,15 @@ internal class CheckViewModel(
     )
 
     private class Checked(val profile: DietProfile, val products: List<Pair<CheckedProduct, RatedProduct>>) {
+        /** What was read from a packet, for products with a barcode. */
+        val photographed: List<ProductFacts> = products.map { it.first.facts }.filter { it.source == FactsSource.LABEL_PHOTO && it.barcode != null }
+
         operator fun get(id: Long): Pair<CheckedProduct, RatedProduct>? = products.find { it.first.id == id }
     }
 
-    private class SwapsFor(val facts: ProductFacts, val profile: DietProfile, val swaps: Swaps)
+    private data class SwapsWanted(val product: RatedProduct, val profile: DietProfile, val photographed: List<ProductFacts>)
+
+    private class SwapsFor(val facts: ProductFacts, val profile: DietProfile, val photographed: List<ProductFacts>, val swaps: Swaps)
 
     /** What is in the barcode field. Not part of [state]: a text field drops digits when its text arrives a moment late. */
     var typed: String by mutableStateOf(saved.get<String>(TYPED).orEmpty())
@@ -126,17 +131,20 @@ internal class CheckViewModel(
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val swaps: Flow<SwapsFor?> = combine(open, checked.filterNotNull()) { open, checked ->
-        (open.here as? Place.Product)?.let { checked[it.id] }?.let { it.second to checked.profile }
+        (open.here as? Place.Product)?.let { checked[it.id] }?.let { SwapsWanted(it.second, checked.profile, checked.photographed) }
     }.distinctUntilChanged().transformLatest { current ->
         if (current == null) return@transformLatest emit(null)
-        val (product, profile) = current
-        val known = lastSwaps?.takeIf { it.facts == product.facts && it.profile == profile }
+        val (product, profile, photographed) = current
+        val known = lastSwaps?.takeIf { it.facts == product.facts && it.profile == profile && it.photographed == photographed }
         if (known != null) return@transformLatest emit(known)
-        if (!product.givesReasonToSwap) return@transformLatest emit(SwapsFor(product.facts, profile, Swaps.NotNeeded))
-        emit(SwapsFor(product.facts, profile, Swaps.Looking))
-        val alike = products.swapCandidates(product.facts) { SwapRanker.rank(profile, product.facts, listOf(it)).isNotEmpty() }
-        val better = SwapRanker.rank(profile, product.facts, alike, MOST_SWAPS)
-        emit(SwapsFor(product.facts, profile, Swaps.Found(better.map { rated(it, profile) })).also { lastSwaps = it })
+        fun swapsFor(swaps: Swaps) = SwapsFor(product.facts, profile, photographed, swaps)
+        if (!product.givesReasonToSwap) return@transformLatest emit(swapsFor(Swaps.NotNeeded))
+        emit(swapsFor(Swaps.Looking))
+        // What was read from the packet itself is worth more than what is listed.
+        fun asPhotographed(listed: ProductFacts) = photographed.find { isSameBarcode(it.barcode, listed.barcode) }?.let(listed::withIngredientsOf) ?: listed
+        val alike = products.swapCandidates(product.facts) { SwapRanker.rank(profile, product.facts, listOf(asPhotographed(it))).isNotEmpty() }
+        val better = SwapRanker.rank(profile, product.facts, alike.map(::asPhotographed), MOST_SWAPS)
+        emit(swapsFor(Swaps.Found(better.map { rated(it, profile) })).also { lastSwaps = it })
     }.flowOn(Dispatchers.Default)
 
     val state: StateFlow<CheckState> = combine(
@@ -163,7 +171,7 @@ internal class CheckViewModel(
                     id = here.id,
                     product = product,
                     diet = product.diet?.inWords(),
-                    swaps = swaps?.takeIf { it.facts == product.facts && it.profile == checked.profile }?.swaps
+                    swaps = swaps?.takeIf { it.facts == product.facts && it.profile == checked.profile && it.photographed == checked.photographed }?.swaps
                         ?: if (product.givesReasonToSwap) Swaps.Looking else Swaps.NotNeeded,
                     source = sourceOf(product.facts, entry.asOfMillis, clock()),
                     listed = items.sameAs(product.facts),
@@ -180,7 +188,7 @@ internal class CheckViewModel(
         val best = ProductRanker.rank(checked.products.map { it.second }, by).map { ComparedProduct(ids.getValue(it), it) }
         fun part(vararg verdicts: Verdict?) = best.filter { it.product.diet?.overall in verdicts }
         return CheckView.Compare(
-            by, part(null, Verdict.NOTHING_FOUND, Verdict.UNKNOWN), part(Verdict.MAY_CONTAIN), part(Verdict.CONFLICT),
+            by, part(null, Verdict.NOTHING_FOUND), part(Verdict.UNKNOWN), part(Verdict.MAY_CONTAIN), part(Verdict.CONFLICT),
         )
     }
 
@@ -373,7 +381,7 @@ internal class CheckViewModel(
 
     private suspend fun addAnother(listed: ListItem, where: String): CheckNotice {
         shopping.updateItem(listed.id, listed.name, listed.quantity + 1)
-        return CheckNotice.Added("${listed.quantity + 1} $where", UndoAdd.Quantity(listed))
+        return CheckNotice.Added("${listed.quantity + 1} $where", UndoAdd.OneLess(listed.id))
     }
 
     private fun change(facts: ProductFacts, change: suspend (ListItem?) -> CheckNotice) = write {
@@ -404,7 +412,9 @@ internal class CheckViewModel(
                 is CheckNotice.Added -> when (val undo = notice.undo) {
                     is UndoAdd.Remove -> shopping.removeItem(undo.itemId)
                     is UndoAdd.PutBack -> shopping.untick(undo.itemId)
-                    is UndoAdd.Quantity -> shopping.updateItem(undo.item.id, undo.item.name, undo.item.quantity)
+                    // The list may have changed since.
+                    is UndoAdd.OneLess -> shopping.activeTrip.first()?.items?.find { it.id == undo.itemId && it.quantity > 1 }
+                        ?.let { shopping.updateItem(it.id, it.name, it.quantity - 1) }
                 }
                 CheckNotice.NoShop, CheckNotice.NotSaved -> Unit
             }
@@ -480,7 +490,9 @@ private val RatedProduct.givesReasonToSwap: Boolean
 
 private fun ProductFacts.withIngredientsOf(label: ProductFacts) =
     copy(
-        ingredientsText = label.ingredientsText, ingredientsLanguage = label.ingredientsLanguage, labelTags = labelTags + label.labelTags,
+        ingredientsText = label.ingredientsText, ingredientsLanguage = label.ingredientsLanguage,
+        // The photo before may have caught the mark of the packet next to it.
+        labelTags = (if (source == FactsSource.LABEL_PHOTO) labelTags - LabelText.MARKS else labelTags) + label.labelTags,
         source = FactsSource.LABEL_PHOTO,
     )
 
@@ -489,6 +501,7 @@ private fun ProductResult.trouble(): Trouble = when (this) {
     ProductResult.PackedInShop -> Trouble.PACKED_IN_SHOP
     is ProductResult.Failed -> when (reason) {
         FailReason.OFFLINE -> Trouble.NO_SIGNAL
+        FailReason.NO_ROOM -> Trouble.NO_ROOM
         FailReason.BUSY -> Trouble.BUSY
         FailReason.SERVER -> Trouble.SERVER
     }

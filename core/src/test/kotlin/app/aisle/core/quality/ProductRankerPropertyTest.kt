@@ -35,7 +35,7 @@ class ProductRankerPropertyTest {
 
     /** Everything the order may depend on, spelled out independently of the ranker. */
     private fun key(product: RatedProduct, by: RankBy): List<Int> {
-        val diet = when (product.diet?.overall) { Verdict.CONFLICT -> 2; Verdict.MAY_CONTAIN -> 1; else -> 0 }
+        val diet = when (product.diet?.overall) { Verdict.CONFLICT -> 3; Verdict.MAY_CONTAIN -> 2; Verdict.UNKNOWN -> 1; else -> 0 }
         val grade = product.rating.health.grade?.let { it.letter - 'A' } ?: 99
         val artificial = product.rating.artificial
         val made = listOf(artificial.level?.number ?: 99, artificial.additives.count { it.isArtificial }, artificial.additives.count { !it.isArtificial })

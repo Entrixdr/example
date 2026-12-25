@@ -64,6 +64,9 @@ interface ShoppingRepository {
      */
     suspend fun switchStore(id: Long)
 
+    /** For someone who was at this store all along: as [switchStore], and the prices of the trip count for it alone. */
+    suspend fun correctStore(id: Long)
+
     /** Whether something was ticked, scanned or walked on the active trip, all of which belongs to its store. */
     suspend fun isTripUnderway(): Boolean
 

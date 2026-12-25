@@ -29,7 +29,7 @@ class FakeStoreMap : StoreMapRepository {
     override fun walks(storeId: Long): Flow<List<Walk>> = emptyFlow()
     override suspend fun scanned(product: SeenProduct) = Unit
     override suspend fun startWalk(): Long? = null
-    override suspend fun addSteps(walkId: Long, points: List<WalkPoint>) = Unit
+    override suspend fun addSteps(walkId: Long, points: List<WalkPoint>) = true
     override suspend fun deleteSteps() = Unit
 }
 

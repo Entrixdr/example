@@ -275,6 +275,14 @@ class ListContentTest {
     }
 
     @Test
+    fun `with nothing ticked the menu says what the receipt check needs`() {
+        show(ready(trolley = emptyList()))
+        compose.onNodeWithContentDescription("Menu").performClick()
+        compose.onNode(hasText("Check receipt") and hasText("Tick what you bought first")).assertIsNotEnabled().performClick()
+        assertHeard()
+    }
+
+    @Test
     fun `the shop name opens the shops, which can be switched and changed`() {
         show(ready())
         compose.onNode(hasText("Corner Shop") and isHeading()).performClick()

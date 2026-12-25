@@ -635,7 +635,7 @@ class OpenFoodFactsRepositoryTest {
     private val noRoom = { throw IOException("No space left on device") }
 
     @Test
-    fun `without room for the built-in list a product is still looked up online, or says there is no signal`() = runBlocking {
+    fun `without room for the built-in list a product is still looked up online, or says that room is missing`() = runBlocking {
         val client = OpenFoodFactsClient(http, server.url("/"), "Aisle/1.2.3 (Android)") { now }
         val full = OpenFoodFactsRepository(db.products(), client, BuiltInProducts(folder.newFolder(), 1, open = noRoom)) { now }
         cache("3017620425035", "en:spreads")
@@ -644,7 +644,7 @@ class OpenFoodFactsRepositoryTest {
         reply(product(NUTELLA))
         assertEquals("Thing", found(full.lookup(NUTELLA)).facts.name)
         server.close()
-        assertEquals(ProductResult.Failed(FailReason.OFFLINE), full.lookup("96385074"))
+        assertEquals(ProductResult.Failed(FailReason.NO_ROOM), full.lookup("96385074"))
     }
 
     @Test

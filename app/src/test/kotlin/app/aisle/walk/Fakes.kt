@@ -1,5 +1,6 @@
 package app.aisle.walk
 
+import android.database.sqlite.SQLiteFullException
 import app.aisle.core.diet.DietProfile
 import app.aisle.core.map.Sighting
 import app.aisle.core.map.SightingSource
@@ -32,6 +33,10 @@ internal class FakeShop(private val clock: () -> Long) {
     private val shopOf = MutableStateFlow(mapOf(1L to 1L))
     val steps = mutableListOf<Pair<Long, List<WalkPoint>>>()
     var walksStarted = 0
+    var isFull = false
+
+    /** As after its shop was deleted. */
+    var isWalkGone = false
     var tripsStarted = 1L
 
     val shopping = object : ShoppingRepository by unused() {
@@ -41,9 +46,16 @@ internal class FakeShop(private val clock: () -> Long) {
     val storeMap = object : StoreMapRepository by unused() {
         override fun traces(storeId: Long): Flow<List<TripTrace>> =
             combine(trips, shopOf) { all, shopOf -> all.filter { shopOf[it.tripId] == storeId } }
-        override suspend fun startWalk(): Long? = active.value?.let { (++walksStarted).toLong() }
-        override suspend fun addSteps(walkId: Long, points: List<WalkPoint>) {
+        override suspend fun startWalk(): Long? {
+            if (isFull) throw SQLiteFullException("database or disk is full")
+            isWalkGone = false
+            return active.value?.let { (++walksStarted).toLong() }
+        }
+        override suspend fun addSteps(walkId: Long, points: List<WalkPoint>): Boolean {
+            if (isFull) throw SQLiteFullException("database or disk is full")
+            if (isWalkGone) return false
             steps += walkId to points
+            return true
         }
     }
 

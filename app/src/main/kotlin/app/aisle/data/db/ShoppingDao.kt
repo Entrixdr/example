@@ -115,6 +115,9 @@ interface ShoppingDao {
     @Query("UPDATE OR REPLACE confirmed_prices SET itemId = :to WHERE itemId = :from AND tripId = :tripId")
     suspend fun handPricesOver(from: Long, to: Long, tripId: Long)
 
+    @Query("UPDATE OR REPLACE confirmed_prices SET storeId = :to WHERE storeId = :from AND tripId = :tripId")
+    suspend fun movePrices(from: Long, to: Long, tripId: Long)
+
     @Query(
         """
         SELECT priceCents FROM confirmed_prices WHERE itemKey = :key

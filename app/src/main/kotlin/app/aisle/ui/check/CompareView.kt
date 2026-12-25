@@ -49,11 +49,12 @@ internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, ac
             item {
                 PageTitle(
                     "Compare", actions.back,
-                    if (view.size == 0) "Nothing checked on this trip yet" else "Checked on this trip",
+                    if (view.size == 0) "Nothing to compare" else "Checked on this trip",
                 )
             }
             item { Spacer(Modifier.height(8.dp)) }
             products(view.suitable, view.by, actions)
+            part("Could not be checked for your diet", view.unchecked, view.by, actions)
             part("May not suit your diet", view.doubtful, view.by, actions)
             part("Does not suit your diet", view.unsuitable, view.by, actions)
             if (view.size > 1) {

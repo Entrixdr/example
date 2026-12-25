@@ -116,10 +116,10 @@ internal fun CameraNeeded(
             textAlign = TextAlign.Center,
         )
         if (mustUseSettings) {
-            MainButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
+            MainButton("Open the phone’s settings", onOpenSettings, Modifier.fillMaxWidth())
         } else {
             MainButton("Allow camera", onAllow, Modifier.fillMaxWidth())
-            if (mayNeedSettings) SideButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
+            if (mayNeedSettings) SideButton("Open the phone’s settings", onOpenSettings, Modifier.fillMaxWidth())
         }
         withoutCamera?.let { (label, action) -> SideButton(label, action, Modifier.fillMaxWidth()) }
     }

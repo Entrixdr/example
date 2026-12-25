@@ -21,6 +21,9 @@ data class Expected(
     val inTrolley: Boolean,
 ) {
     val hasPrice get() = priceCents != null || offer != null
+
+    /** What it should cost is partly a guess. An offer is always from this trip, so where it covers everything nothing is. */
+    val costsAsLastTime get() = isFromLastTime && (offer == null || quantity % offer.quantity != 0)
     fun toEntry() = CartEntry(id, name, quantity, priceCents, offer)
 }
 
@@ -28,7 +31,7 @@ fun checkReceipt(receipt: Receipt, list: List<Expected>): ReceiptCheck {
     val (trolley, waiting) = list.partition { it.inTrolley }
     val byId = list.associateBy { it.id }
     val report = ReceiptMatcher.match(trolley.map { it.toEntry() }, receipt)
-    val (certain, doubtful) = report.differences.partition { it.certain && !byId.getValue(it.entry.id).isFromLastTime }
+    val (certain, doubtful) = report.differences.partition { it.certain && !byId.getValue(it.entry.id).costsAsLastTime }
 
     // An amount taken off for an offer is no thing that could be on a list.
     val unknown = report.notInCart.filter { it.totalCents >= 0 }
@@ -38,7 +41,7 @@ fun checkReceipt(receipt: Receipt, list: List<Expected>): ReceiptCheck {
 
     fun difference(d: PriceDifference) = Difference(
         name = d.entry.name, nameOnReceipt = d.line.name, quantity = d.line.quantity, chargedCents = d.line.totalCents,
-        expectedCents = d.expectedCents, isFromLastTime = byId.getValue(d.entry.id).isFromLastTime,
+        expectedCents = d.expectedCents, isFromLastTime = byId.getValue(d.entry.id).costsAsLastTime,
         lineIndex = receipt.lines.indexOf(d.line).takeIf { it >= 0 },
     )
     return ReceiptCheck(

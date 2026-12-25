@@ -34,6 +34,8 @@ data class ShelfState(
     val photo: ShelfPhoto? = null,
     val choice: Choice? = null,
     val added: Added? = null,
+    /** The last change could not be stored, which only happens when the phone has no space left. */
+    val isNotSaved: Boolean = false,
 )
 
 enum class ShelfHelp {
@@ -131,9 +133,13 @@ data class Choice(
     val isAnother: Boolean = false,
     val showsWholeList: Boolean = false,
     val nameIsMissing: Boolean = false,
+    /** Something waiting on the list is called that, and this is something else. */
+    val nameIsTaken: Boolean = false,
     val priceIsUnreadable: Boolean = false,
     @kotlinx.serialization.Transient val matches: ListMatches = ListMatches(),
     @kotlinx.serialization.Transient val hasShop: Boolean = true,
+    /** Added without a [target], it raises the quantity of what is in the trolley. */
+    @kotlinx.serialization.Transient val isOneMore: Boolean = false,
     @kotlinx.serialization.Transient val isSaving: Boolean = false,
 ) {
     val offer: MultiBuy? get() = offerQuantity?.let { q ->

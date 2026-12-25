@@ -115,8 +115,13 @@ private fun Menu(ready: ListState.Ready, actions: ListActions) {
         IconButton({ isOpen = true }, Modifier.size(56.dp)) { Icon(Icons.Default.MoreVert, contentDescription = "Menu") }
         DropdownMenu(isOpen, { isOpen = false }) {
             @Composable
-            fun Choice(text: String, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
-                text = { Text(text, style = MaterialTheme.typography.bodyLarge) },
+            fun Choice(text: String, enabled: Boolean = true, note: String? = null, onClick: () -> Unit) = DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(text, style = MaterialTheme.typography.bodyLarge)
+                        note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
                 onClick = {
                     isOpen = false
                     onClick()
@@ -125,7 +130,8 @@ private fun Menu(ready: ListState.Ready, actions: ListActions) {
                 enabled = enabled,
             )
             Choice("Finish trip", enabled = !ready.isEmpty) { actions.open(ListSheet.FinishTrip) }
-            Choice("Check receipt", onClick = actions.checkReceipt)
+            val isPicked = ready.trolley.isNotEmpty()
+            Choice("Check receipt", isPicked, if (isPicked) null else "Tick what you bought first", actions.checkReceipt)
             Choice("Settings", onClick = actions.openSettings)
         }
     }

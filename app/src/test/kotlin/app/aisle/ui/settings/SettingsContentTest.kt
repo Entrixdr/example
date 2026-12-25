@@ -65,6 +65,7 @@ class SettingsContentTest {
             openMap = { heard += "map" },
             stopTracking = { heard += "stop" },
             deleteSteps = { heard += "delete steps" },
+            notSavedSeen = { heard += "not saved" },
         )
         compose.setContent { AisleTheme(dark = false) { SettingsContent(settings, actions) } }
     }
@@ -141,7 +142,7 @@ class SettingsContentTest {
     fun `a phone that cannot count steps is not sent to the map`() {
         showSettings(SettingsState(canCountSteps = false))
         compose.onNodeWithText("Step tracking").performScrollTo().assertIsOff().assertIsNotEnabled()
-        compose.onNodeWithText("This phone cannot count steps.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("This phone cannot track steps and turns.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the map").assertDoesNotExist()
         compose.onNodeWithText("Delete my step data").performScrollTo().assertIsDisplayed()
     }
@@ -154,7 +155,7 @@ class SettingsContentTest {
         compose.onNodeWithText("tracking stops", substring = true).assertDoesNotExist()
         tap("Keep it")
         assertHeard()
-        settings = SettingsState(isTrackingSteps = true, isWalking = true)
+        settings = SettingsState(isTrackingSteps = true)
         compose.onNodeWithText("Delete my step data").performScrollTo().performClick()
         compose.onNodeWithText("tracking stops for this trip", substring = true).assertIsDisplayed()
         tap("Delete")
@@ -164,10 +165,20 @@ class SettingsContentTest {
     }
 
     @Test
+    fun `a change that could not be stored is said`() {
+        showSettings(SettingsState(isNotSaved = true))
+        compose.onNodeWithText("That was not saved").assertIsDisplayed()
+        tap("OK")
+        assertHeard("not saved")
+    }
+
+    @Test
     fun `about gives the credits it must`() {
         showSettings(SettingsState())
+        compose.onNodeWithText("Your list, prices, trips, maps, steps and diet stay on this phone.", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Only the barcode of a product that is not built in is looked up online", substring = true)
             .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("If this phone has too little space to unpack the built-in list, built-in products are looked up too.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("in the last 30 days", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open Food Facts, Open Database Licence", substring = true).performScrollTo().assertIsDisplayed()
         val licences = mapOf(

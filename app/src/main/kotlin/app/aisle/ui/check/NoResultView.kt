@@ -58,10 +58,16 @@ internal fun NoResultView(view: CheckView.NoResult, notices: SnackbarHostState, 
     Docked(
         notices,
         dock = {
-            MainButton(
-                if (view.why == Trouble.PACKED_IN_SHOP) "Photograph the label" else "Photograph the ingredients",
-                actions.photographLabel, Modifier.fillMaxWidth(),
-            )
+            // What a photo says has to be kept as well.
+            val isFull = view.why == Trouble.PHONE_FULL
+            if (isFull) {
+                MainButton("Try again", actions.tryAgain, Modifier.fillMaxWidth())
+            } else {
+                MainButton(
+                    if (view.why == Trouble.PACKED_IN_SHOP) "Photograph the label" else "Photograph the ingredients",
+                    actions.photographLabel, Modifier.fillMaxWidth(),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (view.why.mayPass) SideButton("Try again", actions.tryAgain, Modifier.weight(1f))
                 SideButton("Scan next", actions.scanAnother, Modifier.weight(1f))
@@ -85,7 +91,7 @@ internal fun NoResultView(view: CheckView.NoResult, notices: SnackbarHostState, 
     }
 }
 
-private val Trouble.mayPass get() = this == Trouble.NO_SIGNAL || this == Trouble.BUSY || this == Trouble.SERVER || this == Trouble.PHONE_FULL
+private val Trouble.mayPass get() = this == Trouble.NO_SIGNAL || this == Trouble.NO_ROOM || this == Trouble.BUSY || this == Trouble.SERVER
 
 private fun Trouble.inWords(barcode: String): Pair<String, String> = when (this) {
     Trouble.NOT_LISTED -> "Not in the product list" to
@@ -94,6 +100,9 @@ private fun Trouble.inWords(barcode: String): Pair<String, String> = when (this)
         "This was packed in the shop, so its barcode means nothing elsewhere. Photograph the label, and Aisle checks the ingredients on it."
     Trouble.NO_SIGNAL -> "No signal" to
         "This product is not stored on your phone, so looking it up needs signal. Photograph the ingredients on the packet instead."
+    Trouble.NO_ROOM -> "Not enough space" to
+        "Aisle needs about 60 MB of free space to unpack its product list, and there is no signal to look this up. Make some space on your " +
+        "phone, and then try again. Or photograph the ingredients on the packet."
     Trouble.BUSY -> "Too many lookups" to
         "The product list only answers a few a minute. Wait a minute and try again, or photograph the ingredients on the packet."
     Trouble.SERVER -> "The product list is not answering" to

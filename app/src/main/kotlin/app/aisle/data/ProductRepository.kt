@@ -2,7 +2,12 @@ package app.aisle.data
 
 import app.aisle.core.diet.ProductFacts
 
-enum class FailReason { OFFLINE, BUSY, SERVER }
+enum class FailReason {
+    OFFLINE, BUSY, SERVER,
+
+    /** Offline as well, but the phone had too little space to unpack the built-in products, which need no signal. */
+    NO_ROOM,
+}
 
 sealed interface ProductResult {
     data class Found(val facts: ProductFacts, val fetchedAtMillis: Long, val fromCache: Boolean) : ProductResult

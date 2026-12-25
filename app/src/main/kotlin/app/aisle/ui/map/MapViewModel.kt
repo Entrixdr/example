@@ -15,6 +15,7 @@ import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
 import app.aisle.data.Walk
+import app.aisle.data.isStored
 import app.aisle.walk.SectionFinder
 import app.aisle.walk.SectionVisits
 import app.aisle.walk.WalkController
@@ -74,6 +75,7 @@ internal class MapViewModel(
     private val open = MutableStateFlow(saved.get<String>(OPEN)?.let { Json.decodeFromString<Open>(it) } ?: Open())
     private val refusal = MutableStateFlow<Refusal?>(null)
     private val isAllowed = MutableStateFlow(walk.isAllowed)
+    private val notSaved = MutableStateFlow(false)
     private val writes = Mutex()
     private var lastTickAt = Long.MIN_VALUE / 2
     private var lastAddAt = Long.MIN_VALUE / 2
@@ -149,7 +151,7 @@ internal class MapViewModel(
         }
     }.flowOn(Dispatchers.Default)
 
-    val state: StateFlow<MapState> = combine(shopping.activeTrip, drawn, open, shape) { trip, drawn, open, shape ->
+    val state: StateFlow<MapState> = combine(shopping.activeTrip, drawn, open, shape, notSaved) { trip, drawn, open, shape, isNotSaved ->
         when {
             trip == null -> MapState.NoShop
             // Right after a change of shop the map can still be the old one's.
@@ -157,7 +159,7 @@ internal class MapViewModel(
             else -> {
                 val found = drawn.finder?.let { finder -> orNull("The map could not be read") { readyMap(trip, finder, drawn.atMillis) } }
                 val ready = found ?: failedMap(trip, drawn.atMillis)
-                ready.copy(view = open.view, shape = shape, sheet = open.sheet?.takeIf { it.isPossible(ready) })
+                ready.copy(view = open.view, shape = shape, sheet = open.sheet?.takeIf { it.isPossible(ready) }, isNotSaved = isNotSaved)
             }
         }
     }.flowOn(Dispatchers.Default).let { states ->
@@ -211,6 +213,10 @@ internal class MapViewModel(
         if (wasRefused && walk.isAllowed) turnOn()
     }
 
+    fun notSavedSeen() {
+        notSaved.value = false
+    }
+
     /** For this trip only. */
     fun stopTracking() = walk.stop()
 
@@ -226,7 +232,7 @@ internal class MapViewModel(
 
     /** One after the other, and to the end even when the user leaves the screen. */
     private fun write(change: suspend () -> Unit) {
-        viewModelScope.launch { withContext(NonCancellable) { writes.withLock { change() } } }
+        viewModelScope.launch { withContext(NonCancellable) { writes.withLock { if (!isStored(change)) notSaved.value = true } } }
     }
 
     private companion object {

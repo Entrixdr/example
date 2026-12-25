@@ -36,6 +36,7 @@ import app.aisle.core.diet.Allergen
 import app.aisle.core.diet.Diet
 import app.aisle.data.AppContainer
 import app.aisle.ui.AisleNav
+import app.aisle.ui.components.NotSaved
 import app.aisle.ui.components.SideButton
 
 @Composable
@@ -94,16 +95,6 @@ internal fun DietContent(
         NewWord(typed, { typed = it }, isWord, ::add)
     }
     if (state?.isNotSaved == true) NotSaved(onNotSavedSeen) else if (state?.mustSeeNotice == true) Notice(onNoticeSeen)
-}
-
-@Composable
-private fun NotSaved(onSeen: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onSeen,
-        title = { Text("That was not saved", style = MaterialTheme.typography.headlineSmall) },
-        text = { Text("Your phone may be full. Make some space, and then try again.", style = MaterialTheme.typography.bodyLarge) },
-        confirmButton = { DialogButton("OK", onSeen) },
-    )
 }
 
 @Composable

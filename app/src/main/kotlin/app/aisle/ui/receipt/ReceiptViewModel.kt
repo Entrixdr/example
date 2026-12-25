@@ -9,6 +9,7 @@ import app.aisle.core.OcrFrame
 import app.aisle.core.receipt.Receipt
 import app.aisle.core.receipt.ReceiptParser
 import app.aisle.data.ShoppingRepository
+import app.aisle.data.isStored
 import app.aisle.ui.shelf.parsePrice
 import app.aisle.ui.shelf.priceInput
 import kotlinx.coroutines.CancellationException
@@ -217,12 +218,22 @@ class ReceiptViewModel(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 val offers = list.orEmpty().associate { it.id to it.offer }
-                for (p in prices) shopping.setPrice(p.itemId, p.priceCents, if (p.keepsOffer) offers[p.itemId] else null)
-                listIsFixed = true
-                _state.update { it.copy(isBusy = false, savedPrices = prices.size) }
+                val isStored = isStored {
+                    for (p in prices) {
+                        shopping.setPrice(p.itemId, p.priceCents, if (p.keepsOffer) offers[p.itemId] else null)
+                        listIsFixed = true
+                    }
+                }
+                _state.update { it.copy(isBusy = false, savedPrices = if (isStored) prices.size else null, isNotSaved = !isStored) }
                 save()
             }
         }
+    }
+
+    override fun skipPrices() {
+        if (state.value.isBusy) return
+        _state.update { it.copy(savedPrices = 0) }
+        save()
     }
 
     override fun finishTrip(keepUnticked: Boolean) {
@@ -230,12 +241,14 @@ class ReceiptViewModel(
         _state.update { it.copy(isBusy = true) }
         viewModelScope.launch {
             withContext(NonCancellable) {
-                shopping.finishTrip(keepUnticked)
-                saved.remove<String>(SAVED)
-                _state.update { it.copy(isBusy = false, isFinished = true) }
+                val isStored = isStored { shopping.finishTrip(keepUnticked) }
+                if (isStored) saved.remove<String>(SAVED)
+                _state.update { it.copy(isBusy = false, isFinished = isStored, isNotSaved = !isStored) }
             }
         }
     }
+
+    override fun notSavedSeen() = _state.update { it.copy(isNotSaved = false) }
 
     private fun save() {
         saved[SAVED] = SavedReceipt(parts, receipt, list, state.value.savedPrices, isCorrected, isMerged, listIsFixed).toText()

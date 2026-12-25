@@ -423,6 +423,122 @@ class ShelfViewModelTest {
         assertEquals("what it cost last time is only a guess", listOf(1 to false, 1 to true), rig.items().map { it.quantity to it.priceIsRemembered }.sortedBy { it.second })
     }
 
+    @Test fun `packs share a line when a price or an offer was only read on some of them`() = rig.run {
+        rig.shopping.addStore("Shop")
+        fun shelf(price: String, offer: String = "") = Page().tag("Ginger Nuts 300g", price, offer, left = 40).frame()
+        val offer = shelf("3 for £4.00")
+        val price = shelf("£1.50")
+        val both = shelf("£1.50", "3 for £4.00")
+        for (packs in listOf(listOf(offer, both, both), listOf(price, both, both), listOf(both, price, offer), listOf(offer, price, both))) {
+            val vm = viewModel()
+            for (pack in packs) {
+                vm.pick(pack, "Ginger")
+                vm.toTrolley()
+            }
+            assertEquals(listOf(Triple(3, 150L, MultiBuy(3, 400))), rig.items().map { Triple(it.quantity, it.priceCents, it.multiBuy) })
+            assertEquals(400L, vm.state.value.added!!.trolleyCents)
+            rig.shopping.finishTrip(false)
+        }
+    }
+
+    @Test fun `another offer stays apart, and of two lines a pack joins the one like it`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        val other = Page().tag("Ginger Nuts 300g", "£1.75", "3 for £4.00", left = 40).frame()
+        for (shelf in listOf(gingerNuts, other, other, gingerNuts)) {
+            vm.pick(shelf, "Ginger")
+            vm.toTrolley()
+        }
+        assertEquals(listOf(2 to MultiBuy(2, 300), 2 to MultiBuy(3, 400)), rig.items().sortedBy { it.id }.map { it.quantity to it.multiBuy })
+    }
+
+    @Test fun `a second pack makes last time's price today's, and undo gives that back too`() = rig.run {
+        rememberGingerNuts()
+        rig.shopping.tick(rig.items().single().id, null)
+        val before = rig.items()
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        vm.toTrolley()
+        assertEquals(listOf(Triple(2, 175L, false)), rig.items().map { Triple(it.quantity, it.priceCents, it.priceIsRemembered) })
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+        assertEquals(before, rig.items())
+    }
+
+    @Test fun `undo takes one pack out of the line as it is by then`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        repeat(2) {
+            vm.pick(gingerNuts, "Ginger")
+            vm.toTrolley()
+        }
+        rig.shopping.updateItem(rig.items().single().id, "Ginger biscuits", 6)
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+        assertEquals(listOf("Ginger biscuits" to 5), rig.items().map { it.name to it.quantity })
+    }
+
+    @Test fun `undo keeps a price corrected on the list, and does not bring back what was deleted there`() = rig.run {
+        rememberGingerNuts()
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.toTrolley()
+        val id = rig.items().single().id
+        rig.shopping.setPrice(id, 185)
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+        assertEquals(listOf(185L to null), rig.items().map { it.priceCents to it.pickedAtMillis })
+        vm.pick(gingerNuts, "Ginger")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.toTrolley()
+        rig.shopping.removeItem(id)
+        vm.undoAdding()
+        rig.until("the second undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+        assertTrue(rig.items().isEmpty())
+    }
+
+    @Test fun `what was added is not said any more on the next trip`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        vm.toTrolley()
+        rig.shopping.finishTrip(false)
+        rig.until("the note to go") { vm.state.value.added == null }
+        vm.undoAdding()
+        assertNull(vm.state.value.added)
+    }
+
+    @Test fun `something else by the name of a thing on the list needs a name of its own`() = rig.run {
+        rig.shopping.addStore("Shop")
+        rig.shopping.addItem("Ginger nuts")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.pickAnother()
+        for (add in listOf({ vm.addToTrolley(null) }, vm::addToList)) {
+            add()
+            assertTrue(vm.state.value.choice!!.run { nameIsTaken && isEditingName && !isSaving })
+            vm.setName("Ginger nuts")
+            assertFalse(vm.state.value.choice!!.nameIsTaken)
+        }
+        vm.setName("Dark ginger nuts")
+        vm.toTrolley()
+        assertEquals(mapOf("Ginger nuts" to false, "Dark ginger nuts" to true), rig.items().associate { it.name to (it.pickedAtMillis != null) })
+    }
+
+    @Test fun `it is known beforehand when a pack will join a line`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        assertFalse(vm.state.value.choice!!.isOneMore)
+        vm.toTrolley()
+        vm.pick(gingerNuts, "Ginger")
+        assertTrue(vm.state.value.choice!!.isOneMore)
+        vm.setPrice("1.50")
+        assertFalse(vm.state.value.choice!!.isOneMore)
+    }
+
     @Test fun `two quick taps add one pack`() = rig.run {
         rig.shopping.addStore("Shop")
         val vm = viewModel()
@@ -431,6 +547,40 @@ class ShelfViewModelTest {
         vm.addToTrolley(null)
         rig.until("the adding") { vm.state.value.added != null }
         assertEquals(listOf(1), rig.items().map { it.quantity })
+    }
+
+    @Test fun `a full phone is said instead of closing the app, and adding and undo can be tried again`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        rig.isFull = true
+        vm.addToTrolley(null)
+        rig.until("the refusal") { vm.state.value.isNotSaved }
+        assertEquals("Ginger Nuts" to false, vm.state.value.choice!!.run { name to isSaving })
+        assertNull(vm.state.value.added)
+        vm.notSavedSeen()
+        assertFalse(vm.state.value.isNotSaved)
+        vm.onHidden()
+        rig.isFull = false
+        vm.toTrolley()
+        rig.isFull = true
+        vm.undoAdding()
+        rig.until("the refusal of the undo") { vm.state.value.isNotSaved }
+        assertEquals(AddedWhere.TROLLEY, vm.state.value.added!!.where)
+        vm.notSavedSeen()
+        rig.isFull = false
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added!!.where == AddedWhere.TAKEN_BACK }
+        assertTrue(rig.items().isEmpty())
+    }
+
+    @Test fun `a photo is still read on a full phone`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.photoTaken(ImageBitmap(120, 100))
+        rig.isFull = true
+        vm.readPhoto { scale -> jamShelf().scaled(scale) }
+        assertEquals(3, vm.rows.size)
     }
 
     @Test fun `a price that makes no sense or a missing name stops the adding`() = rig.run {

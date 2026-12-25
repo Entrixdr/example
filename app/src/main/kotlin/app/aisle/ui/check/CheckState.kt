@@ -59,10 +59,12 @@ internal sealed interface CheckView {
     data class Compare(
         val by: RankBy,
         val suitable: List<ComparedProduct>,
+        /** Too little is known about these to hold them against the diet. */
+        val unchecked: List<ComparedProduct>,
         val doubtful: List<ComparedProduct>,
         val unsuitable: List<ComparedProduct>,
     ) : CheckView {
-        val size: Int get() = suitable.size + doubtful.size + unsuitable.size
+        val size: Int get() = suitable.size + unchecked.size + doubtful.size + unsuitable.size
     }
 }
 
@@ -72,7 +74,7 @@ internal enum class Naming { NOTHING_ELSE, ADD_TO_TROLLEY, ADD_TO_LIST }
 internal data class ComparedProduct(val id: Long, val product: RatedProduct)
 
 /** Why there is no result for a barcode. */
-internal enum class Trouble { NOT_LISTED, PACKED_IN_SHOP, NO_SIGNAL, BUSY, SERVER, PHONE_FULL }
+internal enum class Trouble { NOT_LISTED, PACKED_IN_SHOP, NO_SIGNAL, NO_ROOM, BUSY, SERVER, PHONE_FULL }
 
 internal enum class LabelProblem { NO_LIST, NO_PICTURE }
 
@@ -101,7 +103,7 @@ internal sealed interface CheckNotice {
 internal sealed interface UndoAdd {
     data class Remove(val itemId: Long) : UndoAdd
     data class PutBack(val itemId: Long) : UndoAdd
-    data class Quantity(val item: ListItem) : UndoAdd
+    data class OneLess(val itemId: Long) : UndoAdd
 }
 
 /** Everything the check screen can ask for. */

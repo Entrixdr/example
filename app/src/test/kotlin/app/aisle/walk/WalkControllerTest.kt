@@ -212,6 +212,38 @@ class WalkControllerTest {
     }
 
     @Test
+    fun `when the walk is deleted with its shop, the next scan starts one for the shop the trip moved to`() = onPhone {
+        toFront()
+        scan()
+        shop.isWalkGone = true
+        shop.switchTo(Store(2, "Big Barn"))
+        walk(25)
+        assertAllQuiet()
+        scan()
+        assertTrue(isTracking)
+        walk(25)
+        assertEquals(listOf(2L), shop.steps.map { it.first }.distinct())
+    }
+
+    @Test
+    fun `a full phone does not close the app, and what was walked meanwhile is written once there is room`() = onPhone {
+        toFront()
+        shop.isFull = true
+        scan()
+        assertAllQuiet()
+        shop.isFull = false
+        scan()
+        assertTrue(isTracking)
+        shop.isFull = true
+        walk(25)
+        assertTrue(isTracking)
+        assertEquals(0, shop.steps.size)
+        shop.isFull = false
+        walk(20)
+        assertEquals(40, shop.savedPath(1).size)
+    }
+
+    @Test
     fun `checking barcodes at home starts nothing, and near a shelf it counts`() = onPhone {
         toFront()
         repeat(3) { check() }

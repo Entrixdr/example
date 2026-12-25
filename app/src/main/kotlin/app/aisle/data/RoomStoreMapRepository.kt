@@ -54,9 +54,9 @@ class RoomStoreMapRepository(
     }
 
     override suspend fun addSteps(walkId: Long, points: List<WalkPoint>) = db.withTransaction {
-        if (dao.walkExists(walkId)) {
-            dao.savePoints(points.map { WalkPointEntity(walkId, it.atMillis, it.x, it.y, it.driftMetres) })
-        }
+        val isThere = dao.walkExists(walkId)
+        if (isThere) dao.savePoints(points.map { WalkPointEntity(walkId, it.atMillis, it.x, it.y, it.driftMetres) })
+        isThere
     }
 
     override suspend fun deleteSteps() = dao.deleteWalks()

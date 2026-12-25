@@ -39,6 +39,15 @@ class ReceiptCheckTest {
         assertTrue(check.worthChecking.single().isFromLastTime)
     }
 
+    @Test fun `an offer read today is no price from last time, except for what is left over at that price`() {
+        val offer = MultiBuy(3, 400)
+        val three = checkReceipt(receipt(line("Tomato Soup", 450, 3), line("Bananas", 100)), listOf(item("Tomato soup", 150, 3, offer, lastTime = true), item("Bananas", 100)))
+        assertEquals(50L, three.overchargedCents)
+        val four = checkReceipt(receipt(line("Tomato Soup", 600, 4), line("Bananas", 100)), listOf(item("Tomato soup", 150, 4, offer, lastTime = true), item("Bananas", 100)))
+        assertTrue(four.overcharged.isEmpty())
+        assertTrue(four.worthChecking.single().isFromLastTime)
+    }
+
     @Test fun `an offer that could explain the difference keeps it from being an overcharge`() {
         val trolley = listOf(item("Cheddar cheese", 200), item("Bananas", 100))
         val explained = checkReceipt(receipt(line("Cheddar Cheese", 250), line("Bananas", 100), line("Meal Deal", -100)), trolley)

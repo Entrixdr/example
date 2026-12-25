@@ -86,6 +86,7 @@ class ShelfContentTest {
         override fun addToList() { done += "list" }
         override fun undoAdding() { done += "undo" }
         override fun forgetAdded(id: Int) { done += "forget $id" }
+        override fun notSavedSeen() { done += "not saved" }
     }
 
     private fun tag(name: String, cents: Long, grams: Int?, at: Int = 0, quality: ReadQuality = ReadQuality.GOOD, offer: MultiBuy? = null, member: Long? = null, unit: SizeUnit = SizeUnit.G) =
@@ -131,6 +132,13 @@ class ShelfContentTest {
         node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.any { it.startsWith(start) } == true
     } and hasClickAction())
 
+    @Test fun `something that could not be stored is said`() {
+        show(live().copy(isNotSaved = true))
+        compose.onNodeWithText("That was not saved").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(listOf("not saved"), done)
+    }
+
     @Test fun `results read as one sentence each and open when tapped`() {
         show(live())
         compose.onNodeWithContentDescription("1: Raspberry Jam. Best value. £1.60. 35.2p per 100 g. 454 g").assertIsDisplayed().performClick()
@@ -156,6 +164,7 @@ class ShelfContentTest {
     @Test fun `a doubtful price is never plain and says it may be cheaper`() {
         show(live(busy))
         row("1: Porridge Oats. Best value").assertIsDisplayed()
+        compose.onNodeWithText("Compared by weight").assertIsDisplayed()
         shoot("busy")
     }
 
@@ -224,6 +233,7 @@ class ShelfContentTest {
     @Test fun `a camera that does not open is explained`() {
         show(ShelfState(), hasFailed = true)
         compose.onNodeWithText("The camera did not open").assertIsDisplayed()
+        compose.onNodeWithText("Close other apps that use it. Then leave this page and open it again.").assertIsDisplayed()
         compose.onNodeWithContentDescription("Take a photo").assertDoesNotExist()
         shoot("camera_failed")
     }
@@ -332,6 +342,23 @@ class ShelfContentTest {
         compose.onNodeWithText("Show the rest of the list (5)").performScrollTo().performClick()
         compose.onNodeWithText("Add to trolley as new").performClick()
         assertEquals(listOf("trolley 1", "whole list", "trolley null"), done)
+    }
+
+    @Test fun `one more of what is in the trolley is called that`() {
+        show(live().copy(mode = ShelfMode.HELD, choice = unsure.copy(isOneMore = true)))
+        compose.onNodeWithText("Add to trolley as new").assertDoesNotExist()
+        compose.onNodeWithText("Add one more to the trolley").performClick()
+        assertEquals(listOf("trolley null"), done)
+    }
+
+    @Test fun `a name that is on the list already is explained`() {
+        show(live().copy(mode = ShelfMode.HELD, choice = picked.copy(isAnother = true, isEditingName = true, nameIsTaken = true)))
+        compose.onNodeWithText("This name is on your list already. Type another one.").assertIsDisplayed()
+    }
+
+    @Test fun `tags left out of the comparison are not all said to lack a size`() {
+        show(live(listOf(tag("Butter", 230, 250), tag("Spread", 200, 500, 1), tag("Cream Cheese", 150, 200, 2, member = 150))))
+        compose.onNodeWithText("The pack size or the price without a card could not be read on these tags.").assertIsDisplayed()
     }
 
     @Test fun `choice in the dark`() {

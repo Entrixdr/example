@@ -127,7 +127,7 @@ class TrackingRulesTest {
         // Asking Robolectric while the lock is being taken makes it forget the lock. It is taken before anything listens.
         val lock = (isListening || !isRunning) && ShadowPowerManager.getLatestWakeLock()?.isHeld == true
         val notice = service?.let { shadowOf(it.get()).lastForegroundNotification != null && !shadowOf(it.get()).isForegroundStopped } == true
-        return listOf(shape?.tracking, said?.isTrackingSteps, said?.isWalking, isListening, lock, notice, container.walk.live.value != null)
+        return listOf(shape?.tracking, said?.isTrackingSteps, isListening, lock, notice, container.walk.live.value != null)
     }
 
     private fun wanted(): List<Any?> {
@@ -137,7 +137,7 @@ class TrackingRulesTest {
             stopped == trip() -> Tracking.STOPPED
             else -> Tracking.WAITING
         }
-        return listOf(tracking, isOn && isAllowed, isRunning, isRunning, isRunning, isRunning, isRunning)
+        return listOf(tracking, isOn && isAllowed, isRunning, isRunning, isRunning, isRunning)
     }
 
     private fun assertAgreed() {
@@ -211,7 +211,7 @@ class TrackingRulesTest {
             }
             "delete" -> {
                 settings!!.deleteSteps()
-                if (isRunning) stopped = trip()
+                if (isOn) stopped = trip()
                 isRunning = false
                 until("deleted") { settings!!.state.value?.areStepsDeleted == true }
             }

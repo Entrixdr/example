@@ -77,7 +77,8 @@ class CheckScreenshots {
     )
     private val comparison = CheckView.Compare(
         RankBy.HEALTHIEST,
-        listOf(porridge, oatBiscuits, sweets, bare).mapIndexed { i, p -> ComparedProduct(i + 1L, rated(p)) },
+        listOf(porridge, oatBiscuits, sweets).mapIndexed { i, p -> ComparedProduct(i + 1L, rated(p)) },
+        listOf(ComparedProduct(7, rated(bare))),
         listOf(ComparedProduct(8, rated(sweets.copy(name = "Sour chews", tracesTags = setOf("en:milk"))))),
         listOf(ComparedProduct(9, rated(chocolateBiscuits)), ComparedProduct(10, rated(label.copy(ingredientsText = "Pork, skimmed MILK powder, salt.")))),
     )
@@ -226,8 +227,8 @@ class CheckScreenshots {
     }
 
     @Test fun `compare nothing`() {
-        show(CheckView.Compare(RankBy.HEALTHIEST, emptyList(), emptyList(), emptyList()))
-        shootWith("compare_empty", "Nothing checked on this trip yet")
+        show(CheckView.Compare(RankBy.HEALTHIEST, emptyList(), emptyList(), emptyList(), emptyList()))
+        shootWith("compare_empty", "Nothing to compare")
     }
 
     @Test fun `compare by how artificial, dark`() {

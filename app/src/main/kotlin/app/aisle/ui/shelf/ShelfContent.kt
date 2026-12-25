@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aisle.ui.components.AisleIcons
 import app.aisle.ui.components.MainButton
+import app.aisle.ui.components.NotSaved
 import app.aisle.ui.components.money
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -77,6 +78,7 @@ interface ShelfActions {
     fun addToList()
     fun undoAdding()
     fun forgetAdded(id: Int)
+    fun notSavedSeen()
 }
 
 /** [setTorch] is null when there is nothing to switch on. */
@@ -106,6 +108,7 @@ fun ShelfContent(
     }
     state.added?.let { AddedNote(it, actions, Modifier.align(Alignment.BottomCenter)) }
     state.choice?.let { ChoiceSheet(it, actions, onSetUpShop) }
+    if (state.isNotSaved) NotSaved(actions::notSavedSeen)
 }
 
 /** A panel over the lower part of the picture that can be pulled up over most of it. */
@@ -260,7 +263,7 @@ private fun Advice(state: ShelfState, camera: CameraControls) = Column(
     verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     val (title, text) = if (camera.hasFailed) {
-        "The camera did not open" to "Close other apps that use it, then come back here."
+        "The camera did not open" to "Close other apps that use it. Then leave this page and open it again."
     } else when (state.help) {
         ShelfHelp.TRY_PHOTO -> "These labels are hard to read" to "Glass doors reflect the lights. Open the door or tilt the phone, or take a photo instead."
         ShelfHelp.PHOTO_FAILED -> "The photo did not work" to "Hold the phone still and try again."

@@ -113,15 +113,18 @@ private fun DietResult(diet: DietWords?, isPhoto: Boolean, actions: CheckActions
         VerdictBanner(diet.verdict, diet.headline, diet.detail)
         for (line in diet.others) OtherFinding(line)
         Text(
-            "The label on the packet is what counts.",
+            "Aisle can miss things. The label on the packet is what counts.",
             Modifier.padding(horizontal = 4.dp),
             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
         )
-        if (diet.verdict == Verdict.UNKNOWN) {
-            SideButton(if (isPhoto) "Take another photo" else "Photograph the ingredients", actions.photographLabel, Modifier.fillMaxWidth())
+        // When nothing could be told, it is the main button at the bottom.
+        if (diet.verdict != Verdict.UNKNOWN && diet.others.any { it.verdict == Verdict.UNKNOWN }) {
+            SideButton(photograph(isPhoto), actions.photographLabel, Modifier.fillMaxWidth())
         }
     }
 }
+
+private fun photograph(isPhoto: Boolean) = if (isPhoto) "Take another photo" else "Photograph the ingredients"
 
 @Composable
 private fun OtherFinding(line: DietLine) {
@@ -174,7 +177,7 @@ private fun SwapSection(swaps: Swaps, actions: CheckActions) {
     }
 }
 
-/** Both buttons keep their place, but the app does not push something into the trolley that it found a problem with. */
+/** The buttons keep their place, but the app does not push something into the trolley that it found a problem with or could not check. */
 @Composable
 private fun ColumnScope.NextStep(view: CheckView.Result, actions: CheckActions) {
     val listed = view.listed
@@ -186,14 +189,19 @@ private fun ColumnScope.NextStep(view: CheckView.Result, actions: CheckActions) 
         )
     }
     val add = if (isPicked) "Add one more" else "Add to trolley"
-    val hasProblem = view.diet?.verdict.let { it == Verdict.CONFLICT || it == Verdict.MAY_CONTAIN }
+    val verdict = view.diet?.verdict
+    val isUnknown = verdict == Verdict.UNKNOWN
+    if (isUnknown) MainButton(photograph(view.product.facts.source == FactsSource.LABEL_PHOTO), actions.photographLabel, Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (hasProblem) {
+        if (verdict == Verdict.CONFLICT || verdict == Verdict.MAY_CONTAIN) {
             MainButton("Scan next", actions.scanAnother, Modifier.weight(1f))
-            SideButton(add, actions.addToTrolley, Modifier.weight(1f))
         } else {
             SideButton("Scan next", actions.scanAnother, Modifier.weight(1f))
+        }
+        if (verdict == null || verdict == Verdict.NOTHING_FOUND) {
             MainButton(add, actions.addToTrolley, Modifier.weight(1f))
+        } else {
+            SideButton(add, actions.addToTrolley, Modifier.weight(1f))
         }
     }
 }

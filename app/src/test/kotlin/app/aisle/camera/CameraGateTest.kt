@@ -66,15 +66,15 @@ class CameraGateTest {
         compose.onNodeWithText("Allow camera").assertIsDisplayed()
         compose.onNodeWithText("Aisle needs the camera", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Allow camera").performClick()
-        compose.onNodeWithText("Open settings").assertIsDisplayed()
+        compose.onNodeWithText("Open the phone’s settings").assertIsDisplayed()
     }
 
     @Test fun `someone who refused for good before sees where to go after one tap`() {
         show()
-        compose.onNodeWithText("Open settings").assertDoesNotExist()
+        compose.onNodeWithText("Open the phone’s settings").assertDoesNotExist()
         compose.onNodeWithText("Allow camera").performClick()
         compose.onNodeWithText("Allow camera").assertIsDisplayed()
-        compose.onNodeWithText("Open settings").assertIsDisplayed()
+        compose.onNodeWithText("Open the phone’s settings").assertIsDisplayed()
     }
 
     @Test fun `after the last refusal only the settings help`() {
@@ -84,7 +84,7 @@ class CameraGateTest {
         compose.onNodeWithText("Allow camera").assertIsDisplayed()
         answer = { mayExplain(false) }
         compose.onNodeWithText("Allow camera").performClick()
-        compose.onNodeWithText("Open settings").assertIsDisplayed()
+        compose.onNodeWithText("Open the phone’s settings").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "w320dp-h440dp-320dpi")
@@ -108,7 +108,7 @@ class CameraGateTest {
         shadowOf(app).checkActivities(true)
         show()
         repeat(2) { compose.onNodeWithText("Allow camera").performClick() }
-        compose.onNodeWithText("Open settings").performClick()
+        compose.onNodeWithText("Open the phone’s settings").performClick()
         compose.onNodeWithText("Permissions in the phone's settings", substring = true).assertIsDisplayed()
     }
 }

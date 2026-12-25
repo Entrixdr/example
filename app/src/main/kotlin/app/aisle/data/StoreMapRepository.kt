@@ -29,8 +29,8 @@ interface StoreMapRepository {
     /** Call each time tracking starts, because the origin is new. Null when there is no trip yet. */
     suspend fun startWalk(): Long?
 
-    /** Ignored when the walk was deleted meanwhile. */
-    suspend fun addSteps(walkId: Long, points: List<WalkPoint>)
+    /** False, with nothing kept, when the walk was deleted meanwhile. */
+    suspend fun addSteps(walkId: Long, points: List<WalkPoint>): Boolean
 
     /** Removes the step data of every store. What was seen on shelves stays. */
     suspend fun deleteSteps()
