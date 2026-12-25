@@ -1,6 +1,7 @@
 package app.aisle.ui.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.aisle.core.diet.Allergen
@@ -66,6 +69,9 @@ internal fun DietContent(
         if (!willSeeNotice) onBack()
     }
     BackHandler(isWord, ::leave)
+    // From another app the user may never come back to this page. Turning the phone stops it too, but only for a moment.
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (isWord && activity?.isChangingConfigurations != true) add() }
     Page("Allergens and diet", ::leave) {
         if (state == null) return@Page
         Paragraph(
