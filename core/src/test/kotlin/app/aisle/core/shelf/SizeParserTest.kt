@@ -37,6 +37,8 @@ class SizeParserTest {
         size("16.9 FL OZ", 16.9, FL_OZ)
         size("0.5 GM", 0.5, G)
         size("500G", 500.0, G)
+        size("500\u00A0g", 500.0, G)
+        size("500\u202Fg", 500.0, G)
         size("1.5 kg", 1.5, KG)
         size("750 ml", 750.0, ML)
         size("2 L", 2.0, L)

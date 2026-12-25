@@ -15,6 +15,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -69,12 +70,18 @@ class CameraState internal constructor(private val context: Context) {
     var torchIsOn by mutableStateOf(false)
         private set
 
-    /** False until the camera is open, and on phones where it cannot be opened. */
-    var isReady by mutableStateOf(false)
-        internal set
+    /** False until the camera is open, and on phones that have none. */
+    var hasTorch by mutableStateOf(false)
+        private set
 
     var hasFailed by mutableStateOf(false)
         internal set
+
+    internal fun opened() {
+        hasFailed = !controller.hasCamera(controller.cameraSelector)
+        // Not from the controller, which has no camera until the view has been laid out.
+        hasTorch = !hasFailed && ProcessCameraProvider.getInstance(context).get().getCameraInfo(controller.cameraSelector).hasFlashUnit()
+    }
 
     fun setTorch(on: Boolean) {
         if (controller.cameraInfo?.hasFlashUnit() != true) return
@@ -143,8 +150,7 @@ fun CameraView(state: CameraState, modifier: Modifier = Modifier, onFrame: (susp
                 suspendCancellableCoroutine<Unit> { w -> f.addListener({ w.resume(Unit) }, Runnable::run) }
                 f.get()
             }
-            state.isReady = state.controller.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
-            state.hasFailed = !state.isReady
+            state.opened()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

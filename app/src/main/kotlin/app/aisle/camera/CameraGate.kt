@@ -2,6 +2,7 @@ package app.aisle.camera
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -62,10 +63,14 @@ fun CameraGate(
         mustUseSettings = mustUseSettings,
         onAllow = { ask.launch(Manifest.permission.CAMERA) },
         onOpenSettings = {
-            context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: ActivityNotFoundException) {
+                // Some phones have no such page. The text above the button says where to look.
+            }
         },
         withoutCamera = withoutCamera,
         modifier = modifier,
