@@ -55,7 +55,7 @@ import app.aisle.ui.components.MainButton
 
 @Composable
 fun ListScreen(container: AppContainer, nav: AisleNav) {
-    val model = viewModel { ListViewModel(container.shopping, container.settings, createSavedStateHandle()) }
+    val model = viewModel { ListViewModel(container.shopping, container.storeMap, container.settings, createSavedStateHandle()) }
     val state by model.state.collectAsStateWithLifecycle()
     val actions = remember(model, nav) {
         ListActions(

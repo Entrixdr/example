@@ -10,20 +10,27 @@ import androidx.lifecycle.viewModelScope
 import app.aisle.core.CartMath
 import app.aisle.core.CartTotals
 import app.aisle.core.PricedItem
+import app.aisle.core.map.StoreMap
+import app.aisle.core.map.StoreMapper
 import app.aisle.core.trip.FinishedTrip
 import app.aisle.data.ActiveTrip
 import app.aisle.data.ListItem
 import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.Store
+import app.aisle.data.StoreMapRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -44,6 +51,7 @@ import kotlinx.serialization.json.Json
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class ListViewModel(
     private val shopping: ShoppingRepository,
+    private val storeMap: StoreMapRepository,
     settings: SettingsRepository,
     private val saved: SavedStateHandle,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -66,19 +74,45 @@ internal class ListViewModel(
     private var lastTickAt = Long.MIN_VALUE / 2
     private var order = ListOrder()
 
-    private val history: Flow<Pair<Long?, List<FinishedTrip>>> = shopping.activeTrip.map { it?.store?.id }.distinctUntilChanged()
-        .flatMapLatest { id -> if (id == null) flowOf(null to emptyList()) else shopping.history(id).map { id to it } }
+    /** The last map that was drawn, with the id of its shop. */
+    private var drawn: Pair<Long, StoreMap>? = null
+
+    private val shopId: Flow<Long?> = shopping.activeTrip.map { it?.store?.id }.distinctUntilChanged()
+
+    private val history: Flow<Pair<Long?, List<FinishedTrip>>> =
+        shopId.flatMapLatest { id -> if (id == null) flowOf(null to emptyList()) else shopping.history(id).map { id to it } }
+
+    private val map: Flow<Pair<Long?, StoreMap?>> = shopId.flatMapLatest { id -> if (id == null) flowOf(null to null) else mapsOf(id) }
 
     /** Null while there is no shop. */
-    private val trip: Flow<SortedTrip?> = combine(shopping.activeTrip, history) { trip, history -> trip to history }
-        // Right after a change of shop the history can still be the old one's.
-        .filter { (trip, history) -> trip?.store?.id == history.first }
-        .map { (trip, history) ->
+    private val trip: Flow<SortedTrip?> = combine(shopping.activeTrip, history, map) { trip, history, map -> Triple(trip, history, map) }
+        // Right after a change of shop the history and the map can still be the old one's.
+        .filter { (trip, history, map) -> trip?.store?.id == history.first && trip?.store?.id == map.first }
+        .map { (trip, history, map) ->
             if (trip == null) return@map null
-            order = order.next(trip, history.second, clock())
+            order = order.next(trip, history.second, map.second, clock())
             SortedTrip(trip, order.sorted(trip.items))
         }
         .flowOn(Dispatchers.Default)
+
+    /**
+     * The map of a shop, drawn again after every scan and tick. The list waits a moment for the first one and then goes on
+     * without. Whenever a map arrives, [ListOrder] only looks at it the next time it has a reason to sort.
+     */
+    private fun mapsOf(shop: Long): Flow<Pair<Long?, StoreMap?>> = channelFlow {
+        val meanwhile = launch {
+            val last = drawn?.takeIf { it.first == shop }
+            if (last == null) delay(A_MOMENT_MILLIS)
+            send(last ?: (shop to null))
+        }
+        storeMap.traces(shop).conflate().collect { traces ->
+            val map = shop to StoreMapper.build(traces, clock())
+            drawn = map
+            // Otherwise having no map could arrive after having one.
+            meanwhile.cancelAndJoin()
+            send(map)
+        }
+    }
 
     private val suggestions: Flow<List<String>> =
         combine(typed, shopping.activeTrip.map { it?.id to it?.waitingKeys() }.distinctUntilChanged()) { text, _ -> text }
@@ -267,6 +301,9 @@ internal class ListViewModel(
         const val DRAFT = "draft"
         const val OPEN = "open"
         const val DOUBLE_TAP_MILLIS = 300L
+
+        /** How long the list may stay away for the sake of a better order. */
+        const val A_MOMENT_MILLIS = 300L
     }
 }
 

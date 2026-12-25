@@ -7,17 +7,24 @@ import androidx.test.core.app.ApplicationProvider
 import app.aisle.core.MultiBuy
 import app.aisle.core.diet.DietProfile
 import app.aisle.data.RoomShoppingRepository
+import app.aisle.data.RoomStoreMapRepository
+import app.aisle.data.SeenProduct
 import app.aisle.data.Settings
 import app.aisle.data.SettingsRepository
+import app.aisle.data.StoreMapRepository
 import app.aisle.data.db.AisleDatabase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -34,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Collections
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -41,6 +49,7 @@ import org.robolectric.annotation.Config
 class ListViewModelTest {
     private lateinit var db: AisleDatabase
     private lateinit var repo: RoomShoppingRepository
+    private lateinit var shelves: RoomStoreMapRepository
     private val settings = FakeSettings()
     private val watching = CoroutineScope(Dispatchers.Unconfined + Job())
     private var now = 1_000L
@@ -51,6 +60,7 @@ class ListViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AisleDatabase::class.java).build()
         repo = RoomShoppingRepository(db) { now }
+        shelves = RoomStoreMapRepository(db) { now }
     }
 
     @After
@@ -60,8 +70,8 @@ class ListViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun open(saved: SavedStateHandle = SavedStateHandle()) =
-        ListViewModel(repo, settings, saved, clock = { now }, uptime = { uptime })
+    private fun open(saved: SavedStateHandle = SavedStateHandle(), storeMap: StoreMapRepository = shelves) =
+        ListViewModel(repo, storeMap, settings, saved, clock = { now }, uptime = { uptime })
             .also { model -> watching.launch { model.state.collect {} } }
 
     private fun ListViewModel.await(what: (ListState.Ready) -> Boolean): ListState.Ready = runBlocking {
@@ -243,6 +253,98 @@ class ListViewModelTest {
         model.type("bread")
         model.add()
         assertEquals(listOf("Bananas", "Bread", "Milk"), model.await { it.toGet.size == 3 }.names)
+    }
+
+    private fun scan(vararg names: String) = runBlocking {
+        now += 60_000
+        shelves.sawOnShelf(names.map { SeenProduct(it, null) })
+        Unit
+    }
+
+    /** One trip past bananas, milk and ice cream, with a look at the shelf in between that has the Krave. */
+    private fun walkPastKrave() {
+        shopWith()
+        runBlocking { repo.tick(repo.addItem("Bananas"), null) }
+        scan("Kelloggs Krave", "Shreddies")
+        walk("Milk" to null, "Ice cream" to null)
+    }
+
+    private fun addAll(vararg names: String) = runBlocking { for (name in names) repo.addItem(name) }
+
+    /** Every order the rows were shown in, without repeats. */
+    private fun ListViewModel.ordersShown(): List<List<String>> {
+        val shown = Collections.synchronizedList(mutableListOf<List<String>>())
+        watching.launch { state.filterIsInstance<ListState.Ready>().map { it.names }.distinctUntilChanged().collect { shown += it } }
+        return shown
+    }
+
+    /** Adds things until the map that is being drawn in the background has been used. */
+    private fun ListViewModel.addUntil(what: (List<String>) -> Boolean) {
+        for (i in 1..50) {
+            addAll("Thing $i")
+            if (what(await { "Thing $i" in it.names }.names)) return
+            Thread.sleep(20)
+        }
+        throw AssertionError("never happened, last was ${state.value}")
+    }
+
+    private fun List<String>.known() = filter { !it.startsWith("Thing") }
+
+    @Test
+    fun `something never bought is listed where a shelf scan saw it`() {
+        walkPastKrave()
+        addAll("Ice cream", "Krave", "Milk", "Bananas")
+        assertEquals(listOf("Bananas", "Krave", "Milk", "Ice cream"), open().await { it.toGet.size == 4 }.names)
+    }
+
+    @Test
+    fun `a shelf scan moves nothing until something is added`() {
+        shopWith()
+        walk("Bananas" to null, "Milk" to null, "Ice cream" to null)
+        addAll("Krave", "Bananas", "Ice cream")
+        val model = open()
+        val before = listOf("Bananas", "Ice cream", "Krave")
+        assertEquals(before, model.await { it.toGet.size == 3 }.names)
+        val shown = model.ordersShown()
+        scan("Bananas", "Kelloggs Krave")
+        // Long enough for the new map to be drawn; a slow machine can only make this miss a mistake, not see one.
+        Thread.sleep(500)
+        val after = listOf("Bananas", "Krave", "Ice cream")
+        model.addUntil { it.known() == after }
+        assertEquals(listOf(before), shown.toList().filter { names -> names.none { it.startsWith("Thing") } })
+    }
+
+    @Test
+    fun `a map that takes long does not hold the list up and moves nothing when it is there`() {
+        walkPastKrave()
+        addAll("Ice cream", "Krave", "Bananas")
+        val isReady = CompletableDeferred<Unit>()
+        val slow = object : StoreMapRepository by shelves {
+            override fun traces(storeId: Long) = shelves.traces(storeId).onStart { isReady.await() }
+        }
+        val model = open(storeMap = slow)
+        val before = listOf("Bananas", "Ice cream", "Krave")
+        assertEquals(before, model.await { it.toGet.size == 3 }.names)
+        val shown = model.ordersShown()
+        model.tickNamed("Bananas")
+        isReady.complete(Unit)
+        val after = listOf("Krave", "Ice cream")
+        model.addUntil { it.known() == after }
+        assertEquals(listOf(before, before.drop(1)), shown.toList().filter { names -> names.none { it.startsWith("Thing") } })
+    }
+
+    @Test
+    fun `each shop has its own map`() {
+        walkPastKrave()
+        addAll("Ice cream", "Krave", "Bananas")
+        val model = open()
+        val seen = listOf("Bananas", "Krave", "Ice cream")
+        assertEquals(seen, model.await { it.toGet.size == 3 }.names)
+        val corner = model.await { true }.shop.id
+        model.addShop("Big Barn")
+        assertEquals(listOf("Ice cream", "Krave", "Bananas"), model.await { it.shop.name == "Big Barn" }.names)
+        model.switchShop(corner)
+        assertEquals(seen, model.await { it.shop.id == corner }.names)
     }
 
     @Test
