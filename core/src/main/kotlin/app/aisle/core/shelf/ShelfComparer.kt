@@ -1,0 +1,68 @@
+package app.aisle.core.shelf
+
+import app.aisle.core.Dimension
+import app.aisle.core.SizeUnit
+import app.aisle.core.UnitPrice
+import kotlin.math.min
+
+/** Ranks tags by what a unit of the product costs, comparing only like with like. */
+object ShelfComparer {
+    /** Prices closer than this share the star: smaller differences are rounding on the tag. */
+    private const val TIE = 0.005
+
+    private val americanUnits = setOf(SizeUnit.OZ, SizeUnit.LB, SizeUnit.FL_OZ, SizeUnit.PT, SizeUnit.QT, SizeUnit.GAL)
+
+    private class Priced(val tag: ShelfTag, val centsPerBase: Double, val unit: SizeUnit)
+
+    fun rank(tags: List<ShelfTag>, useMemberPrices: Boolean): ShelfComparison {
+        val priced = tags.mapNotNull { priced(it, useMemberPrices) }
+        val groups = priced.groupBy { it.unit.dimension }.values.sortedByDescending { it.size }
+        val comparable = groups.flatMap(::rankAlike)
+        val rest = shelfOrder(tags.filter { tag -> priced.none { it.tag === tag } })
+        return ShelfComparison(comparable + rest.map { RankedTag(it, unitPrice = null, isBest = false) })
+    }
+
+    private fun rankAlike(group: List<Priced>): List<RankedTag> {
+        val american = group.count { it.unit in americanUnits } * 2 > group.size
+        val common = when (group.first().unit.dimension) {
+            Dimension.WEIGHT -> if (american) UnitPrice(0.0, SizeUnit.OZ) else UnitPrice(0.0, SizeUnit.G, 100.0)
+            Dimension.VOLUME -> if (american) UnitPrice(0.0, SizeUnit.FL_OZ) else UnitPrice(0.0, SizeUnit.ML, 100.0)
+            Dimension.COUNT -> UnitPrice(0.0, SizeUnit.COUNT)
+        }
+        val best = group.filter { it.tag.quality == ReadQuality.GOOD }.minOfOrNull { it.centsPerBase }?.takeIf { group.size >= 2 }
+        return group.sortedBy { it.centsPerBase }.map {
+            RankedTag(
+                tag = it.tag,
+                unitPrice = common.copy(cents = it.centsPerBase * common.per * common.unit.toBase),
+                isBest = best != null && it.tag.quality == ReadQuality.GOOD && it.centsPerBase <= best * (1 + TIE),
+            )
+        }
+    }
+
+    private fun priced(tag: ShelfTag, useMemberPrices: Boolean): Priced? {
+        // Without the card, nobody knows what this costs.
+        if (!useMemberPrices && tag.memberPriceCents == tag.priceCents) return null
+        val share = tag.multiBuy?.let { it.totalCents.toDouble() / it.quantity }
+        val anyone = min(tag.priceCents.toDouble(), share ?: Double.MAX_VALUE)
+        val effective = min(anyone, tag.memberPriceCents?.takeIf { useMemberPrices }?.toDouble() ?: Double.MAX_VALUE)
+        val printed = tag.printedUnitPrice
+        val size = tag.size?.let { size -> printed?.let { matchDimension(size, it) } ?: size }
+        return when {
+            effective <= 0 -> null
+            size != null && size.baseAmount > 0 -> Priced(tag, effective / size.baseAmount, size.unit)
+            // Unit prices are printed for a single pack. Whether they are for the card price cannot be told without a size.
+            printed != null && printed.cents > 0 -> Priced(tag, printed.centsPerBase * anyone / tag.priceCents, printed.unit)
+            else -> null
+        }
+    }
+
+    /** Row by row from the top, each from left to right. */
+    private fun shelfOrder(tags: List<ShelfTag>): List<ShelfTag> {
+        val rows = mutableListOf<MutableList<ShelfTag>>()
+        for (tag in tags.sortedBy { it.box.centerY }) {
+            val row = rows.lastOrNull()?.takeIf { row -> row.any { tag.box.centerY < it.box.bottom && it.box.centerY > tag.box.top } }
+            if (row != null) row += tag else rows += mutableListOf(tag)
+        }
+        return rows.flatMap { row -> row.sortedBy { it.box.left } }
+    }
+}
