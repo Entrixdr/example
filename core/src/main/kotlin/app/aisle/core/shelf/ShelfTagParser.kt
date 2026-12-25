@@ -39,12 +39,55 @@ private class Interpretation(
     val words: List<Word>,
 )
 
-private class Candidate(val tag: ShelfTag, val place: Place, val read: Interpretation)
+private class Candidate(val tag: ShelfTag, val amount: Amount, val read: Interpretation) {
+    val place get() = amount.place
+}
 
 private val uncertainForms = setOf(PriceForm.BARE, PriceForm.WHOLE)
 
+private fun onOneLevel(a: Amount, b: Amount) = abs(a.place.centerY - b.place.centerY) < max(a.height, b.height) * 0.6
+
+/** Prices further apart than this many price heights may well be on two tags. */
+private const val SAME_TAG_GAP = 1.4
+
 private class TagReader(private val page: TagPage, private val amounts: TagAmounts) {
     private val names = TagNames(page)
+
+    /** Prices that share a tag with a more important price of about the same size, such as a card price next to it. */
+    private val partOf: Map<Amount, Amount> = amounts.prices.mapNotNull { a -> leaderOf(a)?.let { a to it } }.toMap()
+
+    private fun leaderOf(a: Amount): Amount? = amounts.prices.firstOrNull { b ->
+        val gap = max(a.place.left - b.place.right, b.place.left - a.place.right)
+        when {
+            a === b || !onOneLevel(a, b) -> false
+            labelledTogether(a, b) -> isLabelled(a, Label.REGULAR)
+            gap !in -a.height * 0.2..max(a.height, b.height) * SAME_TAG_GAP -> false
+            a.multiBuy != null || b.multiBuy != null -> a.multiBuy != null && b.multiBuy == null && isPlausibleOffer(a, b.cents)
+            a.cents >= b.cents -> a.cents > b.cents && isLabelled(a, Label.REGULAR) && !isLabelled(b, Label.REGULAR)
+            else -> isPlausibleOffer(a, b.cents) && (cardLabelUnder(a) || sharedHeading(a, b))
+        }
+    }
+
+    private fun isLabelled(a: Amount, label: Label) = amounts.labels.any { it.label == label && a.words.any { w -> w in it.line } }
+
+    /** "was £3 now £2" in one phrase. */
+    private fun labelledTogether(a: Amount, b: Amount) = a.words.first().line == b.words.first().line &&
+        (isLabelled(a, Label.REGULAR) && isLabelled(b, Label.SALE) || isLabelled(a, Label.SALE) && isLabelled(b, Label.REGULAR))
+
+    private fun cardLabelUnder(a: Amount) = amounts.labels.any { label ->
+        label.label == Label.MEMBER && label.place.overlapX(a.place) > 0 && label.place.top - a.place.bottom in -a.height * 0.3..a.height * 1.4
+    }
+
+    /** One line of ordinary words running over both prices. */
+    private fun sharedHeading(a: Amount, b: Amount): Boolean {
+        val (left, right) = if (a.place.left < b.place.left) a.place to b.place else b.place to a.place
+        return page.phrases.any { p ->
+            p.words.sumOf { it.letters } >= 8 && p.place.left < left.centerX && p.place.right > right.left + right.width * 0.3 &&
+                left.top - p.place.bottom in -p.height * 0.5..left.height * 1.2
+        }
+    }
+
+    private fun isPlausibleOffer(offer: Amount, single: Long) = offer.cents < single && offer.cents * 3 >= single
 
     fun read(): List<ShelfTag> {
         val out = mutableListOf<Candidate>()
@@ -53,7 +96,8 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         var waiting = amounts.prices.let { it - inLists(it) }
         // Smaller prices near a larger one are read as part of its tag first; those no tag claimed get their own turn.
         while (waiting.isNotEmpty()) {
-            val leading = waiting.filter { a -> waiting.none { b -> leads(b, a) } }
+            // Three prices can each lead the next; the tallest then goes first, so that every pass settles at least one.
+            val leading = waiting.filter { a -> waiting.none { b -> leads(b, a) } }.ifEmpty { listOf(waiting.maxBy { it.height }) }
             if (typicalHeight == 0.0) typicalHeight = leading.filter { it.form !in uncertainForms }.map { it.height }.median()
             val anchors = leading.map { Anchor(it.place, it) }
             val taken = leading.toMutableSet()
@@ -63,7 +107,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
                     val read = interpret(region) ?: continue
                     places += read.words.map { it.place }
                     taken += waiting.filter { a -> a.words.any { it in read.words } }
-                    toTag(region, read, typicalHeight)?.let { out += Candidate(it, region.anchor.place, read) }
+                    toTag(region, read, typicalHeight)?.let { out += Candidate(it, region.anchor.amount!!, read) }
                 }
                 claimed += places
                 places
@@ -79,18 +123,17 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
      * needs a card. Without a readable reason for it, only the higher price is kept.
      */
     private fun withoutLooseOffers(found: List<Candidate>): List<ShelfTag> {
-        fun needsCard(f: Candidate) = f.read.loneMember || amounts.labels.any { label ->
-            label.label == Label.MEMBER && label.place.overlapX(f.place) > 0 && label.place.top - f.place.bottom in -f.place.height * 0.3..f.place.height * 1.4
-        }
+        fun needsCard(f: Candidate) = f.read.loneMember || cardLabelUnder(f.amount)
         val offers = found.filter { it.read.parts == 0 || needsCard(it) }.mapNotNull { offer ->
             val h = offer.place.height
             found.filter { it !== offer && it.tag.priceCents > offer.tag.priceCents && it.tag.memberPriceCents == null }
-                .firstOrNull { offer.place.left - it.place.right in 0.0..h * 1.4 && abs(it.place.centerY - offer.place.centerY) < h * 0.6 }
+                .firstOrNull { offer.place.left - it.place.right in 0.0..h * SAME_TAG_GAP && onOneLevel(it.amount, offer.amount) }
                 ?.let { offer to it }
         }
         return found.filter { f -> offers.none { it.first === f } }.map { f ->
             val offer = offers.firstOrNull { it.second === f }?.first ?: return@map f.tag
-            if (needsCard(offer)) f.tag.copy(memberPriceCents = offer.tag.priceCents, box = f.tag.box + offer.tag.box)
+            if (offer.tag.multiBuy != null) f.tag.copy(quality = ReadQuality.DOUBTFUL)
+            else if (needsCard(offer)) f.tag.copy(memberPriceCents = offer.tag.priceCents, box = f.tag.box + offer.tag.box)
             else f.tag.copy(quality = ReadQuality.DOUBTFUL)
         }
     }
@@ -113,7 +156,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         return out
     }
 
-    private fun leads(b: Amount, a: Amount): Boolean = b !== a && b.height >= a.height * 1.25 &&
+    private fun leads(b: Amount, a: Amount): Boolean = partOf[a] === b || b !== a && partOf[b] !== a && b.height >= a.height * 1.25 &&
         abs(b.place.centerX - a.place.centerX) < 3 * b.height + b.place.width / 2 &&
         a.place.centerY - b.place.centerY in -4.5 * b.height..1.5 * b.height
 
@@ -129,7 +172,8 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
 
     private fun score(region: Region): Double {
         val read = interpret(region) ?: return names.read(region).let { if (it.text.isEmpty()) 0.0 else 1.5 }
-        return (if (read.verified) 6.0 else 0.0) - (if (read.contradicted) 1.0 else 0.0) + read.parts - 4.0 * read.rivals
+        val leftOut = partOf.count { (part, leader) -> leader === region.anchor.amount && !region.holds(part.words) }
+        return -5.0 * leftOut + (if (read.verified) 6.0 else 0.0) - (if (read.contradicted) 1.0 else 0.0) + read.parts - 4.0 * read.rivals
     }
 
     private fun toTag(region: Region, read: Interpretation, typicalHeight: Double): ShelfTag? {
@@ -138,7 +182,8 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val margin = amount.height
         val atEdge = amount.box.left < margin * 0.1 || amount.box.right > page.frame.width - margin * 0.1
         if (atEdge && !read.verified) return null
-        if (amount.form in uncertainForms && !read.verified && read.parts < 2) return null
+        val needed = if (amount.form == PriceForm.WHOLE && amount.words.any { '£' in it.text }) 1 else 2
+        if (amount.form in uncertainForms && !read.verified && read.parts < needed) return null
         if (read.parts == 0 && amount.height < typicalHeight * 0.6) return null
         val nearEdge = amount.box.left < margin * 0.6 || amount.box.right > page.frame.width - margin * 0.6
         val good = read.certain && !read.contradicted && (read.verified || !nearEdge)
@@ -156,18 +201,28 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
 
     private fun interpret(region: Region): Interpretation? {
         val main = region.anchor.amount ?: return null
-        val (others, far) = amounts.prices.filter { it !== main && region.holds(it.words) && it.height <= main.height * 1.15 }
-            .partition { abs(it.place.centerX - main.place.centerX) < main.height * 3.2 }
+        val (others, far) = amounts.prices.filter { it !== main && region.holds(it.words) && (partOf[it] === main || it.height <= main.height * 1.15) }
+            .partition { partOf[it] === main || abs(it.place.centerX - main.place.centerX) < main.height * 3.2 }
         val sizes = amounts.sizes.filter { region.holds(it.words) }
         val units = amounts.unitPrices.filter { region.holds(it.words) }
         val saves = amounts.saves.filter { region.holds(it.words) }
         val labels = labelled(region, others + main)
         val name = names.read(region, sizes)
 
-        val roles = roles(main, others, labels, saves)
+        val all = listOf(main) + others.filter { it.form != PriceForm.LOOSE }
+        val singles = all.filter { it.multiBuy == null }
+        val offered = all.firstOrNull { it.multiBuy != null }
+        val single = singles.firstOrNull { it === main } ?: singles.maxByOrNull { it.height }
+        val needsCard = offered != null && labels.any { it.key.label == Label.MEMBER && it.value === offered }
+        val roles = if (single == null) Roles(main, null, null, clear = !needsCard)
+        else roles(single, singles - single, labels.filterValues { it !== offered }, saves)
+        // An offer that needs a card has no place in the result, and one that saves nothing was misread.
+        val multiBuy = offered?.takeIf { single == null || !needsCard && isPlausibleOffer(it, roles.price.cents) }?.multiBuy
         val confirmed = listOfNotNull(roles.price, roles.member, roles.regular)
-        val sizeCheck = check(confirmed.map { it.cents }, sizes + listOfNotNull(name.size), units, others)
-        val saveCheck = roles.regular != null && saves.any { roles.regular.cents - it.cents == (roles.reduced ?: roles.price).cents }
+        val sizeCheck = if (main.form == PriceForm.LOOSE) amounts.unitPrices.first { u -> main.words.any { it in u.words } }.printed!!
+            .let { SizeCheck(PackSize(1.0, it.unit), it, agrees = true, contradicts = false) }
+        else check(confirmed.map { it.cents }, sizes + listOfNotNull(name.size), units, others)
+        val saveCheck = roles.regular != null && saves.any { roles.regular.cents - it.cents == (roles.member ?: roles.price).cents }
 
         val verified = sizeCheck.agrees || saveCheck
         val parts = listOf(name.text.isNotEmpty(), sizeCheck.size != null, units.isNotEmpty() || sizeCheck.unitPrice != null).count { it } +
@@ -176,21 +231,21 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             when (amount.form) {
                 PriceForm.POINT, PriceForm.CENTS -> parts >= 1
                 PriceForm.RAISED, PriceForm.SIGNED -> parts >= 2
-                PriceForm.WHOLE, PriceForm.BARE -> false
+                PriceForm.WHOLE, PriceForm.BARE, PriceForm.LOOSE -> false
             }
         }
-        val used = (listOf(main) + listOfNotNull(roles.price, roles.member, roles.regular, sizeCheck.unlabelled)).flatMap { it.words } + name.words +
+        val used = (listOf(main) + listOfNotNull(roles.price, roles.member, roles.regular, offered, sizeCheck.unlabelled)).flatMap { it.words } + name.words +
             sizes.flatMap { it.words } + units.flatMap { it.words } + saves.flatMap { it.words } + labels.keys.flatMap { it.words }
         return Interpretation(
             priceCents = roles.price.cents,
             memberCents = roles.member?.cents,
-            multiBuy = main.multiBuy,
+            multiBuy = multiBuy,
             size = sizeCheck.size,
             unitPrice = sizeCheck.unitPrice,
             name = name.text,
             verified = verified,
             contradicted = sizeCheck.contradicts && !saveCheck,
-            certain = roles.clear && (verified || formOk),
+            certain = roles.clear && main.form != PriceForm.LOOSE && (verified || formOk) && (offered == null || needsCard || multiBuy != null),
             parts = parts,
             rivals = rivalSizes(sizes) + rivals(units.map { it.place }) + far.size + (if (hasColumnBeyond(region)) 1 else 0),
             loneMember = roles.price === roles.member,
@@ -224,9 +279,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val regular: Amount?,
         /** Every price on the tag has a known meaning. */
         val clear: Boolean,
-    ) {
-        val reduced: Amount? get() = member
-    }
+    )
 
     private fun labelled(region: Region, prices: List<Amount>): Map<LabelReading, Amount?> =
         amounts.labels.filter { region.holds(it.words) || it.line.any { w -> prices.any { p -> w in p.words } } }.associateWith { label ->
@@ -239,6 +292,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
                     else -> Double.MAX_VALUE
                 }
             }?.takeIf { p -> p.place.centerY > label.place.top }
+                ?: prices.firstOrNull { p -> label.label == Label.MEMBER && partOf[p] in prices && cardLabelUnder(p) }
         }
 
     private fun roles(main: Amount, others: List<Amount>, labels: Map<LabelReading, Amount?>, saves: List<SaveReading>): Roles {
@@ -249,16 +303,15 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val plain = others.filter { it !== member && it !== sale && it !== regular && it.cents != main.cents && it.cents > main.cents }
             .filter { it.form != PriceForm.WHOLE }.maxByOrNull { it.height }
         if (member != null) {
-            val anyone = sale?.takeIf { it !== member } ?: plain ?: regular?.takeIf { it !== member }
+            val anyone = sale?.takeIf { it !== member } ?: plain ?: regular?.takeIf { it !== member } ?: main.takeIf { it !== member }
                 ?: return Roles(member, member, null, clear = false)
             if (anyone.cents <= member.cents) return Roles(anyone, null, null, clear = false)
             return Roles(anyone, member, regular ?: anyone, clear = true)
         }
         if (sale != null) return Roles(sale, null, regular ?: plain, clear = plain == null || plain.cents > sale.cents)
-        if (plain != null) {
-            // Two prices and no readable reason for the lower one. It may need a card, so the higher one counts.
-            return Roles(plain, main, plain, clear = false)
-        }
+        // Two prices and no readable reason for the lower one. It may need a card, so the higher one counts.
+        if (plain != null) return Roles(plain, main, plain, clear = false)
+        others.firstOrNull { partOf[it] === main && it.cents < main.cents }?.let { return Roles(main, it, main, clear = false) }
         return Roles(main, null, regular?.takeIf { it !== main }, clear = regular !== main || saves.isEmpty())
     }
 

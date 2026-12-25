@@ -13,12 +13,16 @@ object SizeParser {
             "MILLILIT(?:RE|ER)S?|MLS?|CL|LIT(?:RE|ER)S?|LTRS?|LT|L|PINTS?|PT|QUARTS?|QT|GALLONS?|GAL|" +
             "COUNT|CT|PACKS?|PKS?|PCS?|PIECES?"
     private const val AMOUNT = "\\d+[ -]\\d/\\d|\\d/\\d|\\d{1,3}(?:,\\d{3})+|\\d*[.,]\\d+|\\d+"
+    /** As printed on milk: "4 pints 2.272L". */
+    internal const val BRITISH_PINT_ML = 568.0
     private const val UNIT_END = "(?![A-Z0-9])"
 
     private val sizePattern = Regex("(?:(?<=\\d[X×])|(?<![\\dA-Z.,/$€£¢-]))($AMOUNT)\\s*-?\\s*($UNIT_WORDS)$UNIT_END")
     private val casePrefix = Regex("(\\d+)-(?=[.,]?\\d)")
     private val timesBefore = Regex("(?<![\\d.,/])(\\d{1,3})\\s*[X×]\\s*$")
     private val packBefore = Regex("(?<![\\d.,/])(\\d{1,3})[\\s-]*(PACKS?|PKS?|CT|COUNT)\\.?[\\s,X/-]*$")
+    /** "X 65ML" without a number in front is a pack whose count was not read. */
+    private val timesWithoutCount = Regex("(?<!\\d)(?<!\\d\\s)(?<![A-Z])[X×]\\s*$")
     private val rejectBefore = Regex("(?:[$€£/]|\\bPER|\\bPAR|\\bPRO)\\s*$")
     private val ouncesAfter = Regex("^\\.?\\s*($AMOUNT)\\s*(?:OZS?|OUNCES?)$UNIT_END")
 
@@ -39,7 +43,10 @@ object SizeParser {
             val before = source.substring(0, match.range.first)
             val amount = amountOf(match.groupValues[1])
             val unit = unitOf(match.groupValues[2])
-            if (amount == null || amount <= 0 || unit == null || rejectBefore.containsMatchIn(before)) return@mapNotNull null
+            if (amount == null || amount <= 0 || unit == null || rejectBefore.containsMatchIn(before) || timesWithoutCount.containsMatchIn(before)) return@mapNotNull null
+            if (match.groupValues[2].startsWith("P") && unit.first == SizeUnit.ML && amount % 1.0 == 0.0) {
+                return@mapNotNull PackSize(BRITISH_PINT_ML, SizeUnit.ML, amount.toInt() * (timesBefore.find(before)?.groupValues?.get(1)?.toInt() ?: 1))
+            }
             combine(amount * unit.second, unit.first, before, source.substring(match.range.last + 1))
         }.toList()
     }
@@ -60,6 +67,8 @@ object SizeParser {
         .replace(Regex("(?<=\\d\\s?)0Z(?![A-Z0-9])"), "OZ")
         .replace(Regex("(?<=(?:PER|FL\\.?)\\s?)0Z(?![A-Z0-9])"), "OZ")
         .replace(Regex("(?<![A-Z0-9])O(?=[.,]\\d)"), "0")
+        // "24s": how British packs state a count.
+        .replace(Regex("(?<![\\dA-Z.,$€£/-])(\\d{1,3})'?S(?![A-Z0-9])"), "$1 PACK")
 
     private fun withoutSinglePackPrefix(text: String): String =
         casePrefix.replace(text) { m ->
@@ -110,7 +119,7 @@ object SizeParser {
             t.startsWith("LB") || t.startsWith("POUND") -> SizeUnit.LB to 1.0
             t.startsWith("M") -> SizeUnit.ML to 1.0
             t.startsWith("L") -> SizeUnit.L to 1.0
-            t.startsWith("PINT") || t == "PT" -> SizeUnit.PT to 1.0
+            t.startsWith("PINT") || t == "PT" -> SizeUnit.ML to BRITISH_PINT_ML
             t.startsWith("QUART") -> SizeUnit.QT to 1.0
             t.startsWith("P") -> SizeUnit.COUNT to 1.0
             else -> null

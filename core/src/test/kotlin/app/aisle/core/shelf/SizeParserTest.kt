@@ -134,4 +134,30 @@ class SizeParserTest {
     @Test fun `needs both an amount and a unit`() {
         noUnitPrice("", "53.7¢", "UNIT PRICE", "PER OZ", "$24.97 PER", "SAVE $7.00", "$10.99 ea", "per 100g", "12 OZ")
     }
+
+    @Test fun `British sizes`() {
+        assertEquals(PackSize(125.0, SizeUnit.G, 4), SizeParser.parse("4 x 125g"))
+        assertEquals(PackSize(330.0, SizeUnit.ML, 6), SizeParser.parse("6 x 330ml"))
+        assertEquals(PackSize(750.0, SizeUnit.ML), SizeParser.parse("75cl"))
+        assertEquals(PackSize(4.0, SizeUnit.COUNT), SizeParser.parse("Soda Farls 4 pack"))
+        assertEquals(PackSize(24.0, SizeUnit.COUNT), SizeParser.parse("Wheat Biscuits 24s"))
+    }
+
+    @Test fun `pints are British pints`() {
+        assertEquals(2272.0, SizeParser.parse("Semi Skimmed Milk 4 Pints")!!.baseAmount, 0.1)
+        assertEquals(1136.0, SizeParser.parse("Whole Milk 2pt")!!.baseAmount, 0.1)
+        assertEquals(2272.0, SizeParser.parse("Semi Skimmed Milk 4 Pints 2.272L")!!.baseAmount, 0.1)
+    }
+
+    @Test fun `a pack with an unreadable count has no size`() {
+        assertNull(SizeParser.parse("Light & X 65ml"))
+        assertNull(SizeParser.parse("x 65ml"))
+    }
+
+    @Test fun `British unit prices`() {
+        assertEquals(UnitPrice(46.0, SizeUnit.G, 100.0), SizeParser.parseUnitPrice("46p per 100g"))
+        assertEquals(UnitPrice(125.0, SizeUnit.L), SizeParser.parseUnitPrice("£1.25 per litre"))
+        assertEquals(UnitPrice(199.0, SizeUnit.KG), SizeParser.parseUnitPrice("£1.99/kg"))
+        assertEquals(UnitPrice(72.1, SizeUnit.ML, 100.0), SizeParser.parseUnitPrice("(72.1p/100ml)"))
+    }
 }

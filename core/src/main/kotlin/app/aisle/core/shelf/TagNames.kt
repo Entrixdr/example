@@ -26,7 +26,7 @@ internal class TagNames(private val page: TagPage) {
         val words = block.flatMap { it.words }
         val raw = words.joinToString(" ") { it.text }
         val size = SizeParser.parse(raw)
-        val text = raw.replace(trailingSize, "").trim(' ', '-', ',', '.', ':', ';', '\'', '"', '*').replace(Regex("\\s+"), " ")
+        val text = raw.replace(trailingSize, "").replace(trailingCount, "").trim(' ', '-', ',', '.', ':', ';', '\'', '"', '*').replace(Regex("\\s+"), " ")
         return NameReading(text, words, size?.let { SizeReading(it, null, emptyList(), words) })
     }
 
@@ -71,10 +71,11 @@ internal class TagNames(private val page: TagPage) {
         const val MAX_DISTANCE = 2.6
         const val MAX_ASIDE = 1.2
         val trailingSize = Regex("\\s*(?:\\d+\\s*[xX×]\\s*)?\\d*[.,]?\\d+\\s*(?:FL\\.? ?OZ|OZ|0Z|KG|G|GM|LBS?|ML|CL|L|CT|COUNT|PK|PACK)\\.?$", RegexOption.IGNORE_CASE)
+        val trailingCount = Regex("(?:\\s+\\S{1,2})?\\s*(?<![A-Za-z])[xX×]\\s*$")
         val notAName = Regex(
             "UN[IL]T\\s*PR|\\bPRICE\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +
                 "PLANT BASED|FREE FROM|NON.?GMO|\\bNET ?WT|\\bWT\\b|\\bVALID\\b|\\bTHRU\\b|PARTICIPATING|POINTS|\\bAISLE\\b|\\bSHELF\\b|" +
-                "\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES",
+                "CLUBCARD|LIDL PLUS|WITH (?:YOUR |A )?CARD|\\bWAS\\b|\\bNOW ?[£$€\\d]|\\bFOR [£$€]?\\d|\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES",
         )
     }
 }
