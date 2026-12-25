@@ -10,7 +10,7 @@ register.
 What the user asked for, in their words: "One that helps while walking around the store",
 "something more advanced than that" (than a list with walking order and a running total),
 "Implement the app and do 1 and 2" (1 = it sees the shelf, 2 = it knows what suits you), and "have it
-where it will rank how healthy something is and how artificial the product is as well".
+where it will rank how healthy something is and how artificial the product is as well". Later: "visualise the store over time as I scan shelves".
 Everything else below is a builder's call and can be changed.
 
 ## Where it is used
@@ -61,7 +61,8 @@ kept because they work, but when the two pull apart the UK wins.
    words to avoid, explain why, and suggest swaps.
 6. **Health and artificial ratings**: for every product, how healthy and how artificial it is, why,
    and a ranked list to compare products by either one.
-7. **Label fallback**: when a product is not in the database, read the ingredients list off
+7. **Store map**: a picture of each shop that fills in as shelves are scanned and items ticked off.
+8. **Label fallback**: when a product is not in the database, read the ingredients list off
    the package with the camera.
 
 ## Non-goals
@@ -211,6 +212,27 @@ artificial". Unrated products go last, labelled, and products that conflict with
 those that don't whatever their rating.
 
 Ratings use position on a scale and words. They avoid green, for the same reason as diet results.
+
+### Store map
+
+A schematic, like a tube map: the right sections in the right order, not to scale. It says so on the screen. A true floor
+plan would need positioning that phones do not have indoors, and a confident wrong plan is worse than an honest
+sketch.
+
+- **What feeds it:** every product read on a shelf scan (not only the ones added to the list), every tick, and every product
+  scan. Products read together in one view are at the same place: the strongest evidence there is. Nothing extra to do.
+- **What is stored:** product name, price, time and which view it was in. Never the photo. Deleting a shop deletes its map.
+- **Sections:** products that sit together become a section ("Yogurts and desserts", "Butcher") named from what is in it.
+  Sections follow the walking order from the door.
+- **Certainty:** a section seen once is drawn as a sketch (dashed), and firms up as later trips agree. A section not passed
+  in a long time fades. When products turn up somewhere new, the map moves them after two trips agree.
+- **Use in the shop:** shows where the things on the list are, which section was seen last ("you were last here"), and what is
+  between. Tapping a section lists its products with the last price seen and when.
+- **Items never seen:** shown beside the map as "not found here yet", with a likely section when the category gives one.
+- **Empty at first:** says what will make it appear, and appears from the first scan.
+- Shelf readings are noisy: "Avonmre Custard" and "Avonmore Custard" are one product. Only readings the shelf reader settled on
+  feed the map.
+- Shelf sightings also improve the walking order for things never bought before.
 
 ## Risks
 
