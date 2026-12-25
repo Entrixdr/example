@@ -128,9 +128,12 @@ release, tax calculation.
 
 - Learned from pairwise precedence between items across finished trips at that store,
   recent trips weighing more.
-- An item never bought at this store is placed next to other items of its category when a
-  category can be guessed; otherwise it goes last.
-- With no history, items stay in the order they were added.
+- An item never bought at this store goes where the store map has seen it. If the map has not
+  seen it, it goes next to other items of its category when a category can be guessed, and
+  otherwise last.
+- The list never moves because something was scanned or ticked. It uses the newest map the next
+  time something is added or renamed, or the trip or shop changes.
+- With no history, what the map has seen comes first in its order, and the rest as it was added.
 - Ticks made in a burst (someone ticking everything at the register) are ignored.
 
 ### Shelf scan

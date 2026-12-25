@@ -126,4 +126,19 @@ class MappedOrderTest {
         assertEquals("krave", WalkingOrder.order(list, history, NOW).last())
         assertEquals(listOf("bananas", "bread", "krave", "milk", "crisps"), order(list, history, map))
     }
+
+    @Test fun `what stands on an offer stand and on its shelf goes where it was seen more often`() {
+        fun trips(onStand: Int, onShelf: Int) = List(maxOf(onStand, onShelf)) { t ->
+            trip(9 - t) {
+                if (t < onStand) shelf("Kelloggs Krave 410g", "Diet Pepsi", "Walkers Prawn Crisps", "Turkey Fillet Steak")
+                shelf(*FRUIT); tick("bananas"); shelf(*BREAD); tick("bread")
+                shelf(*listOfNotNull("Kelloggs Krave 410g".takeIf { t < onShelf }, "Weetabix 24 Pack", "Shreddies 460g", "Porridge Oats 1kg").toTypedArray())
+                shelf(*MILK); tick("milk")
+            }
+        }
+        val history = walk("bananas", "bread", "milk")
+        val list = listOf("krave", "milk", "bread", "bananas")
+        assertEquals(listOf("krave", "bananas", "bread", "milk"), order(list, history, build(*trips(onStand = 1, onShelf = 0).toTypedArray())))
+        assertEquals(listOf("bananas", "bread", "krave", "milk"), order(list, history, build(*trips(onStand = 1, onShelf = 2).toTypedArray())))
+    }
 }
