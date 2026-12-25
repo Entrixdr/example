@@ -225,10 +225,10 @@ class ShelvesViewModel(
     /** The barcode of a label belongs to what the label says. Any other stands for a product by itself. */
     private suspend fun noteBarcodes(seen: List<SeenBarcode>, labels: List<ShelfTag>, at: Long, needed: Int) {
         val labelOf = withContext(worker) { barcodesOn(labels, seen) }.entries.associate { (label, barcode) -> barcode to label }
-        for (barcode in seen) {
-            val code = ShelfWalk.codeOf(barcode.digits) ?: continue
-            barcodesInView[code] = at
-            if (isStillBehind(code, at)) continue
+        val codes = seen.mapNotNull { barcode -> ShelfWalk.codeOf(barcode.digits)?.let { it to barcode } }
+        for ((code, _) in codes) barcodesInView[code] = at
+        if (isStillBehind(codes.map { it.first }, at)) return
+        for ((code, barcode) in codes) {
             val times = (timesRead[code] ?: 0) + 1
             timesRead[code] = times
             if (times < needed) continue
@@ -269,10 +269,11 @@ class ShelvesViewModel(
         found.trySend(Unit)
     }
 
-    private fun isStillBehind(code: String, at: Long): Boolean {
-        val last = behind[code] ?: return false
-        if (at - last < ShelfSightings.AWAY_MILLIS) behind[code] = at else behind -= code
-        return code in behind
+    /** Whether the phone still points at the aisle before, by the barcodes or the labels in view. Then none of [codes] counts. */
+    private fun isStillBehind(codes: List<String>, at: Long): Boolean {
+        behind.values.removeAll { at - it >= ShelfSightings.AWAY_MILLIS }
+        for (code in codes) if (code in behind) behind[code] = at
+        return behind.isNotEmpty() || sightings.isBehind(at)
     }
 
     /** The user goes to another aisle. Until they get there, the phone may still point at the one before. */

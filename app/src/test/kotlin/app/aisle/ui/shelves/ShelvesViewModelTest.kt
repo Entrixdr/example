@@ -358,6 +358,19 @@ class ShelvesViewModelTest {
         assertEquals(1, vm.state.value.addedHere)
     }
 
+    @Test fun `a barcode that is first read beside what is still in view does not go to the next aisle either`() = rig.run {
+        val vm = inAisle4()
+        vm.see(jam)
+        until("it") { vm.finds.size == 1 }
+        vm.aisleActions.goTo("Aisle 5")
+        until("the next aisle") { vm.state.value.aisle.aisle?.name == "Aisle 5" }
+        vm.see(jam, packs = listOf(CUSTARD, UNKNOWN), millis = 6_000)
+        vm.shows("Strawberry Jam, Aisle 4")
+        lookAway()
+        vm.see(packs = listOf(CUSTARD, UNKNOWN))
+        until("both") { vm.finds.count { it.place == "Aisle 5" } == 2 }
+    }
+
     @Test fun `someone who picked the wrong aisle can move what they just added`() = rig.run {
         val vm = inAisle4()
         rig.now += 1_000

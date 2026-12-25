@@ -54,6 +54,9 @@ class ShelfSightings(
         behindSeenAt = atMillis
     }
 
+    /** Whether the phone may still point at the shelf before. */
+    fun isBehind(atMillis: Long): Boolean = behind.isNotEmpty() && atMillis - behindSeenAt < AWAY_MILLIS
+
     /** Whether the phone still points at the shelf before, as long as anything from there is among [keys]. */
     private fun isStillBehind(keys: Set<String>, atMillis: Long): Boolean {
         if (atMillis - behindSeenAt >= AWAY_MILLIS) behind = emptySet()
