@@ -111,6 +111,15 @@ class ShelvesContentTest {
         assertEquals(listOf("take back product cornflour 2", "open ChangeName(itemKey=cornflour, aisleId=2, name=Cornflour)", "put back Bicrbonte of Sda"), taps.done)
     }
 
+    @Test fun `what was seen in two aisles that turn out to be one is there once`() {
+        val barcode = ShelfWalk.Unnamed("4006381333931", aisleId = 2, atMillis = 1)
+        val misread = ShelfWalk.TakenBack("bicrbonte", "Bicrbonte", aisleId = 2, atMillis = 1)
+        val walk = ShelfWalk(sinceMillis = 0, unnamed = listOf(barcode, barcode.copy(aisleId = 1)), takenBack = listOf(misread, misread.copy(aisleId = 1)))
+            .moved(from = 1, to = 2, sinceMillis = 0)
+        show(Walk.halfway.copy(finds = ShelvesNow(walk, emptyList(), Walk.halfway.aisle, unsureSince = null).finds(emptyMap())))
+        for (name in listOf("Unknown barcode", "Bicrbonte")) compose.onNodeWithText(name, useUnmergedTree = true).assertIsDisplayed()
+    }
+
     @Test fun `what was known already says so and cannot be taken back here`() {
         show(Walk.halfway)
         scrollTo("Golden Caster Sugar")
@@ -203,6 +212,9 @@ class ShelvesContentTest {
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.runOnIdle { state = state.copy(sheet = ShelvesSheet.Type("Cornflour")) }
         compose.onNodeWithText("Cornflour is added in Aisle 4.").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("Tea")
+        compose.onNodeWithText("Done").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("")
         compose.onNodeWithText("Add").assertIsNotEnabled()
         tap("Done")
         assertEquals(listOf("type Cornflour", "open null"), taps.done)

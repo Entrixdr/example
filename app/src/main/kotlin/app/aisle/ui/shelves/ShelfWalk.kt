@@ -42,8 +42,9 @@ internal data class ShelfWalk(
     fun moved(from: Long?, to: Long?, sinceMillis: Long): ShelfWalk {
         fun placeOf(aisleId: Long?, atMillis: Long) = if ((from == null || aisleId == from) && atMillis >= sinceMillis) to else aisleId
         return copy(
-            unnamed = unnamed.map { it.copy(aisleId = placeOf(it.aisleId, it.atMillis)) },
-            takenBack = takenBack.map { it.copy(aisleId = placeOf(it.aisleId, it.atMillis)) },
+            // What was seen in both of them is there once.
+            unnamed = unnamed.map { it.copy(aisleId = placeOf(it.aisleId, it.atMillis)) }.distinctBy { ShelfWalk.codeOf(it.digits) to it.aisleId },
+            takenBack = takenBack.map { it.copy(aisleId = placeOf(it.aisleId, it.atMillis)) }.distinctBy { it.itemKey to it.aisleId },
         )
     }
 

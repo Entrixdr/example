@@ -9,6 +9,7 @@ import app.aisle.core.trip.FinishedTrip
 import app.aisle.core.trip.Tick
 import app.aisle.data.db.AisleDatabase
 import app.aisle.data.db.ConfirmedPriceEntity
+import app.aisle.data.db.SightingEntity
 import app.aisle.data.db.StoreEntity
 import app.aisle.data.db.TripEntity
 import app.aisle.data.db.TripItemEntity
@@ -56,6 +57,7 @@ class RoomShoppingRepository(
         val heir = checkNotNull(dao.lastVisitedStoreId(exceptId = id)) { "the last store cannot be deleted" }
         val trip = dao.activeTrip()
         if (trip?.storeId == id) {
+            leaveOffMap(ticked(trip))
             dao.updateTrip(trip.copy(storeId = heir))
             dao.deleteStore(id)
             refreshRememberedPrices()
@@ -89,7 +91,23 @@ class RoomShoppingRepository(
         }
         map.moveSightings(trip.id, from = trip.storeId, to = to, since)
         map.moveWalks(trip.id, from = trip.storeId, to = to, since)
+        val before = ticked(trip).filter { it.pickedAtMillis!! < since }
+        map.insertSightings(
+            before.map {
+                SightingEntity(
+                    storeId = trip.storeId, tripId = trip.id, itemKey = it.itemKey, name = it.name, priceCents = null, atMillis = it.pickedAtMillis!!,
+                    viewId = null, aisleId = null, isAtShelf = true,
+                )
+            },
+        )
+        leaveOffMap(before)
     }
+
+    /** Those that say where something is. */
+    private suspend fun ticked(trip: TripEntity) = dao.items(trip.id).filter { it.pickedAtMillis != null && !it.isOffMap }
+
+    /** Ticks go with the trip wherever it goes, and must not say that something is in a shop it was not seen in. */
+    private suspend fun leaveOffMap(ticks: List<TripItemEntity>) = ticks.forEach { dao.updateItem(it.copy(isOffMap = true)) }
 
     override suspend fun isTripUnderway(): Boolean = db.withTransaction {
         dao.activeTrip()?.let { dao.lastPickedAt(it.id) != null || db.storeMap().hasMapData(it.id, it.storeId) } ?: false

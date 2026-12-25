@@ -87,11 +87,17 @@ internal class FindViewModel(
 
     private val storeId: Flow<Long?> = shopping.activeTrip.map { it?.store?.id }.distinctUntilChanged()
 
+    /** The last search, and what it was made of. Making one for a big shop takes a phone seconds, and someone who comes back has a customer waiting. */
+    private var made: Pair<EverSeen, ProductSearch>? = null
+
+    private fun searchIn(seen: EverSeen): ProductSearch? = made?.takeIf { it.first == seen }?.second
+        ?: orNull("The search could not start") { read(seen) }?.also { made = seen to it }
+
     /** Null until it was read. Made as soon as the tab opens, so that the first letters have their answer. */
     private val index: Flow<Index?> = storeId.flatMapLatest { store ->
         if (store == null) return@flatMapLatest flowOf(null)
-        storeMap.everSeen(store).mapLatest<EverSeen, Index?> { Index(store, orNull("The search could not start") { read(it) }) }.onStart { emit(null) }
-    }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+        storeMap.everSeen(store).mapLatest<EverSeen, Index?> { Index(store, searchIn(it)) }.onStart { emit(null) }
+    }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
 
     private val drawing: Flow<StoreMap> = map.onStart { emit(NOT_DRAWN) }.distinctUntilChanged()
     private val named: Flow<List<Aisle>> = storeId.flatMapLatest { if (it == null) flowOf(emptyList()) else aisles.aisles(it) }

@@ -135,6 +135,49 @@ class NothingMappedIsLostTest {
         }
     }
 
+    private fun inShops(test: suspend Book.(market: Long, corner: Long) -> Unit) = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AisleDatabase::class.java).build()
+        val book = Book(db, Random(1))
+        book.test(book.shopping.addStore("Market"), book.shopping.addStore("Corner Shop"))
+        db.close()
+    }
+
+    private suspend fun Book.found(shop: Long): Map<String, Long> = map.everSeen(shop).first().lines.associate { it.name to it.lastSeenAtMillis }
+
+    private suspend fun Book.drawn(shop: Long): Set<String> = map.traces(shop).first().flatMap { it.sightings }.map { it.name }.toSet()
+
+    @Test
+    fun `what was ticked in a shop that is deleted is not said to be in the shop the list moves to`() = inShops { market, corner ->
+        val milk = shopping.addItem("Milk")
+        shopping.tick(milk, 145)
+        shopping.addItem("Eggs")
+        shopping.deleteStore(market)
+        assertEquals("the list moves as it is", listOf(true, false), trip().items.map { it.pickedAtMillis != null })
+        assertEquals(emptySet<String>() to emptySet<String>(), found(corner).keys to drawn(corner))
+
+        shopping.untick(milk)
+        now += HOUR
+        shopping.tick(milk, 150)
+        assertEquals("this time it was here", mapOf("Milk" to now), found(corner))
+    }
+
+    @Test
+    fun `what was ticked on an earlier day stays in its shop when only today was in another`() = inShops { market, corner ->
+        val yesterday = now
+        shopping.tick(shopping.addItem("Milk"), 145)
+        now += 24 * HOUR
+        shopping.tick(shopping.addItem("Bread"), 120)
+        shopping.correctStore(corner)
+        assertEquals(mapOf("Milk" to yesterday) to mapOf("Bread" to now), found(market) to found(corner))
+        assertEquals(setOf("Milk") to setOf("Bread"), drawn(market) to drawn(corner))
+        shopping.finishTrip(keepUnticked = true)
+        assertEquals(mapOf("Milk" to yesterday), found(market))
+
+        shopping.switchStore(market)
+        shopping.deleteStore(corner)
+        assertEquals(setOf("Milk"), found(market).keys)
+    }
+
     private companion object {
         const val HOUR = 3_600_000L
     }

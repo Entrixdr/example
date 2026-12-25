@@ -19,8 +19,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import app.aisle.ui.components.AisleSheet
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.SideButton
@@ -31,15 +33,17 @@ internal fun ShelvesSheets(state: ShelvesState, actions: ShelvesActions) {
     when (val sheet = state.sheet) {
         null -> Unit
         is ShelvesSheet.Type -> AisleSheet("Type a product", close) {
-            NameField("Name", "", "Add", actions::type, key = sheet.added)
-            if (sheet.added != null) {
-                val where = state.aisle.aisle?.name?.takeIf { state.aisle.question == null }
-                Text(
-                    "${sheet.added} is added" + if (where == null) "." else " in $where.",
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                SideButton("Done", close, Modifier.fillMaxWidth())
+            NameField("Name", "", "Add", actions::type, key = sheet.added) {
+                // Not while the next one is typed: "Done" is where "Add" was, and would throw that name away.
+                if (sheet.added != null) {
+                    val where = state.aisle.aisle?.name?.takeIf { state.aisle.question == null }
+                    Text(
+                        "${sheet.added} is added" + if (where == null) "." else " in $where.",
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    SideButton("Done", close, Modifier.fillMaxWidth())
+                }
             }
         }
         is ShelvesSheet.NameBarcode -> AisleSheet("What is it called?", close) {
@@ -52,15 +56,18 @@ internal fun ShelvesSheets(state: ShelvesState, actions: ShelvesActions) {
     }
 }
 
-/** A field that is ready to type in, with its button. It starts again with [name] when [key] changes. */
+/** A field that is ready to type in, with its button. It starts again with [name] when [key] changes. [whileEmpty] is below it. */
 @Composable
-internal fun NameField(label: String, name: String, action: String, onDone: (String) -> Unit, key: Any? = null) {
-    var text by rememberSaveable(key) { mutableStateOf(name) }
+internal fun NameField(
+    label: String, name: String, action: String, onDone: (String) -> Unit, key: Any? = null, whileEmpty: @Composable () -> Unit = {},
+) {
+    var typed by rememberSaveable(key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(name, TextRange(name.length))) }
+    val text = typed.text
     val field = remember { FocusRequester() }
     LaunchedEffect(Unit) { field.requestFocus() }
     OutlinedTextField(
-        text,
-        { text = it },
+        typed,
+        { typed = it },
         Modifier.fillMaxWidth().focusRequester(field),
         label = { Text(label) },
         maxLines = 3,
@@ -70,4 +77,5 @@ internal fun NameField(label: String, name: String, action: String, onDone: (Str
         keyboardActions = KeyboardActions { if (text.isNotBlank()) onDone(text) },
     )
     MainButton(action, { onDone(text) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank())
+    if (text.isBlank()) whileEmpty()
 }
