@@ -137,7 +137,7 @@ internal object Kinds {
         """),
         Kind("Biscuits", SNACKS, """
             biscuit, digestive, chocolate digestive, hobnob, bourbon, custard cream, shortbread, cookie, jaffa cake, rich tea,
-            cracker, cream cracker, crunch cream, bourbon cream, jammie dodger, wafer, caramel wafer, oatcake, oreo, ginger nut, penguin, club biscuit, malted milk, digestive biscuit
+            cracker, cream cracker, crunch cream, bourbon cream, jammie dodger, wafer, caramel wafer, oatcake, oreo, ginger nut, penguin, club biscuit, malted milk, digestive biscuit, fig roll
         """),
         Kind("Chocolate", SNACKS, """
             chocolate, dairy milk, galaxy, mars, mars bar, snickers, twix, maltesers, kitkat, kit kat, quality street,

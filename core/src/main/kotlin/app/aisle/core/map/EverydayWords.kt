@@ -14,20 +14,30 @@ internal object EverydayWords {
         tissue, hankie = kleenex
         washing powder, washing liquid, washing capsule, laundry detergent, detergent = persil, ariel, daz, surf
         fabric softener, fabric conditioner, softener = comfort, lenor
-        washing up liquid, fairy liquid, dish soap, dish liquid
+        washing up liquid, fairy liquid, dish soap, dish liquid = washing up
         dishwasher tablet, dishwasher pod = finish
+        scouring pad, scourer = brillo, spontex
         bleach = domestos
-        tin foil, foil, kitchen foil, aluminium foil
+        tin foil, foil, kitchen foil, aluminium foil = bacofoil
         cling film, cling wrap, food wrap
         bin bag, bin liner, refuse sack, black bag, black sack, rubbish bag, bin sack
         nappy, diaper = pampers, huggies
         baby wipe, wet wipe
         baby milk, formula, infant milk = aptamil, cow gate
+        battery = duracell, energizer
         soap, hand soap, hand wash, handwash
-        shower gel, body wash
+        shower gel, body wash = radox
+        shampoo = head shoulder, pantene, tresemme
+        deodorant, antiperspirant = sure, lynx, right guard
+        razor, razor blade = gillette, wilkinson sword
+        mouthwash = listerine
+        sanitary towel, sanitary pad = always, bodyform
+        tampon = tampax
         toothpaste = colgate, sensodyne, aquafresh
         painkiller, headache tablet = paracetamol, ibuprofen, nurofen, panadol
-        plaster, band aid
+        paracetamol = panadol
+        ibuprofen = nurofen
+        plaster, band aid = elastoplast
         potato, spud
         spring onion, scallion
         courgette, zucchini
@@ -39,14 +49,25 @@ internal object EverydayWords {
         wrap, tortilla, tortilla wrap
         soda farl, soda bread, farl
         bacon, rasher, bacon rasher
-        mince, minced beef, ground beef
+        mince = minced beef, ground beef
+        beef mince, minced beef, ground beef, steak mince
+        chicken breast, chicken fillet, chicken breast fillet
+        stewing steak, stewing beef, diced beef
         houmous, chickpea dip
+        soured cream, sour cream
+        cream cheese = philadelphia
+        lactose free milk = lactofree
         butter = lurpak, kerrygold
         margarine, marg, spread = flora, stork, dairygold
         chip, french fry, oven chip = mccain
         ice lolly, lolly, ice pop
         baked bean, beanz
         chopped tomato, tinned tomato, plum tomato
+        jam, conserve = bonne maman
+        soy sauce, soya sauce
+        worcester sauce, worcestershire sauce, worcestershire = lea perrin
+        vanilla essence, vanilla extract
+        cornflake, corn flake
         ketchup, red sauce, tomato ketchup
         brown sauce, hp sauce
         mayonnaise, mayo
@@ -57,10 +78,15 @@ internal object EverydayWords {
         bicarbonate soda, bicarb, baking soda, bread soda
         icing sugar, powdered sugar
         caster sugar, castor sugar
-        porridge, porridge oat, oat, oatmeal = ready brek
+        porridge, porridge oat, oat, oatmeal, oatlet = ready brek
         chocolate spread = nutella
         tea, tea bag, teabag = punjana, nambarrie, barrys, tetley, pg tip, typhoo, yorkshire tea, twinings
-        coffee = nescafe, kenco, douwe egberts, cappuccino, latte
+        coffee = nescafe, kenco, douwe egberts, lavazza, cappuccino, latte
+        ground coffee = lavazza
+        chewing gum, gum = wrigley, airwaves
+        pizza = goodfella, chicago town, ristorante
+        yorkshire pudding, yorkshire
+        ice lolly, lolly = mini milk, twister, calippo, solero
         hot chocolate, drinking chocolate
         popcorn = butterkist
         coke, coca cola
@@ -70,6 +96,12 @@ internal object EverydayWords {
         sparkling water, fizzy water
         beer = lager, ale, stout, ipa, guinness, harp, heineken, carlsberg, tennents, budweiser, corona
         cider = magners, bulmers
+        red wine = merlot, shiraz, malbec, rioja, cabernet sauvignon
+        white wine = sauvignon blanc, pinot grigio, chardonnay
+        gin = gordon, bombay sapphire, tanqueray
+        vodka = smirnoff, absolut
+        whiskey = bushmill, jameson
+        rum = bacardi, captain morgan
         firelighter, fire lighter
     """
 
