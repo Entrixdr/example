@@ -20,17 +20,20 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-/** A question or a small form that opens from the bottom, so its buttons are in reach of a thumb. */
+/**
+ * A question or a small form that opens from the bottom, so its buttons are in reach of a thumb. [modifier] is for the part
+ * that scrolls, and has the keyboard below it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AisleSheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun AisleSheet(title: String, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onClose,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+            Modifier.imePadding().then(modifier).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

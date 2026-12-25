@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "b3d560da439a9f4ae0e4bcadeb033f0f",
+    "identityHash": "6b8fd3a91734f03cbae43c4052c0814b",
     "entities": [
       {
         "tableName": "stores",
@@ -104,7 +104,7 @@
       },
       {
         "tableName": "trip_items",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` INTEGER NOT NULL, `name` TEXT NOT NULL, `itemKey` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `priceCents` INTEGER, `multiBuyQuantity` INTEGER, `multiBuyTotalCents` INTEGER, `priceIsRemembered` INTEGER NOT NULL, `pickedAtMillis` INTEGER, `addedAtMillis` INTEGER NOT NULL, `barcode` TEXT, FOREIGN KEY(`tripId`) REFERENCES `trips`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` INTEGER NOT NULL, `name` TEXT NOT NULL, `itemKey` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `priceCents` INTEGER, `multiBuyQuantity` INTEGER, `multiBuyTotalCents` INTEGER, `priceIsRemembered` INTEGER NOT NULL, `pickedAtMillis` INTEGER, `addedAtMillis` INTEGER NOT NULL, `barcode` TEXT, `isOffMap` INTEGER NOT NULL, FOREIGN KEY(`tripId`) REFERENCES `trips`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -172,6 +172,12 @@
             "fieldPath": "barcode",
             "columnName": "barcode",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isOffMap",
+            "columnName": "isOffMap",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -631,12 +637,85 @@
         ]
       },
       {
-        "tableName": "sightings",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` INTEGER NOT NULL, `itemKey` TEXT NOT NULL, `name` TEXT NOT NULL, `priceCents` INTEGER, `atMillis` INTEGER NOT NULL, `viewId` INTEGER, FOREIGN KEY(`tripId`) REFERENCES `trips`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "tableName": "aisles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `storeId` INTEGER NOT NULL, `name` TEXT NOT NULL, `nameKey` TEXT NOT NULL, `position` INTEGER NOT NULL, FOREIGN KEY(`storeId`) REFERENCES `stores`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "storeId",
+            "columnName": "storeId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameKey",
+            "columnName": "nameKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "position",
+            "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_aisles_storeId_nameKey",
+            "unique": true,
+            "columnNames": [
+              "storeId",
+              "nameKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_aisles_storeId_nameKey` ON `${TABLE_NAME}` (`storeId`, `nameKey`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "stores",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "storeId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "sightings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `storeId` INTEGER NOT NULL, `tripId` INTEGER NOT NULL, `itemKey` TEXT NOT NULL, `name` TEXT NOT NULL, `priceCents` INTEGER, `atMillis` INTEGER NOT NULL, `viewId` INTEGER, `aisleId` INTEGER, `isAtShelf` INTEGER NOT NULL, FOREIGN KEY(`storeId`) REFERENCES `stores`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`aisleId`) REFERENCES `aisles`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "storeId",
+            "columnName": "storeId",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -673,6 +752,17 @@
             "fieldPath": "viewId",
             "columnName": "viewId",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "aisleId",
+            "columnName": "aisleId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "isAtShelf",
+            "columnName": "isAtShelf",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -692,15 +782,64 @@
             ],
             "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_sightings_tripId_viewId_itemKey` ON `${TABLE_NAME}` (`tripId`, `viewId`, `itemKey`)"
+          },
+          {
+            "name": "index_sightings_storeId_itemKey",
+            "unique": false,
+            "columnNames": [
+              "storeId",
+              "itemKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sightings_storeId_itemKey` ON `${TABLE_NAME}` (`storeId`, `itemKey`)"
+          },
+          {
+            "name": "index_sightings_storeId_atMillis",
+            "unique": false,
+            "columnNames": [
+              "storeId",
+              "atMillis"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sightings_storeId_atMillis` ON `${TABLE_NAME}` (`storeId`, `atMillis`)"
+          },
+          {
+            "name": "index_sightings_aisleId",
+            "unique": false,
+            "columnNames": [
+              "aisleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sightings_aisleId` ON `${TABLE_NAME}` (`aisleId`)"
+          },
+          {
+            "name": "index_sightings_viewId",
+            "unique": false,
+            "columnNames": [
+              "viewId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_sightings_viewId` ON `${TABLE_NAME}` (`viewId`)"
           }
         ],
         "foreignKeys": [
           {
-            "table": "trips",
+            "table": "stores",
             "onDelete": "CASCADE",
             "onUpdate": "NO ACTION",
             "columns": [
-              "tripId"
+              "storeId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "aisles",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "aisleId"
             ],
             "referencedColumns": [
               "id"
@@ -710,11 +849,17 @@
       },
       {
         "tableName": "walks",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` INTEGER NOT NULL, `startedAtMillis` INTEGER NOT NULL, FOREIGN KEY(`tripId`) REFERENCES `trips`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `storeId` INTEGER NOT NULL, `tripId` INTEGER NOT NULL, `startedAtMillis` INTEGER NOT NULL, FOREIGN KEY(`storeId`) REFERENCES `stores`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "storeId",
+            "columnName": "storeId",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -739,22 +884,22 @@
         },
         "indices": [
           {
-            "name": "index_walks_tripId",
+            "name": "index_walks_storeId",
             "unique": false,
             "columnNames": [
-              "tripId"
+              "storeId"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_walks_tripId` ON `${TABLE_NAME}` (`tripId`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_walks_storeId` ON `${TABLE_NAME}` (`storeId`)"
           }
         ],
         "foreignKeys": [
           {
-            "table": "trips",
+            "table": "stores",
             "onDelete": "CASCADE",
             "onUpdate": "NO ACTION",
             "columns": [
-              "tripId"
+              "storeId"
             ],
             "referencedColumns": [
               "id"
@@ -821,7 +966,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b3d560da439a9f4ae0e4bcadeb033f0f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6b8fd3a91734f03cbae43c4052c0814b')"
     ]
   }
 }

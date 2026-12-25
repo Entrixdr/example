@@ -3,6 +3,7 @@ package app.aisle.ui.map
 import androidx.compose.runtime.Composable
 import app.aisle.core.map.Certainty
 import app.aisle.core.map.MapProduct
+import app.aisle.core.map.MapSection
 import app.aisle.ui.components.money
 import java.time.Instant
 import java.time.ZoneId
@@ -33,9 +34,12 @@ internal fun Next.whereabouts(): String = when {
     else -> "${-stopsOn} stops back"
 }
 
+/** "Dairy, Aisle 4", or "Dairy" when nobody said where it is. */
+internal fun MapSection.inAisle(): String = listOfNotNull(label, aisle?.name).joinToString(", ")
+
 /** One stop as a few short sentences, in the order they matter. */
 internal fun spoken(stop: Stop, of: Int, isHere: Boolean): String = listOfNotNull(
-    "${stop.section.label}, stop ${stop.number} of $of.",
+    "${stop.section.inAisle()}, stop ${stop.number} of $of.",
     if (stop.toGet.isEmpty()) null else "${onYourList(stop.toGet.size)}: ${stop.toGet.joinToString(", ") { it.name }}.",
     "You were last here.".takeIf { isHere },
     stop.section.certainty.inWords(),

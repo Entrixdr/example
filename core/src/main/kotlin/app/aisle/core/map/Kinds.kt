@@ -252,6 +252,10 @@ internal object Kinds {
         "Pet food" to setOf("Dog food", "Cat food"),
     )
 
+    /** What a customer may ask for by the name of its section, with the kinds that are meant by it. */
+    fun labels(): Map<String, Set<String>> =
+        kinds.filter { " and " !in it.label }.associate { it.label.lowercase() to setOf(it.label) } + departments.associate { it.first.lowercase() to it.second }
+
     private class Match(val kind: Kind, val isCertain: Boolean, val isLastWord: Boolean)
 
     /** On its own this is the frozen kind; "Kettle Chips" and "choc chip" are not. */

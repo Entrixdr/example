@@ -40,6 +40,7 @@ class StoreMapRepositoryTest {
 
     private suspend fun traces(store: Long) = map.traces(store).first()
     private suspend fun names(store: Long) = traces(store).map { t -> t.sightings.map { it.name } }
+    private val HOUR = 3_600_000L
     private fun point(at: Long) = WalkPoint(at, at * 0.5, -1.0, 0.1)
 
     @Test
@@ -109,10 +110,242 @@ class StoreMapRepositoryTest {
         val market = shopping.addStore("Market")
         val corner = shopping.addStore("Corner shop")
         map.sawOnShelf(listOf(SeenProduct("Custard", 200)))
+        map.addSteps(map.startWalk()!!, listOf(point(1)))
         assertEquals(emptyList<Any>(), traces(corner))
-        shopping.switchStore(corner)
+        shopping.correctStore(corner)
         assertEquals(emptyList<Any>(), traces(market))
         assertEquals(listOf(listOf("Custard")), names(corner))
+        assertEquals(listOf(0, 1), listOf(market, corner).map { map.walks(it).first().size })
+    }
+
+    @Test
+    fun `shelves stay with the store they were read in when the user switches to another`() = runBlocking {
+        val market = shopping.addStore("Market")
+        val corner = shopping.addStore("Corner shop")
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200)))
+        map.addSteps(map.startWalk()!!, listOf(point(1)))
+        shopping.switchStore(corner)
+        assertEquals(listOf(listOf("Custard")), names(market))
+        assertEquals(emptyList<Any>(), traces(corner))
+        assertEquals(listOf(1, 0), listOf(market, corner).map { map.walks(it).first().size })
+        assertEquals("nothing was seen here", false, shopping.isTripUnderway())
+        map.sawOnShelf(listOf(SeenProduct("Crisps", 100)))
+        shopping.finishTrip(keepUnticked = false)
+        shopping.deleteStore(corner)
+        assertEquals("nor do they go with the other store", listOf(listOf("Custard")), names(market))
+    }
+
+    @Test
+    fun `a corrected store gets the aisles of what moves there, by their names`() = runBlocking {
+        val market = shopping.addStore("Market")
+        val corner = shopping.addStore("Corner shop")
+        val aisles = RoomAisleRepository(db)
+        val (one, two) = listOf("Aisle 1", "Aisle 2").map { aisles.addAisle(market, it) }
+        aisles.addAisle(market, "Aisle 3")
+        val there = aisles.addAisle(corner, "aisle 2")
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200)), aisleId = one)
+        map.sawOnShelf(listOf(SeenProduct("Crisps", 100)), aisleId = two)
+        map.sawOnShelf(listOf(SeenProduct("Milk", 100)))
+        shopping.correctStore(corner)
+        assertEquals(listOf("aisle 2", "Aisle 1"), aisles.aisles(corner).first().map { it.name })
+        assertEquals("the names given to the other store stay", 3, aisles.aisles(market).first().size)
+        val seen = traces(corner).single().sightings.associate { it.name to it.aisle }
+        assertEquals(mapOf("Custard" to "Aisle 1", "Crisps" to "aisle 2", "Milk" to null), seen.mapValues { it.value?.name })
+        assertEquals(there, seen["Crisps"]?.id)
+    }
+
+    @Test
+    fun `correcting the store leaves an earlier round of the same trip where it was`() = runBlocking {
+        val market = shopping.addStore("Market")
+        val corner = shopping.addStore("Corner shop")
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200)))
+        now += 24 * HOUR
+        shopping.tick(shopping.addItem("Milk"), 145)
+        now += 60_000
+        map.sawOnShelf(listOf(SeenProduct("Crisps", 100)))
+        shopping.correctStore(corner)
+        assertEquals(listOf(listOf("Custard")), names(market))
+        assertEquals(listOf(listOf("Milk", "Crisps")), names(corner))
+    }
+
+    @Test
+    fun `more than three hours without anything start a new round`() = runBlocking {
+        val store = shopping.addStore("Market")
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200)))
+        now += 3 * HOUR
+        map.sawOnShelf(listOf(SeenProduct("Crisps", 100)))
+        now += 3 * HOUR + 1
+        map.scanned(SeenProduct("Digestives", null))
+        map.sawOnShelf(listOf(SeenProduct("Jam", 100)))
+        val rounds = traces(store)
+        assertEquals(listOf(listOf("Custard", "Crisps"), listOf("Digestives", "Jam")), rounds.map { it.sightings.map { s -> s.name } })
+        assertEquals("both belong to the trip that is going on", setOf(shopping.activeTrip.first()!!.id), rounds.map { it.tripId }.toSet())
+    }
+
+    @Test
+    fun `the map is drawn from the last sixty rounds, however they came about`() = runBlocking {
+        val store = shopping.addStore("Market")
+        for (day in 1..70) {
+            now += 24 * HOUR
+            map.sawOnShelf(listOf(SeenProduct("Day $day", 100)))
+            if (day % 3 == 0) shopping.finishTrip(keepUnticked = true)
+        }
+        assertEquals((11..70).map { listOf("Day $it") }, names(store))
+        repeat(5) { map.sawOnShelf(listOf(SeenProduct("Later $it", 100))); shopping.finishTrip(keepUnticked = true) }
+        assertEquals("trips that follow each other closely are rounds as well", (15..70).map { "Day $it" } + (1..4).map { "Later $it" }, names(store).map { it[0] })
+    }
+
+    @Test
+    fun `a view that goes on in another aisle is a new one`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val aisles = RoomAisleRepository(db)
+        val (one, two) = listOf("Aisle 1", "Aisle 2").map { aisles.addAisle(store, it) }
+        val first = map.sawOnShelf(listOf(SeenProduct("Custard", 200)), aisleId = one)
+        assertEquals(first, map.sawOnShelf(listOf(SeenProduct("Trifle", 200)), first, one))
+        val second = map.sawOnShelf(listOf(SeenProduct("Crisps", 200)), first, two)
+        assertNotEquals(first, second)
+        assertNotEquals(second, map.sawOnShelf(listOf(SeenProduct("Milk", 200)), second))
+        val seen = traces(store).single().sightings.associate { it.name to it.aisle?.name }
+        assertEquals(mapOf("Custard" to "Aisle 1", "Trifle" to "Aisle 1", "Crisps" to "Aisle 2", "Milk" to null), seen)
+    }
+
+    @Test
+    fun `an aisle of another store is no aisle here`() = runBlocking {
+        val market = shopping.addStore("Market")
+        val corner = shopping.addStore("Corner shop")
+        val there = RoomAisleRepository(db).addAisle(corner, "Aisle 1")
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200)), aisleId = there)
+        map.addAtShelf(SeenProduct("Crisps", null), 99)
+        assertEquals(listOf(null, null), traces(market).single().sightings.map { it.aisle })
+    }
+
+    @Test
+    fun `a product that is not there any more is taken out of its aisle only, and can be put back`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val aisles = RoomAisleRepository(db)
+        val (one, two) = listOf("Aisle 1", "Aisle 2").map { aisles.addAisle(store, it) }
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200), SeenProduct("Trifle", 250)))
+        now += 1_000
+        val view = map.sawOnShelf(listOf(SeenProduct("Custard", 200), SeenProduct("Trifle", 250)), aisleId = one)
+        now += 1_000
+        map.sawOnShelf(listOf(SeenProduct("Custrd", 200)), aisleId = one)
+        now += 1_000
+        map.sawOnShelf(listOf(SeenProduct("Custard", 180)), aisleId = two)
+        val before = traces(store)
+
+        val taken = map.takeOut(store, setOf("custard", "custrd"), one)!!
+        assertEquals(listOf("Trifle" to null, "Trifle" to "Aisle 1", "Custard" to "Aisle 2"), traces(store).single().sightings.map { it.name to it.aisle?.name })
+        assertNull("nothing is left to take out", map.takeOut(store, setOf("custard", "custrd"), one))
+        assertNotEquals("its view is not given to anything else", view, map.sawOnShelf(listOf(SeenProduct("Crisps", 100)), aisleId = two))
+        map.takeOut(store, setOf("crisps"), two)
+
+        map.putBack(taken)
+        assertEquals(before, traces(store))
+        map.putBack(taken)
+        assertEquals("twice is no more than once", before, traces(store))
+    }
+
+    @Test
+    fun `what is put back after its aisle or its store went is not lost or in the way`() = runBlocking {
+        val market = shopping.addStore("Market")
+        val corner = shopping.addStore("Corner shop")
+        val aisles = RoomAisleRepository(db)
+        val one = aisles.addAisle(market, "Aisle 1")
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200)), aisleId = one)
+        val taken = map.takeOut(market, setOf("custard"), one)!!
+        aisles.removeAisle(one)
+        map.putBack(taken)
+        assertEquals(listOf("Custard" to null), traces(market).single().sightings.map { it.name to it.aisle })
+        val again = map.takeOut(market, setOf("custard"), null)!!
+        shopping.deleteStore(market)
+        map.putBack(again)
+        assertEquals(emptyList<Any>(), traces(corner))
+    }
+
+    @Test
+    fun `a ticked product can be taken off the map, and stays in the list and the history`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val milk = shopping.addItem("Milk")
+        shopping.tick(milk, 145)
+        val taken = map.takeOut(store, setOf("milk"), null)!!
+        assertEquals(emptyList<Any>(), traces(store))
+        assertEquals(emptyList<Any>(), map.everSeen(store).first().lines)
+        assertEquals(1_000L, shopping.activeTrip.first()!!.items.single().pickedAtMillis)
+        map.putBack(taken)
+        assertEquals(listOf(listOf("Milk")), names(store))
+        map.takeOut(store, setOf("milk"), null)
+        shopping.untick(milk)
+        now += 5_000
+        shopping.tick(milk, 145)
+        assertEquals("it was there after all", listOf(listOf("Milk")), names(store))
+        map.takeOut(store, setOf("milk"), null)
+        shopping.finishTrip(keepUnticked = false)
+        assertEquals(1, shopping.history(store).first().size)
+    }
+
+    @Test
+    fun `a corrected name replaces every spelling, also where two were read together`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val corner = shopping.addStore("Corner shop")
+        val view = map.sawOnShelf(listOf(SeenProduct("Cornflcur", 100), SeenProduct("Comflour", 100), SeenProduct("Jam", 200)))
+        now += 1_000
+        map.scanned(SeenProduct("Cornflcur", 100))
+        shopping.switchStore(corner)
+        map.sawOnShelf(listOf(SeenProduct("Cornflcur", 100)))
+        map.correctName(store, setOf("cornflcur", "comflour"), " Cornflour ")
+        assertEquals(
+            listOf(Triple("cornflour", "Cornflour", view), Triple("jam", "Jam", view), Triple("cornflour", "Cornflour", null)),
+            traces(store).single().sightings.sortedWith(compareBy({ it.atMillis }, { it.itemKey })).map { Triple(it.itemKey, it.name, it.viewId) },
+        )
+        assertEquals("another store may write it differently", listOf(listOf("Cornflcur")), names(corner))
+    }
+
+    @Test
+    fun `everything ever seen is there for the search, added up, long after the map has forgotten it`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val one = RoomAisleRepository(db).addAisle(store, "Aisle 1")
+        val old = map.sawOnShelf(listOf(SeenProduct("Custard", 200), SeenProduct("Trifle", 250)), aisleId = one)
+        repeat(70) { now += 24 * HOUR; map.sawOnShelf(listOf(SeenProduct("Crisps", 100L + it))) }
+        val last = traces(store).last().sightings.single()
+        assertEquals(listOf("Crisps"), traces(store).flatMap { it.sightings }.map { it.name }.distinct())
+
+        val ever = map.everSeen(store).first()
+        val lines = ever.lines.associateBy { it.itemKey }
+        assertEquals(setOf("custard", "trifle", "crisps"), lines.keys)
+        assertEquals(listOf("Aisle 1", 1, 1_000L, old), lines.getValue("custard").let { listOf(it.aisle?.name, it.times, it.lastSeenAtMillis, it.viewId) })
+        assertEquals(null to 70, lines.getValue("crisps").let { it.aisle to it.times })
+        assertEquals(listOf(now, last.viewId, 169L), lines.getValue("crisps").let { listOf(it.lastSeenAtMillis, it.viewId, it.priceCents) })
+        assertEquals("what stood next to it", listOf("custard", "trifle"), ever.inViews.filter { it.viewId == old }.map { it.itemKey })
+        assertEquals(1, ever.inViews.count { it.viewId == last.viewId })
+        assertEquals("one view of the seventy is enough", 3, ever.inViews.size)
+    }
+
+    @Test
+    fun `a packet looked up at home was not seen in the shop, one looked up at the shelf was`() = runBlocking {
+        val store = shopping.addStore("Market")
+        map.scanned(SeenProduct("Kitchen cupboard", null))
+        now += 2 * HOUR
+        map.scanned(SeenProduct("Digestives", null))
+        now += 60_000
+        map.sawOnShelf(listOf(SeenProduct("Jam", 100)))
+        shopping.tick(shopping.addItem("Milk"), 145)
+        assertEquals(setOf("digestives", "jam", "milk"), map.everSeen(store).first().lines.map { it.itemKey }.toSet())
+        assertEquals("as on the map", setOf("digestives", "jam", "milk"), traces(store).flatMap { it.inShop() }.map { it.itemKey }.toSet())
+    }
+
+    @Test
+    fun `the last aisle of a product is the one it was seen in most recently`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val (one, two) = listOf("Aisle 1", "Aisle 2").map { RoomAisleRepository(db).addAisle(store, it) }
+        map.sawOnShelf(listOf(SeenProduct("Jam", null), SeenProduct("Tea", null)), aisleId = one)
+        now += 1_000
+        map.sawOnShelf(listOf(SeenProduct("Jam", null)), aisleId = two)
+        now += 1_000
+        map.sawOnShelf(listOf(SeenProduct("Jam", null), SeenProduct("Milk", null)))
+        assertEquals(mapOf("jam" to two, "tea" to one), map.lastAisles(store, listOf("jam", "tea", "milk", "nothing")))
+        assertEquals(1_200, (1..1_200).map { "p$it" }.also { map.lastAisles(store, it) }.size)
+        map.moveToAisle(from = two, to = one, sinceMillis = 2_000)
+        assertEquals(mapOf("jam" to one), map.lastAisles(store, listOf("jam")))
     }
 
     @Test

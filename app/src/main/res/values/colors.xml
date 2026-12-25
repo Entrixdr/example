@@ -1,4 +1,6 @@
 <resources>
     <!-- The same as the background in Theme.kt, so the first frame of the app does not change colour. -->
     <color name="background">#F3F6F4</color>
+    <!-- Behind the pictures of shortcuts on the app's icon, the same green as the icon. -->
+    <color name="shortcut">#12472F</color>
 </resources>

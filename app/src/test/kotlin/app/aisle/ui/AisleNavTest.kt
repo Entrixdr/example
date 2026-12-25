@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class AisleNavTest {
     @get:Rule val compose = createComposeRule()
-    private lateinit var nav: AisleNav
+    private lateinit var nav: ControllerNav
 
     private fun start() = compose.setContent {
         val controller = rememberNavController()
@@ -27,10 +27,12 @@ class AisleNavTest {
             composable<ListRoute> { Text("list") }
             composable<ShelfRoute> { Text("shelf") }
             composable<ReceiptRoute> { Text("receipt") }
+            composable<MapRoute> { Text("map") }
+            composable<AislesRoute> { Text("aisles") }
         }
     }
 
-    private fun go(there: AisleNav.() -> Unit) {
+    private fun go(there: ControllerNav.() -> Unit) {
         compose.runOnUiThread { nav.there() }
         compose.waitForIdle()
     }
@@ -48,6 +50,23 @@ class AisleNavTest {
         go { toReceipt() }
         compose.onNodeWithText("receipt").assertExists()
         go { toList() }
+        compose.onNodeWithText("list").assertExists()
+    }
+
+    @Test fun `a question for a product always gets to the map itself`() {
+        start()
+        go { toFind() }
+        compose.onNodeWithText("map").assertExists()
+        go { toFind() }
+        compose.onNodeWithText("map").assertExists()
+        go { toAisles() }
+        go { toFind() }
+        compose.onNodeWithText("map").assertExists()
+        go { toAisles() }
+        go { toShelf() }
+        go { toFind() }
+        compose.onNodeWithText("map").assertExists()
+        go { back() }
         compose.onNodeWithText("list").assertExists()
     }
 

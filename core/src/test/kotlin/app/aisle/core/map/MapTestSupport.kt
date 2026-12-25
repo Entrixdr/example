@@ -13,13 +13,20 @@ internal class TripWriter(private val start: Long) {
     private val sightings = ArrayList<Sighting>()
     private var at = start
     private var views = start
+    private var aisle: Aisle? = null
+
+    fun inAisle(aisle: Aisle, write: TripWriter.() -> Unit) {
+        this.aisle = aisle
+        write()
+        this.aisle = null
+    }
 
     fun pause(millis: Long) { at += millis }
 
     fun shelf(vararg names: String, after: Long = MINUTE, price: Long? = null) {
         at += after
         views++
-        for (name in names) sightings += Sighting(itemKey(name), name, price, at, SightingSource.SHELF, views)
+        for (name in names) sightings += Sighting(itemKey(name), name, price, at, SightingSource.SHELF, views, aisle)
     }
 
     fun tick(vararg names: String, after: Long = MINUTE, price: Long? = null) = single(SightingSource.PICKED_UP, names, after, price)
@@ -29,7 +36,7 @@ internal class TripWriter(private val start: Long) {
     private fun single(source: SightingSource, names: Array<out String>, after: Long, price: Long?) {
         for (name in names) {
             at += after
-            sightings += Sighting(itemKey(name), name, price, at, source)
+            sightings += Sighting(itemKey(name), name, price, at, source, aisle = aisle.takeIf { source == SightingSource.PRODUCT_SCAN })
         }
     }
 

@@ -1,5 +1,6 @@
 package app.aisle.ui.map
 
+import app.aisle.core.map.Aisle
 import app.aisle.core.map.Sighting
 import app.aisle.core.map.SightingSource
 import app.aisle.core.map.StoreMapper
@@ -21,7 +22,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** A stretch of shelf in a made-up shop, with where it stands in metres from the corner by the door. */
-internal class Shelf(val x: Double, val y: Double, val products: List<String>)
+internal class Shelf(val x: Double, val y: Double, val products: List<String>, val aisle: Aisle? = null)
 
 /** Trips through a made-up shop, as the app would have stored them, drawn by the real mapper and planner. */
 internal class MadeUpShop(val shelves: List<Shelf>, private val nowMillis: Long = NOW) {
@@ -45,7 +46,7 @@ internal class MadeUpShop(val shelves: List<Shelf>, private val nowMillis: Long 
         fun look(shelf: Shelf) {
             val view = nowMillis / 1000 * (weeksAgo + 1) + sightings.size
             val read = shelf.products.shuffled(random).take(random.nextInt(3, 6)).sortedBy { shelf.products.indexOf(it) }
-            for (name in read) sightings += Sighting(keyOf(name), name, 80L + abs(name.hashCode()) % 60 * 5, now, SightingSource.SHELF, view)
+            for (name in read) sightings += Sighting(keyOf(name), name, 80L + abs(name.hashCode()) % 60 * 5, now, SightingSource.SHELF, view, shelf.aisle)
             now += 10_000
         }
 
@@ -142,6 +143,16 @@ internal class MadeUpShop(val shelves: List<Shelf>, private val nowMillis: Long 
             .trip(2, listOf(0, 1, 2, 3, 5, 6, 8, 9, 11, 13, 14))
             .trip(1, listOf(0, 1, 2, 4, 5, 6, 7, 9, 11, 12, 14))
             .trip(0, listOf(0, 1, 5))
+
+        val aisles = listOf("Aisle 1", "Aisle 2", "Aisle 3", "Aisle 4", "Aisle 5", "Freezers").mapIndexed { i, name -> Aisle(i + 1L, name) }
+
+        private val inAisles = shelves.map { shelf ->
+            val aisle = if ("Oven chips" in shelf.products) aisles.last() else aisles[((shelf.x - 2) / 4.5).toInt()]
+            Shelf(shelf.x, shelf.y, shelf.products, aisle)
+        }
+
+        /** Someone went round with the camera twice and said each time which aisle it was. The pasta has not been seen since the first time. */
+        fun withAisles() = MadeUpShop(inAisles).trip(6, inAisles.indices.toList()).trip(1, inAisles.indices - 10).trip(0, listOf(0, 1, 5))
 
         /** Forty sections and sixty trips. */
         fun big() = MadeUpShop(
