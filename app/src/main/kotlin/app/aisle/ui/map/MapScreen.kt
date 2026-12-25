@@ -1,11 +1,247 @@
 package app.aisle.ui.map
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.aisle.core.map.Certainty
 import app.aisle.data.AppContainer
 import app.aisle.ui.AisleNav
+import app.aisle.ui.components.MainButton
 
 @Composable
 fun MapScreen(container: AppContainer, nav: AisleNav) {
-    Text("MapScreen")
+    val model = viewModel {
+        MapViewModel(container.shopping, container.storeMap, container.settings, container.walk, createSavedStateHandle())
+    }
+    val state by model.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val question = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+        model.answered(canAskAgain = activity != null && isWorthAsking(activity))
+    }
+    LifecycleResumeEffect(model) {
+        model.lookAtPermission()
+        onPauseOrDispose {}
+    }
+    val actions = remember(model, nav, context) {
+        MapActions(
+            show = model::show,
+            open = model::open,
+            tick = model::tick,
+            putBack = model::putBack,
+            add = model::add,
+            turnOnTracking = { if (questions.isEmpty()) model.answered(canAskAgain = false) else question.launch(questions) },
+            openPhoneSettings = { openAppSettings(context) },
+            scanShelf = nav::toShelf,
+            openList = nav::toList,
+        )
+    }
+    MapContent(state, actions)
+}
+
+/** The first is needed to count steps. The second only shows the notification, and tracking works without it. */
+private val questions: Array<String> = listOfNotNull(
+    Manifest.permission.ACTIVITY_RECOGNITION.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
+    Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
+).toTypedArray()
+
+private fun isWorthAsking(activity: android.app.Activity) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+    ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACTIVITY_RECOGNITION)
+
+private fun openAppSettings(context: Context) = try {
+    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+} catch (_: ActivityNotFoundException) {
+}
+
+@Composable
+internal fun MapContent(state: MapState, actions: MapActions, modifier: Modifier = Modifier) {
+    when (state) {
+        MapState.Loading -> Box(modifier.fillMaxSize())
+        MapState.NoShop -> NothingYet(
+            "Which shop is it?", "Every shop gets its own map. Name the one you go to on the list first.",
+            "Go to the list", actions.openList, modifier.statusBarsPadding(),
+        )
+        is MapState.Ready -> StoreMapPage(state, actions, modifier)
+    }
+}
+
+@Composable
+private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, modifier: Modifier) {
+    // What the strip at the bottom points at. A tap on it a second time has to work too, so it is a new object each time.
+    var target by remember { mutableStateOf<Target?>(null) }
+    val go = { id: String -> target = Target(id) }
+    Column(modifier.fillMaxSize().statusBarsPadding()) {
+        Header(ready, actions.show)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                ready.view == MapView.SHAPE -> ShapeView(ready, target, actions)
+                ready.stops.isEmpty() -> NothingYet(
+                    "No map yet",
+                    "Scan a shelf or tick something off, and this shop starts to appear here. Every trip fills in more of it.",
+                    "Scan a shelf", actions.scanShelf,
+                )
+                else -> RouteView(ready, target, actions)
+            }
+        }
+        if (ready.stops.isNotEmpty()) {
+            Strip(ready, actions) { id ->
+                val isOnShape = ready.view == MapView.SHAPE && ready.shape.spotOf(id) != null
+                if (!isOnShape) actions.show(MapView.ROUTE)
+                go(id)
+            }
+        }
+    }
+    MapSheets(ready, actions) { id ->
+        actions.open(null)
+        actions.show(MapView.ROUTE)
+        go(id)
+    }
+}
+
+/** A stop to bring into view. */
+internal class Target(val id: String)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Header(ready: MapState.Ready, onShow: (MapView) -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            ready.shop.name,
+            Modifier.weight(1f).widthIn(min = 96.dp).semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        ViewSwitch(ready.view, onShow)
+    }
+}
+
+@Composable
+private fun ViewSwitch(view: MapView, onShow: (MapView) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.selectableGroup().padding(vertical = 4.dp)
+            .drawBehind { drawRoundRect(scheme.surfaceContainerHighest, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)) },
+    ) {
+        for ((choice, name) in listOf(MapView.ROUTE to "Route", MapView.SHAPE to "Shape")) {
+            val isChosen = view == choice
+            Box(
+                Modifier.clip(MaterialTheme.shapes.extraLarge)
+                    .background(if (isChosen) scheme.primary else scheme.primary.copy(alpha = 0f))
+                    .selectable(isChosen, role = Role.Tab) { onShow(choice) }
+                    .heightIn(min = 48.dp).widthIn(min = 72.dp).padding(horizontal = 16.dp),
+                Alignment.Center,
+            ) {
+                Text(name, style = MaterialTheme.typography.labelLarge, color = if (isChosen) scheme.onPrimary else scheme.onSurface)
+            }
+        }
+    }
+}
+
+/** Before there is anything to show. The line is what the map is going to look like. */
+@Composable
+private fun NothingYet(title: String, text: String, button: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        ) {
+            GhostLine(Modifier.fillMaxWidth().height(190.dp))
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        MainButton(button, onClick, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp))
+    }
+}
+
+@Composable
+private fun GhostLine(modifier: Modifier) {
+    val colours = routeColours()
+    val scheme = MaterialTheme.colorScheme
+    Spacer(
+        modifier.drawBehind {
+            val width = 12.dp.toPx()
+            val left = 24.dp.toPx()
+            val right = size.width - 24.dp.toPx()
+            val rows = List(3) { 24.dp.toPx() + it * (size.height - 48.dp.toPx()) / 2 }
+            val bend = 24.dp.toPx()
+            val line = androidx.compose.ui.graphics.Path().apply {
+                moveTo(left, rows[0])
+                lineTo(right - bend, rows[0])
+                quadraticTo(right, rows[0], right, rows[0] + bend)
+                lineTo(right, rows[1] - bend)
+                quadraticTo(right, rows[1], right - bend, rows[1])
+                lineTo(left + bend, rows[1])
+                quadraticTo(left, rows[1], left, rows[1] + bend)
+                lineTo(left, rows[2] - bend)
+                quadraticTo(left, rows[2], left + bend, rows[2])
+                lineTo(size.width * 0.55f, rows[2])
+            }
+            drawPath(line, colours.of(Certainty.SKETCH), style = Stroke(width, cap = StrokeCap.Round))
+            val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.6.dp.toPx()))
+            fun stop(share: Float, row: Int) {
+                val at = Offset(left + (right - left) * share, rows[row])
+                drawCircle(scheme.surface, 13.dp.toPx(), at)
+                drawCircle(scheme.outline, 10.dp.toPx(), at, style = Stroke(2.dp.toPx(), pathEffect = dash))
+            }
+            stop(0.05f, 0); stop(0.42f, 0); stop(0.78f, 0); stop(0.68f, 1); stop(0.28f, 1); stop(0.36f, 2)
+        },
+    )
 }
