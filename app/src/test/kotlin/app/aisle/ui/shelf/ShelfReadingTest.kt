@@ -47,6 +47,17 @@ class ShelfReadingTest {
         assertEquals(listOf("2"), read.outlines { androidx.compose.ui.geometry.Rect.Zero }.filter { it.isBest }.map { it.mark })
     }
 
+    @Test fun `a doubtful tag cheaper than the only clear one leaves no best value and may be the cheapest`() {
+        val read = readingOf(
+            listOf(
+                tag("Blurred", 100, 500, quality = ReadQuality.DOUBTFUL), tag("Clear", 200, 500),
+                tag("Dear and blurred", 400, 500, quality = ReadQuality.DOUBTFUL),
+            ),
+            hasCard = false,
+        )
+        assertEquals(listOf(RowNote.CHECK_TAG_MAYBE_BEST, RowNote.NONE, RowNote.CHECK_TAG), read.results.rows.map { it.note })
+    }
+
     @Test fun `doubtful tags alone give no best value`() {
         val read = readingOf(List(3) { tag("Jam $it", 100L + it, 500, quality = ReadQuality.DOUBTFUL) }, hasCard = false)
         assertTrue(read.results.rows.all { it.note == RowNote.CHECK_TAG })

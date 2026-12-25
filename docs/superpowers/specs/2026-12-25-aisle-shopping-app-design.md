@@ -148,7 +148,7 @@ release, tax calculation.
   price. A barcode that may be on a pack above the shelf or on the next label names nothing: no name is better than a wrong one.
   When the size on the tag and the listed size disagree, the tag's own wins and it is marked "check the tag". Many
   shops print their own numbers on labels; one that is not found changes nothing.
-- Best value gets a star only when at least two comparable tags were read. Ties share it.
+- Best value gets a star only when at least two comparable tags were read. Ties share it. The only certain tag among them gets it only if no doubtful one is cheaper.
 - A printed unit price that disagrees with price ÷ size lowers confidence and is shown.
 - Member prices ("Member Price", "with Prime") are kept apart from the price anyone pays. They count
   toward ranking and totals only when the user has switched on "I have this store's card".

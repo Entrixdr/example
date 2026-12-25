@@ -111,6 +111,15 @@ class ShelfComparerTest {
         assertEquals(listOf("a"), ranked.best())
     }
 
+    @Test fun `the only certain tag gets the star unless a doubtful one is cheaper`() {
+        fun doubtful(cents: Long) = tag("doubtful", cents, size(500, G), quality = ReadQuality.DOUBTFUL)
+        val sure = tag("sure", 200, size(500, G))
+        assertTrue(rank(doubtful(100), sure).best().isEmpty())
+        assertTrue(rank(doubtful(100), sure, doubtful(300)).best().isEmpty())
+        assertEquals(listOf("sure"), rank(sure, doubtful(300)).best())
+        assertEquals(listOf("sure"), rank(sure, tag("volume", 50, size(500, ML), quality = ReadQuality.DOUBTFUL), doubtful(300)).best())
+    }
+
     @Test fun `one comparable tag gets no star`() {
         assertTrue(rank(tag("only", 200, size(500, G))).best().isEmpty())
         assertTrue(rank(tag("weight", 200, size(500, G)), tag("volume", 100, size(500, ML)), tag("none", 50)).best().isEmpty())

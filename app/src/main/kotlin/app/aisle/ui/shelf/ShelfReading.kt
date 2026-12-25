@@ -55,15 +55,16 @@ fun readingOf(tags: List<ShelfTag>, hasCard: Boolean): Reading {
     val (compared, rest) = ranked.partition { it.unitPrice != null }
     val byMark = mutableMapOf<String, ShelfTag>()
     val groups = compared.groupBy { it.unitPrice!!.dimension }.map { (dimension, group) ->
-        val best = group.indexOfFirst { it.isBest }
+        // The one to beat, whether or not it got the star.
+        val sure = group.indexOfFirst { it.tag.quality == ReadQuality.GOOD }
         ShelfGroup(
             dimension,
             group.mapIndexed { i, r ->
                 val doubtful = r.tag.quality == ReadQuality.DOUBTFUL
                 val note = when {
-                    r.isBest -> if (best > 0) RowNote.BEST_OF_CLEAR else RowNote.BEST
+                    r.isBest -> if (sure > 0) RowNote.BEST_OF_CLEAR else RowNote.BEST
                     !doubtful -> RowNote.NONE
-                    i < best -> RowNote.CHECK_TAG_MAYBE_BEST
+                    i < sure -> RowNote.CHECK_TAG_MAYBE_BEST
                     else -> RowNote.CHECK_TAG
                 }
                 val mark = (byMark.size + 1).toString()

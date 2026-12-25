@@ -54,7 +54,9 @@ object ShelfComparer {
             Dimension.VOLUME -> if (american) UnitPrice(0.0, SizeUnit.FL_OZ) else UnitPrice(0.0, SizeUnit.ML, 100.0)
             Dimension.COUNT -> UnitPrice(0.0, SizeUnit.COUNT)
         }
-        val best = group.filter { it.tag.quality == ReadQuality.GOOD }.minOfOrNull { it.centsPerBase }?.takeIf { group.size >= 2 }
+        val certain = group.filter { it.tag.quality == ReadQuality.GOOD }
+        // One that is certain says nothing about a doubtful one that is cheaper.
+        val best = certain.minOfOrNull { it.centsPerBase }?.takeIf { best -> group.size >= 2 && (certain.size >= 2 || group.none { it.centsPerBase < best }) }
         return group.sortedBy { it.centsPerBase }.map {
             RankedTag(
                 tag = it.tag,
