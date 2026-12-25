@@ -13,11 +13,11 @@ internal class TagNames(private val page: TagPage) {
         val letters: Int = words.sumOf { it.letters }
     }
 
-    fun read(region: Region, sizes: List<SizeReading> = emptyList()): NameReading {
+    fun read(region: Region, taken: Set<Word>, sizes: List<SizeReading> = emptyList()): NameReading {
         val h = region.anchor.height
         val price = region.anchor.place
         val inSizes = sizes.flatMap { it.words }.toSet()
-        val lines = page.lines.mapNotNull { line -> nameLine(line.filter { region.holds(it.place) }, inSizes) }
+        val lines = page.lines.mapNotNull { line -> nameLine(line.filter { it !in taken && region.holds(it.place) }, inSizes) }
             .filter { it.height < h * 0.8 && it.place.centerY < price.centerY + h * 0.35 && price.top - it.place.bottom < h * MAX_DISTANCE }
         val block = blocks(lines).filter { b -> b.minOf { max(it.place.left - price.right, price.left - it.place.right) } < h * MAX_ASIDE }.filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }
             .minByOrNull { b -> max(0.0, price.top - b.maxOf { it.place.bottom }) / h - min(40, b.sumOf { it.letters }) / 40.0 }
@@ -30,16 +30,21 @@ internal class TagNames(private val page: TagPage) {
         return NameReading(text, words, size?.let { SizeReading(it, null, emptyList(), words) })
     }
 
-    /** Words well above a price are the tag's only if other small print (codes, sizes, dates) ties the two together. */
+    /**
+     * Words well above a price are the tag's only if other small print (codes, sizes, dates) ties the two together.
+     * An empty band below them means that they are on the product above the shelf.
+     */
     private fun hasPrintBetween(region: Region, block: List<Line>): Boolean {
         val h = region.anchor.height
         val price = region.anchor.place
         val name = block.flatMap { it.words }.toSet()
         val height = block.maxOf { it.height }
-        return page.words.any { w ->
+        val bottom = block.maxOf { it.place.bottom }
+        val print = page.words.filter { w ->
             w !in name && w.digits >= 2 && region.holds(w.place) && w.place.height < min(height * 1.6, h * 0.6) &&
                 w.place.centerY in block.first().place.top - h * 1.5..price.bottom + h
         }
+        return print.isNotEmpty() && print.any { it.place.top - bottom < h * 0.9 }
     }
 
     private fun nameLine(words: List<Word>, inSizes: Set<Word>): Line? {
@@ -73,7 +78,7 @@ internal class TagNames(private val page: TagPage) {
         val trailingSize = Regex("\\s*(?:\\d+\\s*[xX×]\\s*)?\\d*[.,]?\\d+\\s*(?:FL\\.? ?OZ|OZ|0Z|KG|G|GM|LBS?|ML|CL|L|CT|COUNT|PK|PACK)\\.?$", RegexOption.IGNORE_CASE)
         val trailingCount = Regex("(?:\\s+\\S{1,2})?\\s*(?<![A-Za-z])[xX×]\\s*$")
         val notAName = Regex(
-            "UN[IL]T\\s*PR|\\bPRICE\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +
+            "UN[A-Z]T\\s*PR|PRICE\\b|\\bONLY\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +
                 "PLANT BASED|FREE FROM|NON.?GMO|\\bNET ?WT|\\bWT\\b|\\bVALID\\b|\\bTHRU\\b|PARTICIPATING|POINTS|\\bAISLE\\b|\\bSHELF\\b|" +
                 "CLUBCARD|LIDL PLUS|WITH (?:YOUR |A )?CARD|\\bWAS\\b|\\bNOW ?[£$€\\d]|\\bFOR [£$€]?\\d|\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES",
         )

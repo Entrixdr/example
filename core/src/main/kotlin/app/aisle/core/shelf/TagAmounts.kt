@@ -29,6 +29,9 @@ internal enum class PriceForm {
     /** "$5": might be a round price, might have lost its cents. */
     WHOLE,
 
+    /** "21.48" with no currency sign: the recognizer often returns a pound sign as a digit, so this may be £1.48. */
+    UNSIGNED,
+
     /** "1099": a large number that is only a price if the rest of the tag says so. */
     BARE,
 
@@ -45,6 +48,7 @@ internal class Amount(
     val place: Place = words.map { it.place }.reduce(Place::plus)
     val box: OcrBox = words.map { it.box }.reduce(OcrBox::plus)
     val height: Double = words.maxOf { it.place.height }
+    val hasSign: Boolean = words.any { w -> w.text.any { it in "$€£" } }
 }
 
 /**
@@ -61,7 +65,12 @@ internal class UnitReading(
     val shifted: List<UnitPrice>,
     val words: List<Word>,
     val centsPerUnknownUnit: Double? = null,
+    /** Those of [shifted] with a usual number of decimals: "$11658" is $116.58 or $11.658, not $1.1658. */
+    val usual: List<UnitPrice> = emptyList(),
+    /** "£145.00 per ITEM" states the price again. */
+    val perItem: Boolean = false,
 ) {
+    val inPence: Boolean = words.any { Regex("\\d[\\d.,]*[pP].*").matches(it.text) }
     val place: Place = words.map { it.place }.reduce(Place::plus)
 }
 
@@ -76,11 +85,21 @@ internal class LabelReading(val label: Label, val words: List<Word>, val line: L
 /** Finds everything on the page that carries a number with a meaning, and the words that explain it. */
 internal class TagAmounts(private val page: TagPage) {
     private val used = HashSet<Word>()
+    private val americanUnits = setOf(SizeUnit.OZ, SizeUnit.LB, SizeUnit.FL_OZ, SizeUnit.QT, SizeUnit.GAL)
     private val textHeight = page.words.filter { it.letters > 2 }.map { it.place.height }.median()
     val unitPrices: List<UnitReading> = findUnitPrices()
     val saves: List<SaveReading> = findSaves()
     val sizes: List<SizeReading> = withoutDoubtfulCaseCounts(findSizes())
+
+    /** Where prices start with a pound sign, a number without one cannot be trusted. */
+    val isBritish = page.words.count { '£' in it.text } + unitPrices.count { it.inPence } > page.words.count { '$' in it.text }
+    private val isAmerican = !isBritish && (page.words.any { '$' in it.text || '¢' in it.text } ||
+        sizes.any { it.printed?.unit in americanUnits } || unitPrices.any { it.printed?.unit in americanUnits })
+
     val prices: List<Amount> = findMultiBuys() + findPrices().let { found -> found + findLoose(found) }
+
+    /** Large numbers that must be a price, but not one that can be read. */
+    val unreadable: List<Word> = page.words.filter { it !in used && it.digits >= 2 && brokenPrice.matches(it.upper) }
     val labels: List<LabelReading> = findLabels()
 
     // --- unit prices -------------------------------------------------------------------------------------------
@@ -190,7 +209,7 @@ internal class TagAmounts(private val page: TagPage) {
         Regex("F.*").matches(text) -> SizeUnit.FL_OZ to 1.0
         Regex("W?[0OQ][Z2]?|W[0O].*|[0O]UN.*").matches(text) -> SizeUnit.OZ to 1.0
         text == "CL" -> SizeUnit.ML to 10.0
-        Regex("C[A-Z0-9]?|COUNT|EA|EACH|ROLL|SHEETS?|TABLETS?").matches(text) -> SizeUnit.COUNT to 1.0
+        Regex("C[A-Z0-9]?|COUNT|EA|EACH|[I1]TEM|ROLL|SHEETS?|TABLETS?").matches(text) -> SizeUnit.COUNT to 1.0
         Regex("LB|L8|1B|POUND").matches(text) -> SizeUnit.LB to 1.0
         text.startsWith("K") -> SizeUnit.KG to 1.0
         text.startsWith("GAL") -> SizeUnit.GAL to 1.0
@@ -225,6 +244,13 @@ internal class TagAmounts(private val page: TagPage) {
             printed = printed?.takeIf { unit != null }?.let { per.copy(cents = it) },
             shifted = if (unit == null) emptyList() else shifted.filter { it > 0 && it != printed }.distinct().map { per.copy(cents = it) },
             words = words,
+            usual = if (unit == null || value == null) emptyList() else buildList {
+                // Two or three decimals in dollars and pounds; one in cents and pence, which stop at a hundred.
+                if (!amount.cents) addAll(listOf(bare.toDouble(), bare.toDouble() / 10))
+                if (!amount.dollars && bare.toDouble() <= 1000) add(bare.toDouble() / 10)
+                if (!amount.dollars && !amount.cents && bare.length in 3..4) add(bare.dropLast(1).toDouble() / 10)
+            }.map { per.copy(cents = it) },
+            perItem = words.any { Regex("(?:[PD][EF]R)?[I1]TEM").matches(it.upper) },
         )
     }
 
@@ -265,6 +291,12 @@ internal class TagAmounts(private val page: TagPage) {
                 val tail = words.takeLast(if (words.last().digits > 0 && words.last().letters > 0 && words.last().upper != "0Z") 1 else if (words.last().upper == "OZ" && words.size > 2 && words[words.size - 2].upper.startsWith("FL")) 3 else 2)
                 val amount = m.groupValues[2].substringAfterLast('-')
                 val afterDash = SizeParser.all("$amount ${m.groupValues[3]}").singleOrNull()
+                val unsettled = SizeParser.unsettled(line.joinToString(" ") { it.text }).filter { it.amount.toString().toDouble() == (amount.replace(',', '.').toDoubleOrNull() ?: 0.0) }
+                if (unsettled.isNotEmpty()) {
+                    used += tail
+                    out += SizeReading(null, null, unsettled, tail)
+                    continue
+                }
                 if (printed == null && afterDash == null) continue
                 val wrapped = if (tail.first() === line.first() && printed?.packs == 1) packCountAbove(tail) else null
                 used += tail
@@ -392,7 +424,14 @@ internal class TagAmounts(private val page: TagPage) {
     private fun single(word: Word, textHeight: Double): Amount? {
         val text = word.upper.trimEnd('*', '!', ';', ':', '.').removeSuffix("EACH").removeSuffix("EA").trim()
         pointPrice.matchEntire(text)?.let {
-            return Amount(it.groupValues[2].toLong() * 100 + it.groupValues[3].toLong(), PriceForm.POINT, listOf(word)).takeIf { a -> a.cents > 0 }
+            val (sign, whole, rest, after) = it.destructured
+            val cents = whole.toLong() * 100 + rest.toLong()
+            val unsigned = sign.isEmpty() && after.isEmpty() && whole.length >= 2 && !isAmerican
+            return when {
+                cents == 0L -> null
+                !unsigned -> Amount(cents, PriceForm.POINT, listOf(word))
+                else -> unsigned(word, cents, slipped = whole.drop(1).toLong() * 100 + rest.toLong())
+            }
         }
         Regex("(\\d{1,2})[P¢]").matchEntire(text)?.let {
             return Amount(it.groupValues[1].toLong(), PriceForm.CENTS, listOf(word)).takeIf { a -> a.cents > 0 }
@@ -408,6 +447,22 @@ internal class TagAmounts(private val page: TagPage) {
             if (word.place.height >= textHeight * 1.5) return Amount((it.groupValues[1] + it.groupValues[2]).toLong(), PriceForm.BARE, listOf(word))
         }
         return null
+    }
+
+    /** The unit price can tell whether the first digit was a pound sign. */
+    private fun unsigned(word: Word, cents: Long, slipped: Long): Amount {
+        val h = word.place.height
+        fun isNear(p: Place) = p.centerX in word.place.left - 5 * h..word.place.right + 5 * h && p.centerY in word.place.top - 2.5 * h..word.place.bottom + 1.5 * h
+        val nearSizes = sizes.filter { isNear(it.place) }.flatMap { listOfNotNull(it.printed) + it.shifted.takeIf { _ -> it.printed == null }.orEmpty() }
+        val nearUnits = unitPrices.filter { isNear(it.place) }
+        fun fits(price: Long) = price > 0 && nearUnits.any { u ->
+            u.perItem && u.printed?.cents == price.toDouble() || nearSizes.any { s -> u.printed != null && agrees(price, s, u.printed) }
+        }
+        return when {
+            fits(cents) -> Amount(cents, PriceForm.POINT, listOf(word))
+            fits(slipped) -> Amount(slipped, PriceForm.POINT, listOf(word))
+            else -> Amount(cents, PriceForm.UNSIGNED, listOf(word))
+        }
     }
 
     /** "10" with a smaller "99" at its shoulder. */
@@ -470,16 +525,19 @@ internal class TagAmounts(private val page: TagPage) {
         private val fractionalCents = Regex("\\d{1,2}[.,]\\d[¢ce]")
         private val rawAmountPattern = Regex("([$€£Ss]?)([\\dOo]*[.,]?[\\dOo]+)([¢ceCEpP€£$,;]?)")
         private val perUnitPattern = Regex("(?:(\\d{2,4}|[1-9])\\s*(?=[A-Z]|0[Z2]))?([A-Z0][A-Z0-9]*(?: OZ)?)\\.?")
-        val unitPriceTitle = Regex("UN[IL]T\\s*PR|PRICE PER|UNIT PRI")
+        val unitPriceTitle = Regex("UN[A-Z]T\\s*PR|PRICE PER|[NMI][ITL]{1,2}\\s*PR[IL1][CO]")
         private val sizeUnitEnd = Regex("\\d\\s*(?:FL\\.?\\s*OZ|FLOZ|FLZ|FZ|WOZ|OZ|OUNCES?|KG|G|GMS?|GRAMS?|LBS?|POUNDS?|ML|CL|L|LT|LTR|LITRES?|LITERS?|PT|QT|GAL|CT|COUNT|PK|PACK)\\.?$|FL\\.? OZ\\.?$")
         private val rawSizePattern = Regex("((?<![\\dA-Z.])\\d+\\s*[X×]\\s*)?(\\d*-?\\d*[.,]?\\d+)\\s*([A-Z]+(?:\\.?\\s*OZ)?)\\.?$")
-        private val pointPrice = Regex("([$€£SEF]?)(\\d{1,3})[.,](\\d{2})[€$£]?")
+        /** A pound or dollar sign also comes back as one of these letters. */
+        private const val SIGN = "[$€£SEFRL]"
+        private val pointPrice = Regex("($SIGN?)(\\d{1,3})[.,](\\d{2})([€$£E]?)")
+        private val brokenPrice = Regex("$SIGN?\\d{1,3}[.,](?=.*\\d)[\\dA-Z]{2,4}[€$£]?")
         private val multiBuyPattern = Regex("(?:ANY )?(\\d{1,2}) ?F[O0]R ?[$€£S]? ?(\\d{1,4}(?:[.,]\\d{2})?)|(\\d{1,2}) ?/ ?[$€£] ?(\\d{1,4}(?:[.,]\\d{2})?)")
         private val memberNoun = Regex("PRIME|CARD|CLUBCARD|NECTAR|MEMBER|MEMBERSHIP|LOYALTY")
-        private val memberLabel = Regex("\\bME[MR]*N?BER'?S?\\b|\\bWITH (?:YOUR |A )?(?:PRIME|CARD|LOYALTY|NECTAR)|" +
-            "CARD PRICE|CLUB ?PRICE|CLUBCARD|NECTAR PRICE|LIDL PLUS|PLUS PRICE|LOYALTY PRICE|REWARDS? PRICE")
+        private val memberLabel = Regex("\\bME[MR]*N?BER(?:'?S?\\b|\\s?PR)|\\bWITH (?:YOUR |A )?(?:PRIME|CARD|LOYALTY|NECTAR)|" +
+            "CARD ?PRICE|CLUB ?PRICE|CLUBCARD|NECTAR ?PRICE|LIDL PLUS|PLUS PRICE|LOYALTY ?PRICE|REWARDS? ?PRICE")
         private val regularLabel = Regex("\\bREG(?:ULAR)?\\b|\\bWAS\\b|EVERYDAY")
-        private val saleLabel = Regex("\\bSALE\\b|\\bNOW\\b|\\bSPECIAL\\b|HALF PRICE|\\bREDUCED\\b")
+        private val saleLabel = Regex("\\bSALE\\b|\\bNOW\\b|\\bSPECIAL\\b|HALF PRICE|\\bREDUCED\\b|\\bONLY\\b")
     }
 }
 
