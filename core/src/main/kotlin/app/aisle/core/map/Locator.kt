@@ -6,8 +6,10 @@ import app.aisle.core.trip.Category
 internal object Locator {
     fun locate(item: String, map: StoreMap): Whereabouts? {
         val key = itemKey(item)
+        for (exact in listOf(item, key)) {
+            map.sections.firstOrNull { section -> section.products.any { it.itemKey == exact } }?.let { return Whereabouts.Seen(it.id) }
+        }
         if (key.isEmpty()) return null
-        map.sections.firstOrNull { section -> section.products.any { it.itemKey == key } }?.let { return Whereabouts.Seen(it.id) }
 
         val names = ProductNames()
         val wanted = names.read(key)
@@ -15,6 +17,7 @@ internal object Locator {
         val shelves = map.sections.map { section -> Shelf(section, section.products.map { names.read(it.name, it.itemKey) }) }
         shelves.firstOrNull { shelf -> shelf.names.any { names.sameProduct(wanted, it) } }?.let { return Whereabouts.Seen(it.section.id) }
         if (wanted.shapes.isEmpty()) return null
+        shelves.filter { shelf -> shelf.names.any { names.isCutOff(wanted, it) } }.singleOrNull()?.let { return Whereabouts.Seen(it.section.id) }
 
         val holding = shelves.map { it to it.matches(wanted, category) }.filter { it.second > 0 }
         holding.maxByOrNull { it.second }?.let { return Whereabouts.Seen(it.first.section.id) }
@@ -42,8 +45,8 @@ internal object Locator {
      * "Milk" stands for "Semi Skimmed Milk 2L", but not for "Milk Chocolate" and not for "Milk Frother". Every word on the
      * list has to be in the product's name, and the product has to be that thing and not only have it in its name.
      */
-    private fun stands(wanted: Reading, category: Category?, product: Reading, shelf: Category?): Boolean {
-        if (!product.shapes.containsAll(wanted.shapes)) return false
+    fun stands(wanted: Reading, category: Category?, product: Reading, shelf: Category?): Boolean {
+        if (wanted.shapes.isEmpty() || !product.shapes.containsAll(wanted.shapes)) return false
         val kind = Kinds.of(wanted)
         val productKind = Kinds.of(product)
         val own = Kinds.categoryOf(product)

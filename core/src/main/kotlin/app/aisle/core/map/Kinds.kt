@@ -30,20 +30,24 @@ internal object Kinds {
         """),
         Kind("Bread", BAKERY, """
             bread, loaf, sourdough, baguette, veda, wheaten, soda farl, farl, potato bread, soda bread, batch, toastie,
-            nutty krust, wholemeal, bloomer, tiger bloomer
+            nutty krust, wholemeal, bloomer, tiger bloomer, hovis, kingsmill, warburtons, brennans, irwins
         """),
         Kind("Rolls and wraps", BAKERY, """
             roll, bap, bun, burger bun, bagel, wrap, pitta, naan, tortilla, tortilla wrap, brioche
         """),
         Kind("Cakes and pastries", BAKERY, """
             cake, cupcake, muffin, croissant, doughnut, donut, brownie, traybake, scone, tart, eclair, flapjack, pastry,
-            pancake, crumpet, swiss roll, pain au chocolat, angel slice, french fancy
+            pancake, crumpet, swiss roll, pain au chocolat, angel slice, french fancy, barmbrack, fruit loaf, malt loaf, gravy
+            ring, caramel square, mince pie, christmas pudding, christmas cake
         """),
         Kind("Cooked meats", DELI, """
             ham, cooked ham, salami, chorizo, pastrami, corned beef, cooked chicken, roast beef, sliced turkey, pepperoni,
             prosciutto, cooked turkey, wafer thin ham
         """),
-        Kind("Dips and salads", DELI, "houmous, hummus, coleslaw, potato salad, tzatziki, guacamole, dip, pasta salad"),
+        Kind("Dips and salads", DELI, """
+            houmous, hummus, coleslaw, potato salad, tzatziki, guacamole, dip, pasta salad, egg mayonnaise, egg mayo
+        """),
+        Kind("Picnic food", DELI, "scotch egg, sausage roll, pork pie, cocktail sausage, quiche, savoury egg, mini savoury egg"),
         Kind("Bacon and sausages", MEAT, """
             bacon, rasher, back bacon, sausage, pork sausage, black pudding, white pudding, vegetable roll, gammon
         """),
@@ -57,13 +61,15 @@ internal object Kinds {
         """),
         Kind("Yogurts", DAIRY, """
             yogurt, yoghurt, skyr, kefir, activia, muller, muller corner, muller light, petit filou, onken, frube, actimel,
-            fromage frais, greek style, danone, oikos, yeo valley, alpro
+            fromage frais, greek style, danone, oikos, yeo valley, alpro, fage
         """),
         Kind("Desserts", DAIRY, """
-            trifle, mousse, cheesecake, rice pudding, dessert, pudding, jelly pot, profiterole, tiramisu
+            trifle, mousse, cheesecake, rice pudding, dessert, pudding, jelly pot, profiterole, tiramisu, panna cotta, creme
+            caramel, creme brulee, pot joy
         """),
         Kind("Milk", DAIRY, """
-            milk, semi skimmed milk, skimmed milk, whole milk, oat milk, soya milk, almond milk, buttermilk, oat drink
+            milk, semi skimmed milk, skimmed milk, whole milk, oat milk, soya milk, almond milk, buttermilk, oat drink,
+            alpro oat, alpro almond, alpro soya, alpro coconut
         """),
         Kind("Cheese", DAIRY, """
             cheese, cheddar, mozzarella, brie, parmesan, feta, halloumi, camembert, red leicester, cheestring, babybel,
@@ -74,7 +80,7 @@ internal object Kinds {
             butter
         """),
         Kind("Cream and custard", DAIRY, """
-            cream, double cream, single cream, whipping cream, soured cream, creme fraiche, custard
+            cream, double cream, single cream, whipping cream, soured cream, creme fraiche, custard, elmlea
         """),
         Kind("Eggs", EGGS, "egg, free range egg"),
         Kind("Ice cream", FROZEN, "ice cream, ice lolly, lolly, magnum, cornetto, ben jerry, choc ice, viennetta, sorbet"),
@@ -82,11 +88,14 @@ internal object Kinds {
         Kind("Frozen chips", FROZEN, """
             chip, oven chip, mccain, french fry, fry, potato waffle, waffle, hash brown, wedge, roast potato, croquette
         """),
+        Kind("Frozen sides", FROZEN, "yorkshire pudding, onion ring, garlic bread, potato bake"),
         Kind("Frozen vegetables", FROZEN, "frozen pea, garden pea, petit pois, pea, frozen vegetable, mixed vegetable"),
-        Kind("Frozen fish", FROZEN, "fish finger, fish cake, battered cod, breaded cod, battered haddock, breaded haddock"),
+        Kind("Frozen fish", FROZEN, "fish finger, fish cake, battered cod, breaded cod, battered haddock, breaded haddock, donegal catch"),
         Kind("Soup", CANNED, "soup, tomato soup, chicken soup, cup a soup, broth"),
+        Kind("Baked beans", CANNED, "baked bean, beanz"),
+        Kind("Tinned fruit", CANNED, "fruit cocktail, peach slice, pineapple chunk, pineapple ring, in juice, in syrup"),
         Kind("Tinned vegetables", CANNED, """
-            baked bean, bean, beanz, kidney bean, butter bean, chickpea, sweetcorn, processed pea, marrowfat pea, mushy
+            bean, kidney bean, green giant, butter bean, chickpea, sweetcorn, processed pea, marrowfat pea, mushy
             pea
         """),
         Kind("Tinned tomatoes", CANNED, "chopped tomato, plum tomato, passata, tomato puree"),
@@ -104,11 +113,20 @@ internal object Kinds {
         """),
         Kind("Cooking sauces", OILS_SAUCES, """
             pasta sauce, curry sauce, pesto, soy sauce, dolmio, homepride, cooking sauce, bolognese sauce, korma sauce,
-            tikka masala sauce, sweet sour sauce, stir fry sauce, lasagne sauce
+            tikka masala sauce, sweet sour sauce, stir fry sauce, lasagne sauce, loyd grossman, pataks, curry paste
+        """),
+        Kind("Gravy and stock", OILS_SAUCES, "gravy, gravy granule, bisto, oxo, stock cube, stock pot"),
+        Kind("Herbs and spices", SPICES, """
+            paprika, salt, table salt, white pepper, ground pepper, curry powder, chilli powder, chilli flake,
+            mixed herb, dried herb, oregano, cumin, turmeric, cinnamon, nutmeg, garam masala, garlic granule, seasoning
+        """),
+        Kind("Home baking", BAKING, """
+            flour, plain flour, self raising flour, sugar, caster sugar, icing sugar, granulated sugar, brown sugar, baking powder,
+            bicarbonate soda, yeast, cocoa, cocoa powder, cake mix, pancake mix, bread mix, vanilla extract, food colouring, icing
         """),
         Kind("Cereals", BREAKFAST, """
             cereal, corn flake, cornflake, weetabix, krave, rice krispie, coco pop, muesli, granola, porridge, porridge oat, oat,
-            cheerio, shreddies, crunchy nut, special k, bran flake, shredded wheat, frosties, alpen, ready brek, sugar puff
+            cheerio, shreddies, crunchy nut, country crisp, special k, bran flake, shredded wheat, frosties, alpen, ready brek, sugar puff
         """),
         Kind("Jams and spreads", BREAKFAST, """
             jam, marmalade, honey, peanut butter, nutella, marmite, lemon curd, chocolate spread, strawberry jam
@@ -119,11 +137,12 @@ internal object Kinds {
         """),
         Kind("Biscuits", SNACKS, """
             biscuit, digestive, chocolate digestive, hobnob, bourbon, custard cream, shortbread, cookie, jaffa cake, rich tea,
-            cracker, cream cracker, oatcake, oreo, ginger nut, penguin, club biscuit, malted milk, digestive biscuit
+            cracker, cream cracker, crunch cream, bourbon cream, jammie dodger, wafer, caramel wafer, oatcake, oreo, ginger nut, penguin, club biscuit, malted milk, digestive biscuit
         """),
         Kind("Chocolate", SNACKS, """
             chocolate, dairy milk, galaxy, mars, mars bar, snickers, twix, maltesers, kitkat, kit kat, quality street,
-            wispa, crunchie, milk chocolate, dark chocolate, white chocolate, bounty, lindt, twirl, flake, aero, creme egg
+            wispa, crunchie, milk chocolate, dark chocolate, white chocolate, bounty, lindt, twirl, flake, aero, creme egg, mini
+            egg, easter egg, chocolate orange, selection box, cadbury rose
         """),
         Kind("Sweets", SNACKS, """
             haribo, jelly baby, wine gum, extra strong mint, chewing gum, gum, starburst, skittles, fruit pastille,
@@ -132,7 +151,7 @@ internal object Kinds {
         Kind("Nuts", SNACKS, "nut, mixed nut, cashew, peanut, salted peanut, almond, pistachio, walnut, raisin, sultana"),
         Kind("Tea and coffee", DRINKS, """
             tea, tea bag, teabag, green tea, coffee, instant coffee, nescafe, punjana, nambarrie, barrys, tetley, pg tip, kenco,
-            hot chocolate, drinking chocolate, decaf, cappuccino, latte, ground coffee
+            hot chocolate, drinking chocolate, twinings, earl grey, douwe egberts, typhoo, decaf, cappuccino, latte, ground coffee
         """),
         Kind("Fizzy drinks", DRINKS, """
             coke, diet coke, coke zero, coca cola, coca cola zero, pepsi, pepsi max, diet pepsi, fanta, sprite, 7up, lemonade,
@@ -173,11 +192,13 @@ internal object Kinds {
             tin foil, foil, kitchen foil, cling film, bin bag, bin liner, freezer bag, sandwich bag, baking paper,
             greaseproof paper, food bag
         """),
+        Kind("Barbecue", HOUSEHOLD, "charcoal, briquette, firelighter, disposable bbq, disposable barbecue, lighter fluid"),
         Kind("Hair care", PERSONAL_CARE, "shampoo, conditioner, hairspray, hair spray, dry shampoo, hair gel"),
         Kind("Teeth", PERSONAL_CARE, "toothpaste, toothbrush, mouthwash, colgate, dental floss, floss, listerine"),
         Kind("Soap and shower", PERSONAL_CARE, """
             soap, hand soap, shower gel, body wash, hand wash, handwash, bubble bath, radox, deodorant, body spray
         """),
+        Kind("Shaving", PERSONAL_CARE, "razor, razor blade, gillette, shaving foam, shaving gel, shaving cream"),
         Kind("Medicines", PERSONAL_CARE, """
             paracetamol, ibuprofen, lemsip, strepsils, calpol, plaster, nurofen, rennie, gaviscon, vitamin
         """),
@@ -185,12 +206,14 @@ internal object Kinds {
         Kind("Baby food", BABY, """
             baby food, baby milk, first infant milk, formula, baby rice, ellas kitchen, aptamil, cow gate
         """),
-        Kind("Dog food", PET, "dog food, dog treat, pedigree, bakers, cesar, dentastix, bonio"),
+        Kind("Dog food", PET, "dog food, dog treat, pedigree, bakers, cesar, dentastix, bonio, winalot"),
         Kind("Cat food", PET, "cat food, whiskas, felix, sheba, cat litter, dreamies, cat treat, gourmet perle"),
     )
 
     /** Brands, and words that mean something else here than in American English. They count wherever they stand in the name. */
     private val certain: Set<String> = """
+        hovis kingsmill warburtons brennans irwins barmbrack pancake cheesecake fage elmlea pataks bisto oxo twinings typhoo gillette
+        charcoal winalot
         cider squash mccain activia muller petit filou onken frube actimel danone oikos alpro babybel philadelphia dairylea cheestring
         lurpak flora dairygold kerrygold stork magnum cornetto viennetta beanz dolmio homepride weetabix krave
         cheerio shreddies frosties alpen nutella marmite tayto doritos pringles quavers wotsits sensations
@@ -205,7 +228,10 @@ internal object Kinds {
 
     private val phrases: Map<String, Kind> = HashMap<String, Kind>().apply {
         for (kind in kinds) for (name in kind.names.split(',')) {
-            putIfAbsent(name.trim().split(Regex("\\s+")).joinToString(" ", transform = Reading::singular), kind)
+            val words = name.trim().split(Regex("\\s+"))
+            putIfAbsent(words.joinToString(" ", transform = Reading::singular), kind)
+            // "cookie" is left alone, but "cookies" becomes "cooky".
+            putIfAbsent((words.dropLast(1) + (words.last() + "s")).joinToString(" ", transform = Reading::singular), kind)
         }
     }
     private val inPlural: Map<String, Kind> = (FRUIT.split(", ").associateWith { "Fruit" } +
@@ -217,8 +243,10 @@ internal object Kinds {
         "Fruit and veg" to setOf("Fruit", "Vegetables", "Salad"),
         "Butcher" to setOf("Butcher", "Bacon and sausages"),
         "Yogurts and desserts" to setOf("Yogurts", "Desserts"),
-        "Sauces" to setOf("Table sauces", "Cooking sauces"),
-        "Tins" to setOf("Soup", "Tinned vegetables", "Tinned tomatoes", "Tinned fish"),
+        "Sauces" to setOf("Table sauces", "Cooking sauces", "Gravy and stock"),
+        "Baking" to setOf("Home baking", "Herbs and spices", "Cooking oils"),
+        "Deli" to setOf("Cooked meats", "Dips and salads", "Picnic food"),
+        "Tins" to setOf("Soup", "Baked beans", "Tinned fruit", "Tinned vegetables", "Tinned tomatoes", "Tinned fish"),
         "Biscuits and chocolate" to setOf("Biscuits", "Chocolate", "Sweets"),
         "Soft drinks" to setOf("Fizzy drinks", "Juice and squash", "Water"),
         "Pet food" to setOf("Dog food", "Cat food"),
@@ -233,7 +261,8 @@ internal object Kinds {
      * The kind named last in the product's name, since that is what it is: "milk chocolate" is chocolate. A brand or a
      * phrase counts for more than a single word after it, which may be a flavour: "Tayto Smoky Bacon" is crisps.
      */
-    private fun match(words: List<String>): Match? {
+    private fun match(name: List<String>): Match? {
+        val words = withoutClaims(name)
         val singular = words.map(Reading::singular)
         if (singular == listOf(CHIPS)) return Match(phrases.getValue(CHIPS), true, true)
         var possible: Match? = null
@@ -251,6 +280,13 @@ internal object Kinds {
         return possible
     }
 
+    /** "Tomato Ketchup No Added Sugar" is not sugar. */
+    private fun withoutClaims(words: List<String>): List<String> = words.filterIndexed { i, word ->
+        val at = if (words.getOrNull(i - 1) == "added") i - 2 else i - 1
+        val isClaimed = word in setOf("sugar", "salt") && words.getOrNull(at) in setOf("no", "zero", "low", "less", "reduced")
+        !isClaimed || words.size == 1
+    }
+
     /** Null when the name says nothing, or says something its category contradicts: "hand cream" is not cream. */
     fun of(reading: Reading): String? {
         val match = match(reading.words) ?: return null
@@ -266,13 +302,14 @@ internal object Kinds {
     private fun categoryOf(reading: Reading, match: Match?): Category? {
         val guess = Categories.of(reading.key)
         return when {
-            match == null || guess in BY_MARKER -> guess
+            match == null || guess in BY_MARKER && (!match.isCertain || reading.words.any { it in MARKERS }) -> guess
             match.isCertain -> match.kind.category
             else -> guess ?: match.kind.category.takeIf { match.isLastWord }
         }
     }
 
     private val BY_MARKER = setOf(FROZEN, CANNED, PET, BABY)
+    private val MARKERS = setOf("frozen", "canned", "tinned", "tin", "tins", "can", "cans", "dog", "cat", "puppy", "kitten", "pet", "baby")
 
     /** The department that [enough] of the products belong to, given how many there are of each kind. */
     fun department(counts: List<Map.Entry<String, Int>>, enough: Int): String? =

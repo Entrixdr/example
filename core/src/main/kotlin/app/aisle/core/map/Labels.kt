@@ -21,6 +21,11 @@ internal object Labels {
     fun of(sections: List<List<ProductNames.Product>>): List<String> {
         val contents = sections.map(::Contents)
         val labels = contents.mapTo(ArrayList(), ::plainLabel)
+        for (i in labels.indices) {
+            val category = contents[i].categories.firstOrNull()?.key ?: continue
+            val hasOthers = contents.indices.any { it != i && contents[it].categories.firstOrNull()?.key == category }
+            if (labels[i] == sign(category) && hasOthers) mainKinds(contents[i])?.let { if (it !in labels) labels[i] = it }
+        }
         for (retell in listOf(::mainKinds, ::mainKind)) {
             for (same in labels.indices.groupBy { labels[it] }.values) {
                 if (same.size < 2) continue
@@ -44,13 +49,23 @@ internal object Labels {
 
     private fun plainLabel(contents: Contents): String {
         val kind = contents.kinds.firstOrNull()
-        if (kind != null && kind.value * 3 >= contents.telling * 2 && kind.value * 3 >= contents.products.size) return kind.key
+        if (kind != null && kind.value * 4 >= contents.telling * 3 && kind.value * 3 >= contents.products.size) return kind.key
         if (kind != null) Kinds.department(contents.kinds, (contents.telling * 2 + 2) / 3)?.let { return it }
         val category = contents.categories.firstOrNull() ?: return kind?.key ?: sharedWord(contents) ?: "Other things"
         val categorised = contents.categories.sumOf { it.value }
         val second = contents.categories.getOrNull(1)
         val isMixed = second != null && category.value * 2 <= categorised && second.value * 4 >= categorised
-        return if (isMixed) together(category.key.label, second.key.label) else category.key.label
+        return if (isMixed) together(sign(category.key), sign(second.key)) else sign(category.key)
+    }
+
+    /** What a shop here writes over it. */
+    private fun sign(category: Category): String = when (category) {
+        Category.PRODUCE -> "Fruit and veg"
+        Category.SEAFOOD -> "Fish"
+        Category.CANNED -> "Tins and jars"
+        Category.PERSONAL_CARE -> "Toiletries"
+        Category.PET -> "Pets"
+        else -> category.label
     }
 
     /** "Milk and cheese" */

@@ -15,8 +15,10 @@ internal class Reading(
     val words: List<String>,
     /** Plain numbers in the name that are not a size, such as the 3 in "Size 3". */
     val numbers: List<String>,
-    /** In base units, such as "2000ml". Null when none was read. */
+    /** In base units, such as "2000.0 ml". Null when none was read, or one that can't be right. */
     val size: String?,
+    /** The digits and the unit of [size] as they were read, such as "2" to "l". */
+    val sizeAsRead: Pair<String, String>?,
 ) {
     /** [words] with the letters that text recognition confuses written the same way. */
     val shapes: List<String> = words.map { word -> singular(word).map { LOOKALIKES[it] ?: it }.joinToString("") }
@@ -68,16 +70,25 @@ internal class ProductNames {
     fun read(name: String, key: String = itemKey(name)): Reading {
         val plain = Normalizer.normalize(name.lowercase(), Normalizer.Form.NFD).filterNot { it in '\u0300'..'\u036f' || it in APOSTROPHES }
         var size: String? = null
-        val withoutSize = SIZE.replace(plain) { match -> size = size ?: baseSize(match); " " }
+        var sizeAsRead: Pair<String, String>? = null
+        val withoutSize = SIZE.replace(plain.replace(CUT_OFF_SIZE, "")) { match ->
+            if (size == null) {
+                size = baseSize(match)
+                sizeAsRead = match.groupValues[5].filter(Char::isDigit) to match.groupValues[6]
+            }
+            " "
+        }
         val words = ArrayList<String>()
         val numbers = ArrayList<String>()
         for (word in withoutSize.split(NOT_IN_WORDS)) when {
-            word.isEmpty() || word in SAYS_NOTHING -> {}
+            word.isEmpty() || word in SAYS_NOTHING || isEach(word) -> {}
             word.all { it in '0'..'9' } -> numbers += word
             else -> words += word
         }
-        return Reading(key, name, words, numbers.sorted(), size)
+        return Reading(key, name, words, numbers.sorted(), size, sizeAsRead)
     }
+
+    private fun isEach(word: String): Boolean = word.length in 3..5 && word[0] == 'e' && distance(word, "each", 1) != null
 
     fun sameProduct(a: Reading, b: Reading): Boolean =
         (a.size == null || b.size == null || a.size == b.size) && sameName(a, b)
@@ -129,6 +140,23 @@ internal class ProductNames {
         if (fewer.letters.length < 8 || more.words.size - fewer.words.size > 1) return false
         val extraWord = more.words.indices.any { left -> more.shapes.filterIndexed { i, _ -> i != left } == fewer.shapes }
         return !extraWord && distance(a.letters, b.letters, 1) != null
+    }
+
+    /**
+     * [cut] is [whole] with the end of the tag missing: "Dr Oetker Baking Po", "Corned Beef 3". A name that stops after a whole
+     * word may be complete.
+     */
+    fun isCutOff(cut: Reading, whole: Reading): Boolean {
+        val last = cut.shapes.lastIndex
+        if (cut.shapes == whole.shapes && cut.size == null && whole.numbers.isEmpty()) {
+            val digits = cut.numbers.singleOrNull() ?: return false
+            return cut.name.trimEnd().endsWith(digits) && whole.sizeAsRead?.first.orEmpty().startsWith(digits)
+        }
+        if (last < 1 || cut.size != null || whole.shapes.size <= last || cut.numbers.any { it !in whole.numbers }) return false
+        val end = cut.shapes[last]
+        val word = whole.shapes[last]
+        return end != word && word.startsWith(end) && !isKnown(cut.words[last]) && cut.letters.length >= SHORTEST_CUT &&
+            (end.length >= 2 || last >= 2) && (0 until last).all { cut.shapes[it] == whole.shapes[it] }
     }
 
     private fun isKnown(word: String): Boolean = known.getOrPut(word) {
@@ -201,8 +229,27 @@ internal class ProductNames {
             if (candidates.size == 1) candidates[0].all += group.all else alone += group
         }
 
-        val products = (sized.groups + alone).map { group ->
-            val best = group.all.sortedWith(order)
+        val slips = HashSet<Group>()
+        for (group in sized.groups.filter { it.all.size == 1 && it.first.count == 1 }) {
+            val meant = sized.matching(group.first).filter { it !== group && it.first.count > 1 && isSizeSlip(it.first.reading, group.first.reading) }.take(2).toList()
+            if (meant.size != 1) continue
+            meant[0].all += group.all
+            slips += group
+        }
+        val whole = (sized.groups.filter { it !in slips } + alone).toMutableList()
+        val byFirstWord = whole.groupBy { it.first.reading.shapes.firstOrNull() }
+        val cut = HashSet<Reading>()
+        for (group in whole.sortedBy { it.first.reading.letters.length }) {
+            val longer = byFirstWord.getValue(group.first.reading.shapes.firstOrNull())
+                .filter { it in whole && isCutOff(group.first.reading, it.first.reading) && !sideBySide(group.first, it.first) }
+            if (longer.size != 1) continue
+            longer[0].all += group.all
+            cut += group.all.map { it.reading }
+            whole -= group
+        }
+
+        val products = whole.map { group ->
+            val best = group.all.sortedWith(compareBy<Tally> { it.reading in cut }.then(order))
             Product(best[0].reading.key, best[0].reading.name, best.firstNotNullOfOrNull { Kinds.categoryOf(it.reading) }, best.map { it.reading })
         }.sortedBy { it.key }
         val indexOfKey = HashMap<String, Int>()
@@ -213,11 +260,21 @@ internal class ProductNames {
     companion object {
         private const val MOST_SLIPS = 2
 
-        private const val UNIT = "kg|g|ml|cl|ltr|litres?|liters?|l|pints?|pt|oz|lbs?|pks?|packs?|pcs?|s"
+        /** A name shorter than this that breaks off could be too many things. */
+        private const val SHORTEST_CUT = 9
+
+        private const val PACK = "p(?:[ao]{1,2}c{0,2}k{0,2}|c?k{1,2})s?"
+        private const val UNIT = "k[gq]|[gq]|ml?|cl|ltr|litres?|liters?|l|pints?|pt|oz|lbs?|$PACK|pcs?|s"
+
+        /** "Plums400g": the space before a size is easily lost, but "b12 g" is no size. */
+        private const val NOT_IN_A_WORD = "(?<![\\p{N}.,])(?<!(?<!\\p{L}{3})\\p{L})"
         private val SIZE = Regex(
-            "(?<![\\p{L}\\p{N}])(?:pack of (\\d+)|x\\s*(\\d+)|(\\d+)\\s*x(?!\\s*\\d)|" +
-                "(?:(\\d+)\\s*x\\s*)?(\\d[\\doil]*(?:[.,]\\d[\\doil]*)?)\\s*($UNIT))(?![\\p{L}\\p{N}])",
+            "(?:(?<![\\p{L}\\p{N}])(?:pack of (\\d+)|x\\s*(\\d+)|(\\d+)\\s*x(?!\\s*\\d))|" +
+                "$NOT_IN_A_WORD(?:(\\d+)\\s*x\\s*)?(\\d[\\doil]*(?:[.,]\\d[\\doil]*)?)\\s*($UNIT))(?![\\p{L}\\p{N}])",
         )
+
+        /** "Pears 610", "Flour 1.5": a number this long or exact at the end of a name is a size that lost its unit. */
+        private val CUT_OFF_SIZE = Regex("(?<=\\p{L}\\s)\\s*(?:\\d{3,4}|\\d+\\.\\d+)\\s*$")
         private val NOT_IN_WORDS = Regex("[^\\p{L}\\p{M}\\p{N}]+")
         private val APOSTROPHES = setOf('\'', '\u2019', '\u2018', '`')
         private val SAYS_NOTHING = setOf("each", "per", "item", "the", "and", "only", "of")
@@ -234,23 +291,38 @@ internal class ProductNames {
                 "prawn cheese onion batter butter bitter tomato basil herb smoky roast roasted toasted malted seeded"
             ).split(' ').toSet()
 
-        private fun baseSize(match: MatchResult): String {
+        /** One digit too many or too few, which makes a size many times too large or small: 41g for 415g. */
+        private fun isSizeSlip(right: Reading, odd: Reading): Boolean {
+            val (digits, unit) = right.sizeAsRead ?: return false
+            val (oddDigits, oddUnit) = odd.sizeAsRead ?: return false
+            val (short, long) = if (digits.length < oddDigits.length) digits to oddDigits else oddDigits to digits
+            return unit == oddUnit && unit in WEIGHED && long.length == short.length + 1 && long.indices.any { long.removeRange(it, it + 1) == short } &&
+                long.toDouble() >= 4 * short.toDouble()
+        }
+
+        private val WEIGHED = setOf("g", "ml")
+
+        private fun baseSize(match: MatchResult): String? {
             val (packOf, by, count, times, amount, unit) = match.destructured
             (packOf + by + count).toDoubleOrNull()?.let { return "$it pack" }
             val number = amount.map { LOOKALIKE_DIGITS[it] ?: it }.joinToString("").toDoubleOrNull() ?: 0.0
             val (factor, base) = when (unit.trimEnd('s').ifEmpty { "s" }) {
-                "kg" -> 1000.0 to "g"
-                "g" -> 1.0 to "g"
+                "kg", "kq" -> 1000.0 to "g"
+                "g", "q" -> 1.0 to "g"
                 "oz" -> 28.35 to "g"
                 "lb" -> 453.6 to "g"
-                "ml" -> 1.0 to "ml"
+                "ml", "m" -> 1.0 to "ml"
                 "cl" -> 10.0 to "ml"
                 "l", "ltr", "litre", "liter" -> 1000.0 to "ml"
                 "pint", "pt" -> 568.0 to "ml"
                 else -> 1.0 to "pack"
             }
-            return "${(times.toDoubleOrNull() ?: 1.0) * number * factor} $base"
+            val isPossible = base == "pack" || number * factor >= SMALLEST
+            return if (isPossible) "${(times.toDoubleOrNull() ?: 1.0) * number * factor} $base" else null
         }
+
+        /** Grams or millilitres. */
+        private const val SMALLEST = 5.0
 
         private val LOOKALIKE_DIGITS = mapOf('o' to '0', 'i' to '1', 'l' to '1', ',' to '.')
 

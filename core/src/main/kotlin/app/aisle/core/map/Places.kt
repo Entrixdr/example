@@ -13,6 +13,8 @@ internal class Places(private val walks: Walks) {
     private val products = walks.products
     private val home = IntArray(products.size) { NONE }
     private val homeFromView = BooleanArray(products.size)
+    private val lastTripAtHome = IntArray(products.size) { NONE }
+    private val tripsAtHome = IntArray(products.size)
     private val awayAt = IntArray(products.size) { NONE }
     private val awayTrip = IntArray(products.size) { NONE }
     private val wasLoose = BooleanArray(products.size)
@@ -44,12 +46,37 @@ internal class Places(private val walks: Walks) {
             for (i in trip.indices) if (!trip[i].isView) spot[trip[i].index] = placeSingle(trip, i)
             noteApart(views)
             for (moment in trip) for (p in moment.products) {
+                if (home[p] != NONE && awayTrip[p] != moment.trip && lastTripAtHome[p] != moment.trip) {
+                    lastTripAtHome[p] = moment.trip
+                    tripsAtHome[p]++
+                }
                 if (firstKeys[p] != null) continue
                 firstKeys[p] = moment.firstKey
                 firstSeen[p] = moment.index
             }
         }
+        letGoOfLateTicks()
         founderOf = Array(products.size) { p -> if (home[p] != NONE) founders[root(home[p])] else firstKeys[p] ?: products[p].key }
+    }
+
+    /**
+     * True for what only one trip saw at its place, among things of other kinds: it may have been the edge of the next shelf. A
+     * second trip that sees it there settles it, whatever kind it is.
+     */
+    fun mayBeStray(product: Int): Boolean = home[product] != NONE && homeFromView[product] && tripsAtHome[product] == 1 && isOnlyOfItsKind(product)
+
+    private fun isOnlyOfItsKind(product: Int): Boolean {
+        val counts = kindCounts(members[homeOf(product)])
+        return counts[kinds[product]] == 1 && counts.values.sum() > FEWEST_TELLING
+    }
+
+    /** Ticked beside a shelf once without being the kind of thing that is on it, while there is a shelf for its kind. */
+    private fun letGoOfLateTicks() {
+        val counts = members.map(::kindCounts)
+        for (p in products.indices) {
+            if (home[p] == NONE || homeFromView[p] || !isOnlyOfItsKind(p)) continue
+            if (counts.any { (it[kinds[p]] ?: 0) >= FEWEST_TELLING }) unsettle(p)
+        }
     }
 
     /** Shelves of its category that a loose product was noticed right next to, though everything on them is of another kind. */
@@ -103,8 +130,25 @@ internal class Places(private val walks: Walks) {
     private fun isSamePlace(view: Moment, place: Int, there: List<Int>): Boolean {
         val rest = view.products.filter { it !in there }
         return rest.isEmpty() || there.size >= 2 && there.size * 2 > view.products.size ||
-            alike(plurality(rest), categoryOf(place))
+            alike(plurality(rest), categoryOf(place)) && !(mayBeStrays(there, rest) && areStrangers(rest, members[place] - there.toSet()))
     }
+
+    /** One or two among many more may be the edge of the next shelf. */
+    private fun mayBeStrays(there: List<Int>, rest: List<Int>) = there.size == 1 || there.size * 3 <= rest.size
+
+
+    /** Cheese and yogurts are both dairy, but not the same shelf. Only true when enough is known about both. */
+    private fun areStrangers(some: Collection<Int>, others: Collection<Int>): Boolean {
+        val one = kindCounts(some)
+        val other = kindCounts(others)
+        fun hardlyIn(kind: String, counts: Map<String, Int>) = (counts[kind] ?: 0) * FEW_IN < counts.values.sum()
+        if (one.values.sum() < FEWEST_TELLING || other.values.sum() < FEWEST_TELLING) return false
+        return hardlyIn(mainOf(one), other) && hardlyIn(mainOf(other), one)
+    }
+
+    private fun kindCounts(of: Collection<Int>): Map<String, Int> = of.mapNotNull { kinds[it] }.groupingBy { it }.eachCount()
+
+    private fun mainOf(counts: Map<String, Int>): String = counts.entries.minWith(compareBy({ -it.value }, { it.key })).key
 
     private fun placeSingle(trip: List<Moment>, at: Int): Int {
         val moment = trip[at]
@@ -156,15 +200,21 @@ internal class Places(private val walks: Walks) {
 
     private fun settle(product: Int, place: Int, fromView: Boolean) {
         val category = products[product].category?.ordinal
-        if (home[product] != NONE) {
-            members[root(home[product])] -= product
-            if (category != null) categoryCounts[root(home[product])][category]--
-        }
+        if (home[product] != NONE) unsettle(product)
         home[product] = place
         homeFromView[product] = fromView
+        tripsAtHome[product] = 0
+        lastTripAtHome[product] = NONE
         awayAt[product] = NONE
         members[place] += product
         if (category != null) categoryCounts[place][category]++
+    }
+
+    private fun unsettle(product: Int) {
+        val place = root(home[product])
+        members[place] -= product
+        products[product].category?.let { categoryCounts[place][it.ordinal]-- }
+        home[product] = NONE
     }
 
     private fun confirm(product: Int, fromView: Boolean) {
@@ -175,14 +225,18 @@ internal class Places(private val walks: Walks) {
     /** Moves the product when this is the second trip in a row to see it there. */
     private fun seenAway(product: Int, place: Int, trip: Int, fromView: Boolean) {
         val agrees = awayAt[product] != NONE && root(awayAt[product]) == root(place)
-        if (agrees && awayTrip[product] != trip) return settle(product, root(place), fromView)
+        if (agrees && awayTrip[product] != trip) {
+            settle(product, root(place), fromView)
+            tripsAtHome[product] = 1
+            return
+        }
         awayAt[product] = place
         awayTrip[product] = trip
     }
 
     /** Two places turn out to be one when several of their products are read together, not just one stray. */
     private fun maybeMerge(at: Int, other: Int, there: List<Int>, trip: Int) {
-        if (!alike(categoryOf(at), categoryOf(other))) return
+        if (!alike(categoryOf(at), categoryOf(other)) || areStrangers(members[at], members[other])) return
         val pair = minOf(at, other) to maxOf(at, other)
         val seenInBoth = shared.getOrPut(pair) { HashSet() }.apply { addAll(there) }
         val trips = sharedTrips.getOrPut(pair) { HashSet() }.apply { add(trip) }
@@ -223,6 +277,9 @@ internal class Places(private val walks: Walks) {
 
         /** A shelf longer than this is more use as two sections. Only holds back views that barely overlap. */
         private const val MOST_IN_PLACE = 24
+
+        private const val FEWEST_TELLING = 3
+        private const val FEW_IN = 5
 
         /** Not knowing is no reason to tell things apart. */
         fun alike(a: Category?, b: Category?) = a == null || b == null || a == b

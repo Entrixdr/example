@@ -53,6 +53,11 @@ class LabelsTest {
         assertEquals(listOf("Crisps", "Bread", "Crisps 2"), labels(CRISPS, BREAD, CRISPS))
     }
 
+    @Test fun `next to a fridge of milk, the other one is not just dairy`() {
+        assertEquals(listOf("Milk", "Cheese, butter and spreads"), labels(MILK, CHEESE + arrayOf("Kerrygold Butter", "Lurpak Spreadable")))
+        assertEquals(listOf("Fruit", "Bakery"), labels(FRUIT, arrayOf("Soda Farls", "Potato Bread", "Fruit Scones", "Apple Tart", "Caramel Squares", "Belfast Baps")))
+    }
+
     @Test fun `a name that could not be read never becomes a label`() {
         for (names in listOf(arrayOf("Xq7 ZZkp"), arrayOf("Lkj Mnb", "Pqq Rst"), arrayOf("Qwrt")))
             assertEquals("Other things", label(*names))

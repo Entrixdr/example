@@ -83,6 +83,64 @@ class StoreMapperTest {
         assertEquals(teas.take(16).toSet(), threeAtOnce.sectionOf(teas[0]).products.map { it.name }.toSet())
     }
 
+    @Test fun `a stray from the next fridge does not make one of two`() {
+        val farms = listOf("Antrim", "Bangor", "Comber", "Dromore", "Fintona", "Garvagh", "Hillhall", "Kilkeel", "Larne", "Moira")
+        val yogurts = farms.map { "$it Yogurt" }.toTypedArray()
+        val cheeses = farms.map { "$it Cheddar" }.toTypedArray()
+        val map = build(
+            trip(3) { shelf(*FRUIT); shelf(*cheeses); shelf(*BREAD) },
+            trip(2) { shelf(*FRUIT); shelf(cheeses.last(), *yogurts); shelf(*BREAD) },
+            trip(1) { shelf(*FRUIT); shelf(yogurts.first(), *cheeses); shelf(*BREAD) },
+        )
+        assertEquals(listOf(FRUIT.toSet(), cheeses.toSet(), yogurts.toSet(), BREAD.toSet()), map.contents())
+    }
+
+    @Test fun `a view across the edge of two fridges does not make one of them`() {
+        val farms = listOf("Antrim", "Bangor", "Comber", "Dromore", "Fintona", "Garvagh", "Hillhall", "Kilkeel", "Larne", "Moira")
+        val yogurts = farms.map { "$it Yogurt" }.toTypedArray()
+        val butters = farms.map { "$it Butter" }.toTypedArray()
+        val map = build(
+            trip(3) { shelf(*FRUIT); shelf(butters[0], *yogurts); shelf(*BREAD) },
+            trip(2) { shelf(*FRUIT); shelf(yogurts[0], *butters); shelf(*BREAD) },
+            trip(1) { shelf(*FRUIT); shelf(*butters); shelf(*BREAD) },
+        )
+        assertEquals(setOf(FRUIT.toSet(), butters.toSet(), yogurts.toSet(), BREAD.toSet()), map.contents().toSet())
+    }
+
+    @Test fun `a shelf with one of everything keeps what is on it`() {
+        val sweet = arrayOf(
+            "Haribo Starmix", "Wine Gums", "Fruit Pastilles", "Polo Mints", "Jelly Babies", "Skittles Fruits", "Twix", "Kit Kat", "Maltesers",
+            "Mars Bar", "Galaxy Caramel", "Cadbury Wispa", "Cadbury Twirl",
+        )
+        val savoury = arrayOf(
+            "Tayto Cheese & Onion", "Quavers", "Hula Hoops", "Pringles Original", "Monster Munch", "Wotsits", "McVities Digestives", "Custard Creams",
+            "Rich Tea Biscuits", "Oreo Original", "Bourbon Creams", "Ginger Nuts Biscuits", "Chocolate Hobnobs",
+        )
+        val oneOfEach = arrayOf("Haribo Tangfastics", "Bounty", "Doritos", "Jaffa Cakes")
+        val map = build(trip(1) { shelf(*FRUIT); shelf(*sweet); shelf(*oneOfEach); shelf(*savoury); shelf(*MILK) })
+        assertEquals(listOf(FRUIT, sweet, oneOfEach, savoury, MILK).map { it.toSet() }, map.contents())
+    }
+
+    @Test fun `something read only at the edge of another shelf goes with its own kind`() {
+        val map = build(
+            trip(2) { shelf(*FRUIT); shelf("Quality Fish Fingers", "Oven Chips", "Garden Peas", "Pepperoni Pizza", "Clandeboye Whole Milk"); shelf(*BREAD) },
+            trip(1) { shelf(*FRUIT); shelf(*MILK); shelf(*BREAD) },
+        )
+        assertEquals("Milk", map.sectionOf("Clandeboye Whole Milk").label)
+        val twice = trip(2) { shelf("Quality Fish Fingers", "Oven Chips", "Garden Peas", "Pepperoni Pizza", "Clandeboye Whole Milk") }
+        val there = build(twice, twice.copy(startedAtMillis = twice.startedAtMillis - DAY), trip(1) { shelf(*MILK) })
+        assertEquals("seen there on two trips, so that is where it is", "Frozen", there.sectionOf("Clandeboye Whole Milk").label)
+    }
+
+    @Test fun `a plain name ticked away from any shelf joins the shelf that has it`() {
+        val map = build(
+            trip(3) { shelf(*FRUIT); shelf("Free Range Eggs 6 Pack", *CHEESE); shelf(*CRISPS); shelf(*DRINKS) },
+            trip(2) { shelf(*FRUIT); shelf(*CRISPS); tick("eggs", after = 2 * MINUTE); shelf(*DRINKS, after = 2 * MINUTE) },
+        )
+        assertEquals(map.sectionOf("Galbani Mozzarella").id, map.sectionOf("eggs").id)
+        assertEquals(4, map.sections.size)
+    }
+
     @Test fun `neighbouring views of one category join while the section stays useful`() {
         val joined = build(trip(1) { shelf(*FRUIT); shelf(*MILK); shelf(*CHEESE); shelf(*CRISPS) })
         assertEquals(listOf(FRUIT.toSet(), (MILK + CHEESE).toSet(), CRISPS.toSet()), joined.contents())
