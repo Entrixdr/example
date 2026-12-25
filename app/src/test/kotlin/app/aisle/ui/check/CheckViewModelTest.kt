@@ -375,7 +375,11 @@ class CheckViewModelTest {
         fun photograph(vararg lines: String): Set<String> {
             model.photographLabel()
             model.await<CheckView.Label>()
+            val work = model.viewModelScope.coroutineContext.job
+            val before = work.children.toSet()
             model.readLabel { frame(*lines) }
+            // On a phone the next tap waits for the main thread. Here it could come in the middle of the reading's last steps.
+            runBlocking { withTimeout(5_000) { (work.children.toSet() - before).forEach { it.join() } } }
             return model.await<CheckView.Result> { it.product.facts.ingredientsText.orEmpty().startsWith(lines.first().substringAfter(": ")) }.product.facts.labelTags
         }
         assertEquals(setOf("en:no-gluten", "en:vegetarian"), photograph("INGREDIENTS: Rice, palm oil,", "salt.", "Suitable for vegetarians"))
