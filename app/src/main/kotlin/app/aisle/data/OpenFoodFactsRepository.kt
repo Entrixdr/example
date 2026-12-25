@@ -77,7 +77,7 @@ private const val MAX_CATEGORIES = 100
 
 private fun ProductEntity.toResult() = ProductResult.Found(toFacts(), fetchedAtMillis, fromCache = true)
 
-private fun ProductEntity.toFacts() = ProductFacts(
+internal fun ProductEntity.toFacts() = ProductFacts(
     barcode = listedCode, name = name, brand = brand, quantityText = quantityText, ingredientsText = ingredientsText,
     ingredientsLanguage = ingredientsLanguage, allergenTags = allergenTags.toSet(), tracesTags = tracesTags.toSet(),
     analysisTags = analysisTags.toSet(), labelTags = labelTags.toSet(), categoryTags = categoryTags,
@@ -85,7 +85,7 @@ private fun ProductEntity.toFacts() = ProductFacts(
     nutrition = Nutrition(sugars, salt, saturatedFat, fiber, protein),
 )
 
-private fun ProductFacts.toEntity(cacheKey: String, now: Long) = ProductEntity(
+internal fun ProductFacts.toEntity(cacheKey: String, now: Long) = ProductEntity(
     barcode = cacheKey, listedCode = barcode.orEmpty(), name = name, brand = brand, quantityText = quantityText,
     ingredientsText = ingredientsText, ingredientsLanguage = ingredientsLanguage, allergenTags = allergenTags.toList(),
     tracesTags = tracesTags.toList(), analysisTags = analysisTags.toList(), labelTags = labelTags.toList(),

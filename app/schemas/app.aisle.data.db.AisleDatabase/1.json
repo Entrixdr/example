@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "93edd383948a182e25af2be307f0e19b",
+    "identityHash": "b3d560da439a9f4ae0e4bcadeb033f0f",
     "entities": [
       {
         "tableName": "stores",
@@ -475,6 +475,162 @@
         ]
       },
       {
+        "tableName": "checked_products",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `isFromPhoto` INTEGER NOT NULL, `checkedAtMillis` INTEGER NOT NULL, `barcode` TEXT NOT NULL, `listedCode` TEXT NOT NULL, `name` TEXT NOT NULL, `brand` TEXT, `quantityText` TEXT, `ingredientsText` TEXT, `ingredientsLanguage` TEXT, `allergenTags` TEXT NOT NULL, `tracesTags` TEXT NOT NULL, `analysisTags` TEXT NOT NULL, `labelTags` TEXT NOT NULL, `categoryTags` TEXT NOT NULL, `nutriScore` TEXT, `novaGroup` INTEGER, `additiveTags` TEXT NOT NULL, `sugars` REAL, `salt` REAL, `saturatedFat` REAL, `fiber` REAL, `protein` REAL, `fetchedAtMillis` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isFromPhoto",
+            "columnName": "isFromPhoto",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkedAtMillis",
+            "columnName": "checkedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.barcode",
+            "columnName": "barcode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.listedCode",
+            "columnName": "listedCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.brand",
+            "columnName": "brand",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "product.quantityText",
+            "columnName": "quantityText",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "product.ingredientsText",
+            "columnName": "ingredientsText",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "product.ingredientsLanguage",
+            "columnName": "ingredientsLanguage",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "product.allergenTags",
+            "columnName": "allergenTags",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.tracesTags",
+            "columnName": "tracesTags",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.analysisTags",
+            "columnName": "analysisTags",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.labelTags",
+            "columnName": "labelTags",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.categoryTags",
+            "columnName": "categoryTags",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.nutriScore",
+            "columnName": "nutriScore",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "product.novaGroup",
+            "columnName": "novaGroup",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "product.additiveTags",
+            "columnName": "additiveTags",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "product.sugars",
+            "columnName": "sugars",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "product.salt",
+            "columnName": "salt",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "product.saturatedFat",
+            "columnName": "saturatedFat",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "product.fiber",
+            "columnName": "fiber",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "product.protein",
+            "columnName": "protein",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "product.fetchedAtMillis",
+            "columnName": "fetchedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_checked_products_barcode",
+            "unique": false,
+            "columnNames": [
+              "barcode"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_checked_products_barcode` ON `${TABLE_NAME}` (`barcode`)"
+          }
+        ]
+      },
+      {
         "tableName": "sightings",
         "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` INTEGER NOT NULL, `itemKey` TEXT NOT NULL, `name` TEXT NOT NULL, `priceCents` INTEGER, `atMillis` INTEGER NOT NULL, `viewId` INTEGER, FOREIGN KEY(`tripId`) REFERENCES `trips`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
@@ -665,7 +821,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '93edd383948a182e25af2be307f0e19b')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b3d560da439a9f4ae0e4bcadeb033f0f')"
     ]
   }
 }

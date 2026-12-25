@@ -35,7 +35,10 @@ class AppContainerTest {
         val store = container.shopping.stores.first().single().id
         container.storeMap.sawOnShelf(listOf(SeenProduct("Custard", 200)))
         assertEquals("Custard", container.storeMap.traces(store).first().single().sightings.single().name)
-        assertEquals("Digestive Biscuits", (container.products.lookup("5000168198491") as ProductResult.Found).facts.name)
+        val biscuits = (container.products.lookup("5000168198491") as ProductResult.Found).facts
+        assertEquals("Digestive Biscuits", biscuits.name)
+        container.compare.add(biscuits, asOfMillis = 1)
+        assertEquals(biscuits, container.compare.checked.first().single().facts)
     }
 
     @Test

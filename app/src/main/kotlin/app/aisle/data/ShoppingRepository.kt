@@ -103,7 +103,8 @@ interface ShoppingRepository {
 
     /**
      * Closes the trip and starts a new one at the same store. Unticked items carry over when [keepUnticked], with the
-     * same ids. A trip with nothing ticked leaves no history entry, but what was seen on it stays on the map.
+     * same ids. A trip with nothing ticked leaves no history entry, but what was seen on it stays on the map. The list
+     * of products checked on the trip is emptied.
      */
     suspend fun finishTrip(keepUnticked: Boolean)
 }
