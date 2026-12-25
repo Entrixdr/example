@@ -18,7 +18,7 @@ data class ReceiptState(
     val check: ReceiptCheck? = null,
     val edit: LineEdit? = null,
     val removed: RemovedLine? = null,
-    /** How many prices were kept for next time. Null until the user asked for it. */
+    /** How many prices were kept for next time. Null until the user decided. */
     val savedPrices: Int? = null,
     val isBusy: Boolean = false,
     val isFinished: Boolean = false,

@@ -224,10 +224,10 @@ internal class ListViewModel(
 
     private fun save(item: ListItem, result: PadResult) = write {
         when (result) {
-            // A tick keeps the offer, but the pad opens on the offer, so whoever saves one price has turned that down.
+            // Noting keeps the offer, but the pad opens on the offer, so whoever saves one price has turned that down.
             is PadResult.Price ->
-                if (item.multiBuy == null) shopping.tick(item.id, result.cents) else shopping.setPrice(item.id, result.cents)
-            is PadResult.Offer -> shopping.tick(item.id, result.price, result.offer)
+                if (item.multiBuy == null) shopping.notePrice(item.id, result.cents) else shopping.setPrice(item.id, result.cents)
+            is PadResult.Offer -> shopping.notePrice(item.id, result.price, result.offer)
             PadResult.RemovePrice -> shopping.setPrice(item.id, null)
             PadResult.RemoveOffer -> shopping.removeOffer(item.id)
         }
@@ -293,7 +293,7 @@ internal class ListViewModel(
 
     fun correctShop(id: Long) {
         open(null)
-        write { shopping.switchStore(id) }
+        write { shopping.correctStore(id) }
     }
 
     fun moveOn(id: Long) {

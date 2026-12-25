@@ -52,6 +52,7 @@ interface ReceiptActions {
     fun removeLine()
     fun putLineBack()
     fun usePrices()
+    fun skipPrices()
     fun finishTrip(keepUnticked: Boolean)
     fun notSavedSeen()
 }
@@ -74,7 +75,7 @@ fun ReceiptAim(state: ReceiptState, camera: CameraControls, onBack: () -> Unit, 
     val isFirst = state.parts.isEmpty()
     val last = state.parts.lastOrNull()?.lastLine
     val (title, text) = when {
-        camera.hasFailed -> "The camera did not open" to "Close other apps that use it, then come back here."
+        camera.hasFailed -> "The camera did not open" to "Close other apps that use it. Then leave this page and open it again."
         state.photo != null -> "Reading the receipt" to "This takes a moment."
         state.problem == PhotoProblem.NOTHING_READ -> "No prices could be read" to "Flatten the receipt in good light, and hold the phone closer so that it fills the picture."
         state.problem == PhotoProblem.NOT_TAKEN -> "The photo did not work" to "Hold the phone still and try again."

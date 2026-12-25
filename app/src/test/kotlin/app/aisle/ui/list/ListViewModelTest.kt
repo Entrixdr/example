@@ -223,6 +223,20 @@ class ListViewModelTest {
     }
 
     @Test
+    fun `a typed price is kept without ticking again what was put back on the map meanwhile`() {
+        shopWith("Milk", "Bread")
+        val model = open()
+        model.tickNamed("Milk")
+        for (digit in listOf(1, 3, 5)) model.changePad { it.digit(digit) }
+        val milk = model.await { it.trolley.isNotEmpty() }.trolley.single()
+        runBlocking { repo.untick(milk.id) }
+        model.await { it.trolley.isEmpty() }
+        model.tickNamed("Bread")
+        val after = model.await { ready -> (ready.toGet + ready.trolley).any { it.priceCents == 135L } }
+        assertEquals(listOf("Milk") to listOf("Bread"), after.names to after.trolley.map { it.name })
+    }
+
+    @Test
     fun `the second tap of a double tap does not tick the row that moved up`() {
         shopWith("Milk", "Bread")
         val model = open()
@@ -576,6 +590,30 @@ class ListViewModelTest {
         val there = model.await { it.shop.id == barn && it.sheet == null }
         assertEquals(setOf("Milk", "Bread"), there.names.toSet())
         assertEquals(0 to 1, runBlocking { shelves.traces(corner).first().size to shelves.traces(barn).first().size })
+    }
+
+    @Test
+    fun `when the shop was wrong, the prices typed there count for the right one`() {
+        shopWith()
+        walk("Milk" to 145)
+        addAll("Milk")
+        val (corner, barn) = runBlocking { repo.activeTrip.first()!!.store.id to repo.addStore("Big Barn") }
+        val model = open()
+        model.tickNamed("Milk")
+        model.changePad { it.erase().digit(1).digit(9).digit(9) }
+        model.savePad()
+        model.await { it.trolley.singleOrNull()?.priceCents == 199L }
+        model.correctShop(barn)
+        model.await { it.shop.id == barn }
+        model.finishTrip(keepUnticked = false)
+        model.await { it.trolley.isEmpty() }
+        val prices = runBlocking {
+            listOf(barn, corner).map { shop ->
+                repo.switchStore(shop)
+                repo.suggestions("Milk").single().lastPriceCents
+            }
+        }
+        assertEquals(listOf(199L, 145L), prices)
     }
 
     @Test

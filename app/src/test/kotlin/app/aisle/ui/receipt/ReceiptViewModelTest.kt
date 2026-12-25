@@ -176,6 +176,23 @@ class ReceiptViewModelTest {
         rig.until("the end of the trip") { vm.state.value.isFinished }
     }
 
+    @Test fun `prices that are not wanted stay on the receipt, and the trip can end`() = rig.run {
+        trolley("Whole milk" to 145, "Cheddar cheese" to 200)
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved)
+        vm.photograph(whole)
+        vm.checked()
+        vm.skipPrices()
+        assertEquals(0, vm.state.value.savedPrices)
+        val again = viewModel(SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
+        rig.until("the check after the app was closed") { again.state.value.check != null }
+        assertEquals(0, again.state.value.savedPrices)
+        again.finishTrip(keepUnticked = true)
+        rig.until("the end of the trip") { again.state.value.isFinished }
+        rig.shopping.addItem("Cheddar cheese")
+        assertEquals(200L, rig.items().single().priceCents)
+    }
+
     @Test fun `without a shop or a trolley the receipt is still shown`() = rig.run {
         val vm = viewModel()
         vm.photograph(whole)

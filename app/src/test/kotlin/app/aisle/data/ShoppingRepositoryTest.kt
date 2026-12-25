@@ -640,6 +640,36 @@ class ShoppingRepositoryTest {
     }
 
     @Test
+    fun `when the store was wrong all along, the prices of the trip count for the right one and for no other`() = runBlocking {
+        val a = repo.addStore("A")
+        val b = repo.addStore("B")
+        buy("Milk" to 145L, "Jam" to 180L)
+        repo.switchStore(b)
+        buy("Jam" to 210L)
+        repo.switchStore(a)
+        repo.tick(repo.addItem("Milk"), 199)
+        repo.addItem("Jam", priceCents = 250)
+        repo.addItem("Tea")
+        repo.correctStore(b)
+        assertEquals(mapOf("Milk" to 199L, "Jam" to 250L, "Tea" to null), items().associate { it.name to it.priceCents })
+        repo.finishTrip(keepUnticked = false)
+        assertEquals(listOf(199L, 250L), listOf("Milk", "Jam").map { item(repo.addItem(it)).priceCents })
+        repo.switchStore(a)
+        assertEquals(mapOf("Milk" to 145L, "Jam" to 180L), items().associate { it.name to it.priceCents })
+    }
+
+    @Test
+    fun `correcting to a store that is not there or already chosen changes nothing`() = runBlocking {
+        val a = repo.addStore("A")
+        repo.tick(repo.addItem("Milk"), 199)
+        repo.correctStore(99)
+        repo.correctStore(a)
+        assertEquals(a, repo.activeTrip.first()!!.store.id)
+        repo.finishTrip(keepUnticked = false)
+        assertEquals(199L, item(repo.addItem("Milk")).priceCents)
+    }
+
+    @Test
     fun `clearing a price forgets the mistake at every store it was carried to`() = runBlocking {
         repo.addStore("A")
         val b = repo.addStore("B")

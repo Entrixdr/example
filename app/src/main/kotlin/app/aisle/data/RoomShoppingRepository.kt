@@ -70,6 +70,13 @@ class RoomShoppingRepository(
         refreshRememberedPrices()
     }
 
+    override suspend fun correctStore(id: Long) = db.withTransaction {
+        val trip = dao.activeTrip()
+        if (trip == null || trip.storeId == id || dao.store(id) == null) return@withTransaction
+        dao.movePrices(from = trip.storeId, to = id, tripId = trip.id)
+        switchStore(id)
+    }
+
     override suspend fun isTripUnderway(): Boolean = db.withTransaction {
         dao.activeTrip()?.let { dao.lastPickedAt(it.id) != null || db.storeMap().hasMapData(it.id) } ?: false
     }

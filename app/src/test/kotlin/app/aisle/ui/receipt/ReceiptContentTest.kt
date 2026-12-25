@@ -7,6 +7,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -56,6 +59,7 @@ class ReceiptContentTest {
         override fun removeLine() { done += "remove" }
         override fun putLineBack() { done += "put back" }
         override fun usePrices() { done += "use" }
+        override fun skipPrices() { done += "skip" }
         override fun finishTrip(keepUnticked: Boolean) { done += "finish $keepUnticked" }
         override fun notSavedSeen() { done += "not saved" }
     }
@@ -231,6 +235,23 @@ class ReceiptContentTest {
         compose.onNodeWithText("Save the price").performClick()
         compose.onNodeWithText("Take this line out").performClick()
         assertTrue(done.toString(), done.containsAll(listOf("price 3.50", "save line", "remove")))
+    }
+
+    @Test fun `the prices need not be kept to finish the trip`() {
+        var state by mutableStateOf(ReceiptState())
+        show { ReceiptReport(state, check(), actions) {} }
+        compose.onNodeWithText("6 prices to keep for next time, as charged on the receipt.").assertIsDisplayed()
+        compose.onNodeWithText("Don’t keep them").performClick()
+        state = ReceiptState(savedPrices = 0)
+        compose.onNodeWithText("No prices kept. 2 things left on your list.").assertIsDisplayed()
+        compose.onNodeWithText("Finish and clear the list").performClick()
+        assertEquals(listOf("skip", "finish false"), done)
+    }
+
+    @Test fun `a camera that does not open says what helps`() {
+        aim(ReceiptState(), hasFailed = true)
+        compose.onNodeWithText("Close other apps that use it. Then leave this page and open it again.").assertIsDisplayed()
+        compose.onNodeWithText("Take photo").assertIsNotEnabled()
     }
 
     @Test fun `prices that could not be kept are said`() {

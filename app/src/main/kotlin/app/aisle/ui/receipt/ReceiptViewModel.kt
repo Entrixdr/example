@@ -230,6 +230,12 @@ class ReceiptViewModel(
         }
     }
 
+    override fun skipPrices() {
+        if (state.value.isBusy) return
+        _state.update { it.copy(savedPrices = 0) }
+        save()
+    }
+
     override fun finishTrip(keepUnticked: Boolean) {
         if (state.value.isBusy) return
         _state.update { it.copy(isBusy = true) }
