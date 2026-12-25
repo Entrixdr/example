@@ -39,6 +39,7 @@ private class Interpretation(
     val rivals: Int,
     /** Only a price for members was readable. */
     val loneMember: Boolean,
+    val isOneLabel: Boolean,
     val words: List<Word>,
 )
 
@@ -175,7 +176,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         return found.filter { f -> offers.none { it.first === f } }.map { f ->
             val offer = offers.firstOrNull { it.second === f }?.first ?: return@map f.tag
             if (offer.tag.multiBuy != null) f.tag.copy(quality = ReadQuality.DOUBTFUL, isBare = false)
-            else if (needsCard(offer)) f.tag.copy(memberPriceCents = offer.tag.priceCents, box = f.tag.box + offer.tag.box)
+            else if (needsCard(offer)) f.tag.copy(memberPriceCents = offer.tag.priceCents, box = f.tag.box + offer.tag.box, print = f.tag.printOrBox + offer.tag.printOrBox)
             else f.tag.copy(quality = ReadQuality.DOUBTFUL, isBare = false)
         }
     }
@@ -253,6 +254,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             quality = if (good) ReadQuality.GOOD else ReadQuality.DOUBTFUL,
             memberPriceCents = read.memberCents,
             isBare = read.isBare && !read.contradicted && !nearEdge && !smallPrint,
+            print = TagPrint(amount.box, read.words.map { it.box }, page.printedSlope, read.isOneLabel),
         )
     }
 
@@ -328,6 +330,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             parts = parts,
             rivals = rivalSizes(sizes) + rivals(units.map { it.place }) + far.size + (if (hasColumnBeyond(region)) 1 else 0),
             loneMember = roles.price === roles.member,
+            isOneLabel = roles.price === main || roles.clear,
             words = used.distinct(),
         )
     }

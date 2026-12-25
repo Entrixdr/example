@@ -29,6 +29,8 @@ internal class NameDifference(
     val onlyRead: List<String>,
     /** Words such as "large" and "organic", which are in neither of the other two. */
     val alsoRead: List<String>,
+    /** The words that matter and are in both. */
+    val shared: List<String>,
     /** 0..1: how much of the letters found their like. */
     val wantedShare: Double,
     val readShare: Double,
@@ -92,6 +94,7 @@ internal class NameMatcher(private val marks: Set<String> = emptySet()) {
             onlyWanted = onlyWanted,
             onlyRead = onlyRead.filter { word -> onlyWanted.none { isMangled(it, word) } },
             alsoRead = p.read.filterIndexed { i, token -> !token.matters && p.readFound[i] < ALIKE }.map { it.text },
+            shared = p.wanted.filterIndexed { i, token -> token.matters && p.wantedFound[i] >= ALIKE }.map { it.text },
             wantedShare = share(p.wanted, onlyWanted),
             readShare = share(p.read, onlyRead),
             contradict = contradict(p.wantedWords, p.printedWords),
@@ -285,6 +288,8 @@ private val ALTERNATIVES = listOf(
     setOf("chicken", "beef", "pork", "lamb", "turkey", "duck", "salmon", "tuna", "cod", "haddock", "prawn"),
 )
 
+internal val SHOPS = setOf("tesco", "asda", "aldi", "lidl", "sainsbury", "morrison", "waitrose", "coop", "iceland", "spar", "dunne", "centra")
+
 /** Words about size, packing or quality. They rarely tell two products on one receipt apart. */
 private val NOISE = setOf(
     "organic", "fresh", "each", "ea", "bag", "box", "pack", "pk", "pkg", "can", "canned", "jar", "bottle", "bunch",
@@ -292,8 +297,7 @@ private val NOISE = setOf(
     "lg", "medium", "small", "mini", "jumbo", "big", "really", "teeny", "tiny", "extra", "natural", "nat", "whole",
     "premium", "classic", "value", "family", "size", "boneless", "skinless", "seedless", "kirkland", "who", "frozen",
     "loose", "cut", "portion", "ripe", "ready", "eat", "british", "fairtrade", "free", "range", "multipack", "twin",
-    "tesco", "asda", "aldi", "lidl", "sainsbury", "morrison", "waitrose", "coop", "iceland", "spar", "dunne", "centra",
-)
+) + SHOPS
 
 private val SIZE = Regex("x?\\d+(x\\d+)?(g|kg|ml|cl|l|lt|ltr|pk|p|s|x|m|oz|lb|ct|pt|cm)?|[sx]\\d+")
 private val STUCK_SIZE = Regex("(\\p{L}{4,})[1-9]\\d*(g|kg|ml|cl|l|pk|p|s|x)")

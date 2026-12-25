@@ -209,6 +209,19 @@ class ShelfTrackerTest {
         })
     }
 
+    @Test fun `small print inside a label is not another label`() {
+        val tracker = ShelfTracker()
+        val price = OcrBox(300, 100, 440, 160)
+        val label = ShelfTag("Oat Crunchy Granola", 230, null, null, null, OcrBox(100, 60, 440, 180), ReadQuality.GOOD, print = TagPrint(price, emptyList(), 0.0))
+        val small = OcrBox(110, 150, 160, 170)
+        val perKilo = ShelfTag("", 46, null, null, null, small, ReadQuality.GOOD, print = TagPrint(small, emptyList(), 0.0))
+        repeat(4) { tracker.add(listOf(label)) }
+        repeat(12) { i ->
+            val shown = tracker.add(if (i % 2 == 0) listOf(label.copy(name = "", box = price), perKilo) else listOf(label))
+            assertEquals("frame $i", listOf(230L), shown.map { it.priceCents })
+        }
+    }
+
     /** A hand-held camera over real recognizer output: the view drifts, words drop out, digits are misread. */
     @Test fun `a shaky live view of real tags never shows a wrong price as certain`() {
         val (shown, wrong) = liveView(seeds = 1L..4L, dropped = 7, misread = 5)

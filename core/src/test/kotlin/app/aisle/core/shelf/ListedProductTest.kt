@@ -49,6 +49,41 @@ class ListedProductTest {
         assertEquals("Tayto Chipsticks", listedProduct(facts("Tayto Chipsticks 28G"))?.name)
     }
 
+    @Test fun `sizes as people type them`() {
+        fun size(quantity: String?, name: String = "Thing") = listedProduct(facts(name, null, quantity))?.size
+        assertEquals("the weight in the tin, not of what is left without the water", PackSize(310.0, G), size("310g drained weight 165g"))
+        assertEquals(PackSize(400.0, G), size("Net weight 400g Drained weight 270g"))
+        assertEquals(PackSize(75.0, G, 4), size("4*75g"))
+        assertEquals(PackSize(330.0, ML, 6), size("330 ml x 6"))
+        assertEquals("the total comes first", PackSize(260.0, G), size("260 g (4 * 75 g)"))
+        for (absurd in listOf("0 g", "0.02ml", "400 kg", "33000 ml", "g", "?")) assertNull(absurd, size(absurd))
+    }
+
+    @Test fun `what somebody typed to be rid of the question is no name`() {
+        for (junk in listOf("f", "ft", "hhj", "yyyy", "55")) assertNull(junk, listedProduct(facts(junk, null, "400 g")))
+        assertEquals(listOf("Ham", "M&M's", "Oxo"), listOf(facts("Ham"), facts("M&M's"), facts("Oxo", "Oxo")).map { listedProduct(it)?.name })
+    }
+
+    // Another product
+
+    @Test fun `no product takes the name of another that was read in full`() {
+        val renamed = mutableListOf<String>()
+        for (read in Catalogue.products) for (listed in Catalogue.products) if (read != listed) {
+            val named = tag(read.name.uppercase()).with(listed)
+            if (named.name == listed.name || named.size != null) renamed += "${read.name} -> ${listed.name}"
+        }
+        assertEquals(emptyList<String>(), renamed)
+    }
+
+    @Test fun `abbreviated, cut off and in another language`() {
+        fun name(read: String, listed: String) = tag(read).with(ListedProduct(listed, null)).name
+        assertEquals("Kellogg's Corn Flakes", name("KELLOGGS CORN FL", "Kellogg's Corn Flakes"))
+        assertEquals("Lurpak Slightly Salted Butter", name("LURPAK SL SALTED", "Lurpak Slightly Salted Butter"))
+        assertEquals("a listed name in another language does not replace a clear one", "CHICKPEAS IN WATER", name("CHICKPEAS IN WATER", "Pois chiches"))
+        assertEquals("SAINSBURYS TOMATO KETCHUP", name("SAINSBURYS TOMATO KETCHUP", "Heinz Tomato Ketchup"))
+        assertEquals("TESCO BAKED BEANS", name("TESCO BAKED BEANS", "Branston Baked Beans"))
+    }
+
     // What the tag had not
 
     @Test fun `a missing name and size are filled in`() {
@@ -100,7 +135,7 @@ class ListedProductTest {
     @Test fun `prices, card prices and offers never change`() {
         val rich = tag("HARTLEYS", 170, member = 150, offer = MultiBuy(2, 300), printed = UnitPrice(50.0, G, 100.0))
         val named = rich.with(jam)
-        assertEquals(rich.copy(name = jam.name, size = jam.size), named)
+        assertEquals(rich.copy(name = jam.name, size = jam.size, readAs = "HARTLEYS"), named)
     }
 
     @Test fun `the size on the tag wins, and one that disagrees is doubtful`() {

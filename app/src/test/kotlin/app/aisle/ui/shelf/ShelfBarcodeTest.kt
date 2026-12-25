@@ -10,9 +10,13 @@ import app.aisle.core.SizeUnit
 import app.aisle.core.diet.ProductFacts
 import app.aisle.core.shelf.SeenBarcode
 import app.aisle.data.ProductsOnPhone
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -222,6 +226,70 @@ class ShelfBarcodeTest {
             assertEquals(names, vm.names)
         }
         assertEquals(2, asked.size)
+    }
+
+    @Test fun `a label that only the second reading of a photo found is named too`() = rig.run {
+        val vm = viewModel()
+        vm.photoTaken(ImageBitmap(12, 10))
+        vm.readPhoto({ shelf.barcodes() }) { scale -> if (scale == 1.0) shelf.take(1).frame() else shelf.frame().scaled(scale) }
+        assertEquals(both, vm.names)
+    }
+
+    @Test fun `a photo is read when the barcode reader was closed meanwhile`() = rig.run {
+        val vm = viewModel()
+        vm.photoTaken(ImageBitmap(12, 10))
+        vm.readPhoto({ throw CancellationException("closed") }) { scale -> shelf.frame().scaled(scale) }
+        assertEquals(PhotoStatus.READ, vm.state.value.photo!!.status)
+        assertEquals(setOf<Long?>(250L, 180L), vm.names.keys)
+    }
+
+    @Test fun `a photo that is given up while its barcodes are read can be read again`() = rig.run {
+        val vm = viewModel()
+        vm.photoTaken(ImageBitmap(12, 10))
+        val first = launch { vm.readPhoto({ awaitCancellation() }) { scale -> shelf.frame().scaled(scale) } }
+        delay(100)
+        first.cancelAndJoin()
+        assertEquals(PhotoStatus.READING, vm.state.value.photo!!.status)
+        vm.readPhoto({ shelf.barcodes() }) { scale -> shelf.frame().scaled(scale) }
+        assertEquals(both, vm.names)
+    }
+
+    @Test fun `names come again after the reader was closed or never answered`() = rig.run {
+        for (broken in listOf(KeptPicture { throw CancellationException("closed") }, KeptPicture { awaitCancellation() })) {
+            val vm = viewModel()
+            vm.see(shelf, 3) { broken }
+            assertEquals(mapOf<Long?, String>(250L to "", 180L to ""), vm.names)
+            rig.now += 10_000
+            vm.see(shelf, 4)
+            rig.until("the names") { vm.names == both }
+        }
+    }
+
+    @Test fun `what was read before the screen was left does not name the next shelf`() = rig.run {
+        val vm = viewModel()
+        val found = CompletableDeferred<Unit>()
+        vm.see(shelf, 3) { KeptPicture { found.await(); shelf.barcodes() } }
+        vm.onHidden()
+        rig.now += 10_000
+        vm.onShown()
+        val none = LivePicture { KeptPicture { emptyList() } }
+        vm.see(shelf, 3, none)
+        found.complete(Unit)
+        delay(100)
+        vm.see(shelf, 2, none)
+        assertEquals(mapOf<Long?, String>(250L to "", 180L to ""), vm.names)
+    }
+
+    @Test fun `the phone may move by half a label or two while barcodes are read`() = rig.run {
+        for (step in listOf(-90, -40, 40, 90)) {
+            val vm = viewModel()
+            val found = CompletableDeferred<Unit>()
+            fun at(i: Int) = shelf.map { Label(it.price, it.barcode, it.left + 400 + step * i) }
+            vm.see(at(0)) { KeptPicture { found.await(); at(0).barcodes() } }
+            for (i in 1..4) vm.see(at(i)) { error("one search at a time") }
+            found.complete(Unit)
+            rig.until("the names after $step") { vm.names == both }
+        }
     }
 
     private companion object {

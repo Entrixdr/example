@@ -73,7 +73,7 @@ class ShelfTrackerBarcodeTest {
 
     @Test fun `the closest barcode ever seen is the tag's own`() {
         val tracker = ShelfTracker()
-        val far = SeenBarcode("custard", OcrBox(340, 440, 460, 470))
+        val far = SeenBarcode("custard", OcrBox(120, 504, 240, 530))
         repeat(3) { tracker.add(listOf(tag(270))) }
         tracker.learn(listOf(far), products)
         assertEquals(custard.name, tracker.tags().single().name)
@@ -88,8 +88,8 @@ class ShelfTrackerBarcodeTest {
     @Test fun `a barcode moves to the tag it stands on once that one can be read`() {
         val tracker = ShelfTracker()
         val mine = tag(270, 100)
-        val hidden = tag(99, 400)
-        val between = SeenBarcode("custard", OcrBox(335, 480, 455, 510))
+        val hidden = tag(99, 100, top = 480)
+        val between = SeenBarcode("custard", OcrBox(270, 500, 390, 526))
         repeat(3) { tracker.add(listOf(mine)) }
         tracker.learn(listOf(between), products)
         assertEquals(custard.name, tracker.tags().single().name)
@@ -147,6 +147,29 @@ class ShelfTrackerBarcodeTest {
         assertEquals(listOf(cream.name), ShelfComparer.rank(tracker.tags(), false).ranked.map { it.tag.name })
     }
 
+    @Test fun `two flavours of which only the brand was read do not share a name`() {
+        val flavours = mapOf("onion" to ListedProduct("Tayto Cheese & Onion", PackSize(150.0, G)), "vinegar" to ListedProduct("Tayto Salt & Vinegar", PackSize(150.0, G)))
+        val tracker = ShelfTracker()
+        val pair = listOf(tag(150, 100, "TAYTO"), tag(150, 500, "TAYTO"))
+        repeat(3) { tracker.add(pair) }
+        tracker.learn(listOf(under(pair[0], "onion")), flavours)
+        assertEquals(listOf("Tayto Cheese & Onion", "TAYTO"), tracker.tags().map { it.name })
+        assertEquals("still one row", 1, ShelfComparer.rank(tracker.tags(), false).ranked.size)
+        tracker.learn(listOf(under(pair[1], "vinegar")), flavours)
+        assertEquals(listOf("Tayto Cheese & Onion", "Tayto Salt & Vinegar"), tracker.tags().map { it.name })
+        assertEquals(2, ShelfComparer.rank(tracker.tags(), false).ranked.size)
+    }
+
+    @Test fun `labels that read as the whole name share it, and keep it when the one with the barcode is gone`() {
+        val tracker = ShelfTracker()
+        val pair = listOf(tag(270, 100, "ELMLEA DOUBLE CREAM"), tag(270, 500, "ELMLEA DOUBLE CREAM"))
+        repeat(3) { tracker.add(pair) }
+        tracker.learn(listOf(under(pair[0], "cream")), products)
+        assertEquals(List(2) { cream.name }, tracker.tags().map { it.name })
+        repeat(14) { assertEquals(setOf(cream.name), tracker.add(listOf(pair[1])).map { it.name }.toSet()) }
+        assertEquals(1, tracker.tags().size)
+    }
+
     @Test fun `nameless tags at one price do not share a product`() {
         val tracker = ShelfTracker()
         val pair = listOf(tag(270, 100), tag(270, 500))
@@ -184,6 +207,44 @@ class ShelfTrackerBarcodeTest {
         tracker.learn(listOf(under(tag(270), "cream")), products)
         repeat(8) { tracker.add(emptyList()) }
         assertEquals(mapOf("ELMEA DOUBL" to cream.name), tracker.renamed())
+    }
+
+    @Test fun `a label that leaves and comes back is one row under one name`() {
+        val tracker = ShelfTracker()
+        val (mine, other) = tag(270, 100) to tag(99, 600)
+        val listed = products + ("custard" to custard)
+        fun see(vararg tags: ShelfTag, barcodes: Boolean = true): Map<Long, String> {
+            tracker.add(tags.toList())
+            if (barcodes) tracker.learn(tags.map { under(it, if (it.priceCents == 270L) "cream" else "custard") }, listed)
+            assertEquals("no row twice", tracker.tags().size, tracker.tags().distinctBy { it.priceCents }.size)
+            return tracker.tags().associate { it.priceCents to it.name }
+        }
+        val both = mapOf(270L to cream.name, 99L to custard.name)
+        repeat(3) { see(mine, other) }
+        repeat(6) { assertEquals("just out of view", both, see(other.moved(-300))) }
+        repeat(6) { assertEquals("back again, without its barcode", both, see(mine, other, barcodes = false)) }
+        repeat(20) { see(other.moved(-300)) }
+        assertEquals(mapOf(99L to custard.name), tracker.tags().associate { it.priceCents to it.name })
+        repeat(3) { see(mine, other) }
+        assertEquals(both, tracker.tags().associate { it.priceCents to it.name })
+    }
+
+    @Test fun `a tag that was not read in the picture gets no barcode from it`() {
+        val tracker = ShelfTracker()
+        repeat(4) { tracker.add(listOf(tag(270), tag(99, 600))) }
+        tracker.add(listOf(tag(99, 600)))
+        assertEquals(emptyList<TagBarcode>(), tracker.inView().join(listOf(under(tag(270), "cream"))))
+    }
+
+    @Test fun `a barcode seen with a misread price does not name the price that is shown`() {
+        val tracker = ShelfTracker()
+        repeat(4) { tracker.add(listOf(tag(270))) }
+        tracker.add(listOf(tag(570)))
+        tracker.learn(listOf(under(tag(570), "custard")), products)
+        assertEquals(listOf(270L to ""), tracker.tags().map { it.priceCents to it.name })
+        tracker.add(listOf(tag(270)))
+        tracker.learn(listOf(under(tag(270), "custard")), products)
+        assertEquals(listOf(270L to custard.name), tracker.tags().map { it.priceCents to it.name })
     }
 
     @Test fun `reset forgets the barcodes too`() {

@@ -16,11 +16,11 @@ import kotlin.math.min
 class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
     private class Reading(val frame: Int, val tag: ShelfTag)
 
-    /** The barcode on a tag. [apart] is as in [Standing], [frame] the last one it was seen in. */
-    private class Own(val digits: String, val product: ListedProduct?, val apart: Double, val frame: Int)
+    /** The barcode on a tag. [apart] is as in [Standing], [frame] the last one it was seen in, [cents] the prices it was seen with. */
+    private class Own(val digits: String, val product: ListedProduct?, val apart: Double, val frame: Int, val cents: Set<Long>)
 
-    /** One physical tag on the shelf. [box] is where it should be in the current frame. */
-    private class Track(val id: Int, var box: OcrBox) {
+    /** One physical tag on the shelf. [box] and [print] are where it should be in the current frame. */
+    private class Track(val id: Int, var box: OcrBox, var print: TagPrint) {
         val readings = ArrayDeque<Reading>()
 
         /** How often each price was read since the tag came into view. */
@@ -77,18 +77,24 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
         val unmoved = pairs(tags, moved = false)
         val first = best(unmoved)
         val clear = first.filter { it.isClearAmong(unmoved) }
-        val motion = motion(first) ?: if (hasBarcodes) fitted(clear) else null
-        if (motion != null) tracks.forEach { it.box = motion.apply(it.box) }
+        val certain = fitted(first.filter { it.isOnlyOneAmong(tags) })
+        val motion = certain ?: if (hasBarcodes) fitted(clear) else motion(first)
+        if (motion != null) for (track in tracks) {
+            track.box = motion.apply(track.box)
+            track.print = track.print.map(motion::apply)
+        }
         val pairs = if (motion != null) pairs(tags, moved = true) else unmoved
         val matched = best(pairs)
-        val motionIsSure = motion != null && (clear.isNotEmpty() || matched.count { it.apart < NEAR } >= 2)
+        val motionIsSure = certain != null || motion != null && (clear.isNotEmpty() || matched.count { it.apart < NEAR } >= 2)
         for (match in matched) if (!match.isClearAmong(if (motionIsSure) pairs else unmoved)) {
             forget(match.track)
             match.track.since = frame
         }
-        for (tag in tags) {
-            val track = matched.firstOrNull { it.tag === tag }?.track ?: Track(++tracksSoFar, tag.box).also { tracks += it }
+        val smallPrint = tags.filter { tag -> matched.none { it.tag === tag } && tracks.any { it.shown != null && tag.isSmallPrintOf(it) } }
+        for (tag in tags) if (tag !in smallPrint) {
+            val track = matched.firstOrNull { it.tag === tag }?.track ?: Track(++tracksSoFar, tag.box, tag.printOrBox).also { tracks += it }
             track.box = tag.box
+            track.print = tag.printOrBox
             track.isPlaced = true
             track.lastSeen = frame
             track.readings += Reading(frame, tag)
@@ -117,7 +123,9 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
 
     /** Where the tags are now, to join barcodes from this frame to them when those have been read. */
     fun inView(): TagsInView = TagsInView(
-        frame, tracks.filter { it.lastSeen == frame || motionIsKnown && it.isPlaced && frame - it.lastSeen < needed }.map { it.id to it.box },
+        frame,
+        tracks.filter { it.lastSeen == frame || motionIsKnown && it.isPlaced && frame - it.lastSeen < needed }
+            .map { TagsInView.Tag(it.id, it.readings.last().tag.priceCents, it.print, isRead = it.lastSeen == frame) },
     )
 
     /**
@@ -131,13 +139,13 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
             val own = track.own
             when {
                 own != null && own.digits == barcode.digits -> {
-                    track.own = Own(own.digits, product ?: own.product, min(own.apart, barcode.apart), barcode.frame)
+                    track.own = Own(own.digits, product ?: own.product, min(own.apart, barcode.apart), barcode.frame, own.cents + barcode.cents)
                     track.rival = null
                 }
                 own == null || own.apart == SHARED || barcode.apart < own.apart - CLEARLY ||
                     barcode.apart < own.apart + CLEARLY && (own.product == null && product != null || track.rival == barcode.digits) -> {
                     forget(track)
-                    track.own = Own(barcode.digits, product, barcode.apart, barcode.frame)
+                    track.own = Own(barcode.digits, product, barcode.apart, barcode.frame, setOf(barcode.cents))
                 }
                 barcode.apart < own.apart + CLEARLY -> track.rival = barcode.digits
             }
@@ -172,14 +180,15 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
     }
 
     private fun named(): List<ShelfTag> {
-        // Labels that read the same are for the same product. If only one of them got the listed name, they would no
-        // longer be recognized as repeats.
+        // Labels that read the same are for the same product, if they read as the whole name.
         for (track in shown) if (track.own == null) {
-            val same = shown.firstOrNull { it.own?.product != null && it.fit != NameFit.OTHER && ShelfComparer.isRepeat(it.shown!!, track.shown!!) }
-            track.own = same?.own?.let { Own(it.digits, it.product, SHARED, frame = 0) }
+            val same = shown.firstOrNull { one ->
+                one.own?.product?.let { ShelfComparer.isRepeat(one.shown!!, track.shown!!) && names.isWhole(track.shown!!.name, it.name) } == true
+            }
+            track.own = same?.own?.let { Own(it.digits, it.product, SHARED, frame = 0, it.cents) }
         }
         for (track in shown) {
-            val product = track.own?.product
+            val product = track.own?.takeIf { track.shown?.priceCents in it.cents }?.product
             track.fit = product?.let { fit(track, it) }
             track.named = if (product == null) track.shown else track.shown?.with(product, track.fit!!)
             track.named?.name?.takeIf { it.isNotEmpty() }?.let { track.namesSoFar += it }
@@ -192,6 +201,13 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
         val votes = track.readings.map { it.tag.name }.filter { it.isNotEmpty() }.map { names.fit(it, product.name) }
         val most = votes.groupingBy { it }.eachCount().maxByOrNull { it.value }
         return most?.takeIf { it.value * 2 > votes.size }?.key ?: track.fit ?: names.fit(track.shown?.name.orEmpty(), product.name)
+    }
+
+    /** A price per 100 g is taken for a tag of its own when the text beside it was not recognized. */
+    private fun ShelfTag.isSmallPrintOf(track: Track): Boolean {
+        val price = printOrBox.price
+        return price.height * 2 < track.print.price.height &&
+            price.centerX in track.box.left..track.box.right && price.centerY in track.box.top..track.box.bottom
     }
 
     // --- which tag is which ------------------------------------------------------------------------------------
@@ -221,13 +237,16 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
 
     /** Null when [tag] cannot be the tag that [track] follows. */
     private fun compare(track: Track, tag: ShelfTag, moved: Boolean): Match? {
-        // Tags differ in how much of them was read, so their middles are only roughly comparable.
         val reach = max(max(track.box.width, tag.box.width), 2 * max(track.box.height, tag.box.height)).toDouble()
-        val apart = hypot((track.box.centerX - tag.box.centerX).toDouble(), (track.box.centerY - tag.box.centerY).toDouble()) / reach
+        fun between(a: OcrBox, b: OcrBox) = hypot((a.centerX - b.centerX).toDouble(), (a.centerY - b.centerY).toDouble()) / reach
+        // Tags differ in how much of them was read, so where the price is says more than the middle of it all. When another number
+        // was taken for the price, it is the other way round.
+        val apart = between(track.print.price, tag.printOrBox.price)
+        val nearest = min(apart, between(track.box, tag.box))
         val distance = if (moved) apart else null
         if (distance != null && distance > 0.8) return null
         // Without a tag to tell how the picture moved, only what was in the same spot a moment ago can be the same tag.
-        val isHere = if (moved) apart < NEAR else apart < 0.2 && frame - track.lastSeen <= 2
+        val isHere = if (moved) nearest < NEAR else nearest < 0.2 && frame - track.lastSeen <= 2
         val known = track.readings.map { it.tag } + listOfNotNull(track.shown)
         val names = known.map { it.name }.filter { it.isNotEmpty() }.distinct()
         val alike = if (tag.name.isEmpty() || names.isEmpty()) null else names.maxOf { similarity(it, tag.name) }
@@ -242,12 +261,20 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
             false -> -0.5
             null -> 0.0
         }
-        // Of tags that are just as much alike the nearest is meant, which matters once one of them has a barcode.
-        val far = if (distance != null) distance * 2 else if (hasBarcodes) min(apart, 5.0) * 0.01 else 0.0
+        // Of tags that are just as much alike the nearest is meant.
+        val far = if (distance != null) distance * 2 else min(apart, 5.0) * 0.01
         return Match(track, tag, alike != null, likeness, apart, likeness - far)
     }
 
-    /** Fitted to pairs that cannot be confused with any other. */
+    /** No other label, in this frame or before, could be meant. One without a name could be any at its price. */
+    private fun Match.isOnlyOneAmong(tags: List<ShelfTag>): Boolean {
+        fun isLike(other: ShelfTag) = other.priceCents == tag.priceCents &&
+            (other.name.isEmpty() || tag.name.isEmpty() || similarity(other.name, tag.name) > 0.4)
+        return track.readings.lastOrNull()?.tag?.priceCents == tag.priceCents && tags.none { it !== tag && isLike(it) } &&
+            tracks.none { it !== track && it.readings.lastOrNull()?.tag?.let(::isLike) == true }
+    }
+
+    /** Fitted to pairs that are not confused with each other. */
     private fun motion(pairs: List<Match>): Motion? {
         val sure = pairs.filter { p ->
             pairs.none { it !== p && it.tag.priceCents == p.tag.priceCents && similarity(it.tag.name, p.tag.name) > 0.4 } &&
@@ -258,21 +285,22 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
 
     private fun fitted(sure: List<Match>): Motion? {
         if (sure.isEmpty()) return null
-        fun from(p: Match) = p.track.box
+        fun from(p: Match) = p.track.print.price
+        fun to(p: Match) = p.tag.printOrBox.price
         val scales = sure.flatMapIndexed { i, a ->
             sure.drop(i + 1).mapNotNull { b ->
                 val before = hypot((from(a).centerX - from(b).centerX).toDouble(), (from(a).centerY - from(b).centerY).toDouble())
-                val after = hypot((a.tag.box.centerX - b.tag.box.centerX).toDouble(), (a.tag.box.centerY - b.tag.box.centerY).toDouble())
+                val after = hypot((to(a).centerX - to(b).centerX).toDouble(), (to(a).centerY - to(b).centerY).toDouble())
                 if (before > 0 && after > 0) after / before else null
             }
         }
         val scale = if (scales.isNotEmpty()) scales.median() else {
-            sure.map { it.tag.box.height.toDouble() / max(1, from(it).height) }.median().takeIf { it in 0.8..1.25 }?.let { 1.0 } ?: return null
+            sure.map { to(it).height.toDouble() / max(1, from(it).height) }.median().takeIf { it in 0.8..1.25 }?.let { 1.0 } ?: return null
         }
         return Motion(
             scale,
-            sure.map { it.tag.box.centerX - from(it).centerX * scale }.median(),
-            sure.map { it.tag.box.centerY - from(it).centerY * scale }.median(),
+            sure.map { to(it).centerX - from(it).centerX * scale }.median(),
+            sure.map { to(it).centerY - from(it).centerY * scale }.median(),
         )
     }
 
@@ -282,7 +310,7 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
         val all = track.readings.map { it.tag }
         val cardPrices = (all + listOfNotNull(track.shown)).filter { it.priceCents > (it.memberPriceCents ?: Long.MAX_VALUE) }.map { it.memberPriceCents }
         // Known from other frames to need a card, so it says nothing about what anyone pays.
-        val readings = all.filter { it.priceCents !in cardPrices }.ifEmpty { return track.shown?.copy(box = track.box) }
+        val readings = all.filter { it.priceCents !in cardPrices }.ifEmpty { return track.shown?.copy(box = track.box, print = track.readings.last().tag.print) }
         val counts = readings.groupingBy { it.priceCents }.eachCount()
         val now = track.shown?.priceCents
         val leader = counts.entries.maxWith(compareBy({ it.value }, { if (it.key == now) 1 else 0 })).key
@@ -293,7 +321,7 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
             leader != now && votes >= needed && (counts[now] ?: 0) * 4 <= votes -> leader
             else -> now
         }
-        val own = readings.filter { it.priceCents == price }.ifEmpty { return track.shown?.copy(box = track.box, quality = ReadQuality.DOUBTFUL, isBare = false) }
+        val own = readings.filter { it.priceCents == price }.ifEmpty { return track.shown?.copy(box = track.box, print = track.readings.last().tag.print, quality = ReadQuality.DOUBTFUL, isBare = false) }
         // One rival reading in five is a slip. Judged over all readings so far too, so that a slip does not unsettle a
         // tag that was read well for a while, nor a run of slips pass for the price it interrupts.
         val ever = track.votes.getValue(price)
@@ -321,6 +349,7 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
             quality = if (good) ReadQuality.GOOD else ReadQuality.DOUBTFUL,
             memberPriceCents = member,
             isBare = clear && !good && !comparable && own.count { it.quality == ReadQuality.GOOD || it.isBare } * 2 >= own.size,
+            print = track.readings.last().tag.print,
         )
     }
 

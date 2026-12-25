@@ -5,6 +5,7 @@ import app.aisle.core.OcrFrame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.management.ManagementFactory
+import java.util.Random
 
 /** Processor time rather than time on the clock, so that a busy machine does not fail the build. */
 class ShelfSpeedTest {
@@ -46,6 +47,18 @@ class ShelfSpeedTest {
         val tracker = ShelfTracker()
         repeat(300) { tracker.add(tags) }
         val ms = medianMillis(50) { tracker.add(tags) }
+        assertTrue("$ms ms", ms < 2)
+    }
+
+    @Test
+    fun `joining barcodes to twelve tags takes under 2 ms a frame`() {
+        val (shelf, seen) = generateSequence(1L) { it + 1 }.map { seed -> LabelShelf(seed).let { it to it.snap(Random(1), missed = 0.0) } }
+            .first { (_, seen) -> ShelfTagParser.parse(seen.text).size == 12 && seen.barcodes.size >= 12 }
+        val tags = ShelfTagParser.parse(seen.text)
+        val tracker = ShelfTracker()
+        fun join() = tracker.learn(tracker.inView().join(seen.barcodes).associateWith { shelf.products[it.digits] })
+        repeat(300) { tracker.add(tags); join() }
+        val ms = medianMillis(50) { join() }
         assertTrue("$ms ms", ms < 2)
     }
 }

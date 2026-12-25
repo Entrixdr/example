@@ -34,6 +34,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -143,7 +145,9 @@ class ShelfViewModel(
 
     /** Reads them while the next frames come in, and only if the search before has finished. */
     private suspend fun lookForBarcodes(current: ShelfTracker, inView: TagsInView, picture: LivePicture, onScreen: OnScreen, now: Long) {
-        if (barcodeSearch?.isActive == true || lastSearchAt.let { it != null && now - it < SEARCH_MILLIS }) return
+        val waited = lastSearchAt?.let { now - it } ?: Long.MAX_VALUE
+        if (waited < if (barcodeSearch?.isActive == true) STUCK_MILLIS else SEARCH_MILLIS) return
+        barcodeSearch?.cancel()
         lastSearchAt = now
         val kept = orNull("A frame could not be copied") { withContext(worker) { picture.keep() } } ?: return
         barcodeSearch = viewModelScope.launch {
@@ -170,12 +174,11 @@ class ShelfViewModel(
         return known[digits]
     }
 
-    /** Barcodes only add to what the prices say, so nothing stops when they fail. */
+    /** Barcodes only add to what the prices say, so nothing stops when they fail. A reader that is closed says "cancelled" too. */
     private suspend fun <T> orNull(failure: String, work: suspend () -> T): T? = try {
         work()
-    } catch (e: CancellationException) {
-        throw e
     } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
         Log.w("Aisle", failure, e)
         null
     }
@@ -426,6 +429,9 @@ class ShelfViewModel(
 
         /** Reading barcodes takes time from reading prices. */
         const val SEARCH_MILLIS = 500L
+
+        /** A reader that was closed may never answer. */
+        const val STUCK_MILLIS = 5_000L
 
         /** Tags drop out for a moment all the time. */
         const val GLANCE_MILLIS = 1_500L

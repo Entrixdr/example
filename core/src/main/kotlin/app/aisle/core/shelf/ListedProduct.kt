@@ -5,6 +5,7 @@ import app.aisle.core.PackSize
 import app.aisle.core.diet.ProductFacts
 import app.aisle.core.itemKey
 import app.aisle.core.receipt.NameMatcher
+import app.aisle.core.receipt.SHOPS
 import app.aisle.core.trip.Categories
 import kotlin.math.abs
 import kotlin.math.max
@@ -22,8 +23,15 @@ fun listedProduct(facts: ProductFacts): ListedProduct? {
         brands.isEmpty() || brands.any { name.hasWordsOf(it) } -> name
         else -> brands.firstOrNull { it.hasWordsOf(name) } ?: "${brands.first()} $name"
     }
-    return ListedProduct(full, facts.quantityText?.let(SizeParser::parse) ?: SizeParser.parse(facts.name))
+    // Some names are only what somebody typed to be rid of the question.
+    if (brands.isEmpty() && full.lowercase().filterNot { it.isWhitespace() }.toSet().size < 3) return null
+    val size = facts.quantityText?.let { SizeParser.parse(it.replace(times, " x ")) } ?: SizeParser.parse(facts.name)
+    return ListedProduct(full, size?.takeIf { it.dimension == Dimension.COUNT || it.baseAmount >= LEAST_GRAMS_OR_ML })
 }
+
+/** "4*75g" */
+private val times = Regex("(?<=\\d)\\s*\\*\\s*(?=\\d)")
+private const val LEAST_GRAMS_OR_ML = 1.0
 
 /** "Hartleys Jam" has the words of "Hartley's". */
 private fun String.hasWordsOf(other: String): Boolean = " ${plain(this)} ".contains(" ${plain(other)} ")
@@ -58,18 +66,25 @@ internal class TagNameCheck {
         return known.getOrPut(read to listed) { judge(read, listed) }
     }
 
+    /** Whether [read] says enough to be sure of the same product on another label. A brand alone may be on several. */
+    fun isWhole(read: String, listed: String): Boolean =
+        fit(read, listed) != NameFit.OTHER && read.isNotBlank() && names.difference(listed, read).onlyWanted.isEmpty()
+
     private fun judge(read: String, listed: String): NameFit {
         val difference = names.difference(listed, read)
         val more = difference.onlyRead.filter { isWord(it) }
         return when {
             difference.contradict -> NameFit.OTHER
+            // "Tesco baked beans" are not Heinz.
+            difference.alsoRead.any { it in SHOPS } && difference.onlyWanted.isNotEmpty() -> NameFit.OTHER
             more.isEmpty() -> if (difference.onlyWanted.isEmpty() && difference.alsoRead.any(::isWord)) NameFit.OWN else NameFit.LISTED
             difference.readShare == 0.0 -> NameFit.OTHER
             difference.onlyWanted.isEmpty() -> NameFit.OWN
             // "Tomato soup" and "tomato ketchup": each has something the other should have had.
-            more.any(::isGrocery) && difference.onlyWanted.any(::isGrocery) -> NameFit.OTHER
-            // "Tayto cheese and onion" and "cheese and onion crisps".
-            difference.onlyWanted.all(names::isForm) && min(difference.readShare, difference.wantedShare) >= 0.5 -> NameFit.OWN
+            more.any(::isGrocery) -> NameFit.OTHER
+            // "Tayto cheese and onion" and "cheese and onion crisps", but not "Avonmore custard" and "Avonmore milk".
+            difference.onlyWanted.singleOrNull()?.let(names::isForm) == true && difference.shared.any { isGrocery(it) || names.isForm(it) } &&
+                min(difference.readShare, difference.wantedShare) >= 0.5 -> NameFit.OWN
             else -> NameFit.OTHER
         }
     }
@@ -91,6 +106,7 @@ internal fun ShelfTag.with(product: ListedProduct, fit: NameFit): ShelfTag {
     val sizeDiffers = size != null && product.size != null && !isSameAmount(size, product.size)
     return copy(
         name = if (fit == NameFit.LISTED) product.name else name,
+        readAs = if (fit == NameFit.LISTED) name else null,
         size = size ?: listed,
         quality = if (unitPriceDiffers || sizeDiffers) ReadQuality.DOUBTFUL else if (isBare) ReadQuality.GOOD else quality,
         isBare = false,
@@ -107,13 +123,13 @@ private fun isSameAmount(a: PackSize, b: PackSize): Boolean {
 
 /**
  * [tags] with what the list knows about their barcodes. [products] holds null for a barcode that is not listed. Labels that read the
- * same are for the same product, so one whose barcode was not read shares that of another.
+ * same are for the same product, so one whose barcode was not read shares that of another, if they read as the whole name.
  */
 fun withProducts(tags: List<ShelfTag>, products: Map<ShelfTag, ListedProduct?>): List<ShelfTag> {
     val names = TagNameCheck()
     return tags.map { tag ->
         val product = if (tag in products) products[tag]
-        else products.entries.firstOrNull { it.value != null && ShelfComparer.isRepeat(it.key, tag) }?.value
+        else products.entries.firstOrNull { (key, it) -> it != null && ShelfComparer.isRepeat(key, tag) && names.isWhole(tag.name, it.name) }?.value
         product?.let { tag.with(it, names.fit(tag.name, it.name)) } ?: tag
     }
 }

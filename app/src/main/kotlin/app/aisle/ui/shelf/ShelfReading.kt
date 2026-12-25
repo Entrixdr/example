@@ -115,7 +115,9 @@ suspend fun readTwice(photo: PhotoText): PhotoTags {
     val full = photo.read(1.0)
     val scale = secondScale(full)
     val tags = ShelfTagParser.parse(full)
-    val again = ShelfTagParser.parse(photo.read(scale)).map { it.copy(box = it.box.dividedBy(scale)) }
+    val again = ShelfTagParser.parse(photo.read(scale)).map { tag ->
+        tag.copy(box = tag.box.dividedBy(scale), print = tag.print?.map { it.dividedBy(scale) })
+    }
     val tracker = ShelfTracker(needed = 2, window = 2)
     tracker.add(again)
     val sure = tracker.add(tags)

@@ -58,7 +58,7 @@ class TagBarcodesTest {
     }
 
     @Test fun `a barcode right beside or right below belongs to the tag`() {
-        assertEquals(mapOf(250L to CUSTARD), joined(listOf(price), barcode(290, 120, 400, 160)))
+        assertEquals(mapOf(250L to CUSTARD), joined(listOf(price), barcode(284, 120, 400, 160)))
         assertEquals(mapOf(250L to CUSTARD), joined(listOf(price), barcode(120, 180, 240, 210)))
     }
 
@@ -70,8 +70,8 @@ class TagBarcodesTest {
 
     @Test fun `distances grow with the tag`() {
         fun OcrBox.times(by: Int) = OcrBox(left * by, top * by, right * by, bottom * by)
-        val near = barcode(290, 170, 400, 200)
-        val far = barcode(420, 170, 540, 200)
+        val near = barcode(280, 170, 400, 200)
+        val far = barcode(300, 170, 420, 200)
         for (by in 1..4) {
             val tag = price.copy(box = price.box.times(by))
             assertEquals("$by", 1, joined(listOf(tag), near.copy(box = near.box.times(by))).size)
