@@ -46,6 +46,15 @@ internal class TagPage(val frame: OcrFrame) {
     val words: List<Word> = lines.flatten()
     val phrases: List<Phrase> = lines.flatMap(::phrasesOf)
 
+    /** What stands level with a row of prices. */
+    class Band(val lines: List<List<Word>>, val phrases: List<Phrase>)
+
+    private val bands = HashMap<Pair<Double, Double>, Band>()
+
+    fun band(top: Double, bottom: Double): Band = bands.getOrPut(top to bottom) {
+        Band(lines.filter { line -> line.any { it.place.centerY in top..bottom } }, phrases.filter { p -> p.words.any { it.place.centerY in top..bottom } })
+    }
+
     private fun wordsOf(line: OcrLine, number: Int): List<Word> =
         (line.words.ifEmpty { splitEvenly(line) })
             .filter { it.text.isNotBlank() && !isVertical(it) }
@@ -63,7 +72,7 @@ internal class TagPage(val frame: OcrFrame) {
 
     private fun splitEvenly(line: OcrLine): List<OcrWord> {
         val perChar = line.box.width.toDouble() / max(1, line.text.length)
-        return Regex("\\S+").findAll(line.text).map { m ->
+        return wordPattern.findAll(line.text).map { m ->
             val left = line.box.left + (m.range.first * perChar).toInt()
             val right = line.box.left + ((m.range.last + 1) * perChar).toInt()
             OcrWord(m.value, OcrBox(left, line.box.top, right, line.box.bottom))
@@ -83,6 +92,7 @@ internal class TagPage(val frame: OcrFrame) {
     }
 
     private companion object {
+        private val wordPattern = Regex("\\S+")
         fun shelfSlope(lines: List<OcrLine>): Double {
             val slopes = lines.mapNotNull { line ->
                 val first = line.words.minByOrNull { it.box.left }?.box ?: return@mapNotNull null

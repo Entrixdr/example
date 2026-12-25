@@ -7,7 +7,7 @@ import org.junit.Test
 /** What the parser makes of real photos, compared with what a person reads on them. */
 class ShelfTagFixtureTest {
     private val scores = TagTruth.photos.sorted().map(TagTruth::score)
-    private val british = scores.filter { "_uk" in it.photo }
+    private val british = scores.filter { "_uk" in it.photo || it.photo in setOf("tag_12376_0", "tag_12710_0") }
 
     @Test fun `no certain price is wrong on any photo`() {
         for (s in scores) assertEquals(s.photo, 0, s.wrongGood)
@@ -41,8 +41,8 @@ class ShelfTagFixtureTest {
     }
 
     @Test fun `most readable tags are found`() {
-        assertEquals("14 of 16", "${british.sumOf { it.found }} of ${british.sumOf { it.counted }}")
-        assertEquals("60 of 76", (scores - british.toSet()).let { all -> "${all.sumOf { it.found }} of ${all.sumOf { it.counted }}" })
+        assertEquals("19 of 21", "${british.sumOf { it.found }} of ${british.sumOf { it.counted }}")
+        assertEquals("55 of 71", (scores - british.toSet()).let { all -> "${all.sumOf { it.found }} of ${all.sumOf { it.counted }}" })
     }
 
     @Test fun `most names are at least half right`() {

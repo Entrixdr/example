@@ -37,6 +37,16 @@ object SizeParser {
     private val timesWithoutCount = Regex("(?<!\\d)(?<!\\d\\s)(?<![A-Z])[X×]\\s*$")
     private val rejectBefore = Regex("(?:[$€£/]|\\bPER|\\bPAR|\\bPRO)\\s*$")
     private val ouncesAfter = Regex("^\\.?\\s*($AMOUNT)\\s*(?:OZS?|OUNCES?)$UNIT_END")
+    private val zeroZ = Regex("(?<=\\d\\s?)0Z(?![A-Z0-9])")
+    private val zeroTwo = Regex("(?<=\\d\\.\\d\\s)02(?![A-Z0-9.,])")
+    private val zeroZAfterWord = Regex("(?<=(?:PER|FL\\.?)\\s?)0Z(?![A-Z0-9])")
+    private val letterBeforePoint = Regex("(?<![A-Z0-9])O(?=[.,]\\d)")
+    private val britishCount = Regex("(?<![\\dA-Z.,$€£/-])(\\d{1,3})'?S(?![A-Z0-9])")
+    private val startsWithFraction = Regex("^\\d/\\d.*")
+    private val fraction = Regex("(?:(\\d+)[ -])?(\\d)/(\\d)")
+    private val leadingZero = Regex("0\\d+")
+    private val thousandsAmount = Regex("[1-9]\\d{0,2}(,\\d{3})+")
+    private val spacesAndPoints = Regex("[\\s.]")
 
     private val unitPricePattern = Regex(
         "(?<![\\d.,/-])([$€£S]\\s*)?(\\d*[.,]\\d+|\\d+)\\s*(¢|CENTS?|C(?![A-Z])|P(?![A-Z])|€|\\$|£|EUR)?" +
@@ -102,12 +112,12 @@ object SizeParser {
         .replace(lettersInNumber) { m ->
             if (m.value.none { it.isDigit() }) m.value else m.value.replace('O', '0').replace('I', '1').replace('L', '1')
         }
-        .replace(Regex("(?<=\\d\\s?)0Z(?![A-Z0-9])"), "OZ")
-        .replace(Regex("(?<=\\d\\.\\d\\s)02(?![A-Z0-9.,])"), "OZ")
-        .replace(Regex("(?<=(?:PER|FL\\.?)\\s?)0Z(?![A-Z0-9])"), "OZ")
-        .replace(Regex("(?<![A-Z0-9])O(?=[.,]\\d)"), "0")
+        .replace(zeroZ, "OZ")
+        .replace(zeroTwo, "OZ")
+        .replace(zeroZAfterWord, "OZ")
+        .replace(letterBeforePoint, "0")
         // "24s": how British packs state a count.
-        .replace(Regex("(?<![\\dA-Z.,$€£/-])(\\d{1,3})'?S(?![A-Z0-9])"), "$1 PACK")
+        .replace(britishCount, "$1 PACK")
 
     private fun withPlainFractions(text: String): String =
         if (text.none { it in fractions }) text
@@ -115,7 +125,7 @@ object SizeParser {
 
     private fun withoutSinglePackPrefix(text: String): String =
         casePrefix.replace(text) { m ->
-            val isFraction = text.substring(m.range.last + 1).matches(Regex("^\\d/\\d.*"))
+            val isFraction = text.substring(m.range.last + 1).matches(startsWithFraction)
             if (m.groupValues[1] == "1" && !isFraction && !text.precededByDigit(m.range.first)) "" else m.value
         }
 
@@ -142,20 +152,20 @@ object SizeParser {
     }
 
     private fun amountOf(text: String): Double? {
-        val fraction = Regex("(?:(\\d+)[ -])?(\\d)/(\\d)").matchEntire(text)
-        if (fraction != null) {
-            val top = fraction.groupValues[2].toInt()
-            val bottom = fraction.groupValues[3].toInt()
+        val parts = fraction.matchEntire(text)
+        if (parts != null) {
+            val top = parts.groupValues[2].toInt()
+            val bottom = parts.groupValues[3].toInt()
             if (top == 0 || top >= bottom || bottom !in setOf(2, 3, 4, 8) || (top % 2 == 0 && bottom % 2 == 0)) return null
-            return (fraction.groupValues[1].toDoubleOrNull() ?: 0.0) + top.toDouble() / bottom
+            return (parts.groupValues[1].toDoubleOrNull() ?: 0.0) + top.toDouble() / bottom
         }
         // "081 OZ" has lost its point.
-        if (Regex("0\\d+").matches(text)) return null
-        val thousands = Regex("[1-9]\\d{0,2}(,\\d{3})+").matches(text)
+        if (leadingZero.matches(text)) return null
+        val thousands = thousandsAmount.matches(text)
         return (if (thousands) text.replace(",", "") else text.replace(',', '.')).toDoubleOrNull()
     }
 
-    private fun unitOf(text: String): Pair<SizeUnit, Double>? = when (val t = text.replace(Regex("[\\s.]"), "")) {
+    private fun unitOf(text: String): Pair<SizeUnit, Double>? = when (val t = text.replace(spacesAndPoints, "")) {
         "OZ", "OZS", "OUNCE", "OUNCES", "WOZ", "WTOZ" -> SizeUnit.OZ to 1.0
         "FLOZ", "FLZ", "FZ" -> SizeUnit.FL_OZ to 1.0
         "CL" -> SizeUnit.ML to 10.0

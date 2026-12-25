@@ -133,7 +133,7 @@ internal class TagAmounts(private val page: TagPage) {
             // "721pS 100 ml": the "per" was swallowed by the sign for pence.
             for (i in 0 until line.size - 2) {
                 val m = pencePattern.matchEntire(line[i].upper)
-                val hundred = Regex("[1IL][0O]{2}").matches(line[i + 1].upper)
+                val hundred = hundredWord.matches(line[i + 1].upper)
                 val unit = perUnitOf(line[i + 2].upper)?.takeIf { it.first == SizeUnit.G || it.first == SizeUnit.ML }
                 val words = line.subList(i, i + 3)
                 if (m == null || !hundred || unit == null || words.any { it in used }) continue
@@ -204,7 +204,7 @@ internal class TagAmounts(private val page: TagPage) {
     private fun perUnit(rest: String, following: List<Word>): Pair<UnitPrice?, List<Word>> {
         for (count in 0..following.size) {
             val words = following.take(count)
-            val text = (listOf(rest) + words.map { it.upper }).joinToString(" ").trim().replace(Regex("^[IL](?=00)"), "1")
+            val text = (listOf(rest) + words.map { it.upper }).joinToString(" ").trim().replace(letterForOne, "1")
             val m = perUnitPattern.matchEntire(text) ?: continue
             val per = m.groupValues[1].toDoubleOrNull() ?: 1.0
             val (unit, factor) = perUnitOf(m.groupValues[2]) ?: continue
@@ -215,18 +215,18 @@ internal class TagAmounts(private val page: TagPage) {
     }
 
     private fun perUnitOf(text: String): Pair<SizeUnit, Double>? = when {
-        Regex("F.*").matches(text) -> SizeUnit.FL_OZ to 1.0
-        Regex("W?[0OQ][Z2]?|W[0O].*|[0O]UN.*").matches(text) -> SizeUnit.OZ to 1.0
+        fluidOunces.matches(text) -> SizeUnit.FL_OZ to 1.0
+        ounces.matches(text) -> SizeUnit.OZ to 1.0
         text == "CL" -> SizeUnit.ML to 10.0
-        Regex("C[A-Z0-9]?|COUNT|EA|EACH|[I1]TEM|ROLL|SHEETS?|TABLETS?").matches(text) -> SizeUnit.COUNT to 1.0
-        Regex("LB|L8|1B|POUND").matches(text) -> SizeUnit.LB to 1.0
+        pieces.matches(text) -> SizeUnit.COUNT to 1.0
+        pounds.matches(text) -> SizeUnit.LB to 1.0
         text.startsWith("K") -> SizeUnit.KG to 1.0
         text.startsWith("GAL") -> SizeUnit.GAL to 1.0
-        Regex("G|GM|GR|GRAMS?").matches(text) -> SizeUnit.G to 1.0
+        grams.matches(text) -> SizeUnit.G to 1.0
         text.startsWith("M") -> SizeUnit.ML to 1.0
-        Regex("PT|PINT").matches(text) -> SizeUnit.ML to SizeParser.BRITISH_PINT_ML
-        Regex("QT|QUART").matches(text) -> SizeUnit.QT to 1.0
-        Regex("L|LT|LTR|LIT(RE|ER)").matches(text) -> SizeUnit.L to 1.0
+        pints.matches(text) -> SizeUnit.ML to SizeParser.BRITISH_PINT_ML
+        quarts.matches(text) -> SizeUnit.QT to 1.0
+        litres.matches(text) -> SizeUnit.L to 1.0
         else -> null
     }
 
@@ -262,7 +262,7 @@ internal class TagAmounts(private val page: TagPage) {
                 if (!amount.dollars && bare.toDouble() <= 1000) add(bare.toDouble() / 10)
                 if (!amount.dollars && !amount.cents && bare.length in 3..4) add(bare.dropLast(1).toDouble() / 10)
             }.map { unit.copy(cents = it) },
-            perItem = words.any { Regex("(?:[PD][EF]R)?[I1]TEM").matches(it.upper) },
+            perItem = words.any { perItemWord.matches(it.upper) },
         )
     }
 
@@ -272,7 +272,7 @@ internal class TagAmounts(private val page: TagPage) {
         val out = mutableListOf<SaveReading>()
         for ((i, word) in line.withIndex()) {
             val glued = Regex("SAVES?[$€£S]?(\\d+(?:[.,]\\d+)?)([¢CEP])?").matchEntire(word.upper)
-            if (glued == null && !Regex("SAVES?|SAVINGS?|SPARE|ECONOMISEZ").matches(word.upper)) continue
+            if (glued == null && !saveWord.matches(word.upper)) continue
             val words = listOf(word) + if (glued != null) emptyList() else line.drop(i + 1).take(1)
             used += words
             val text = glued?.let { it.groupValues[1] + it.groupValues[2] } ?: words.last().upper.takeIf { words.size > 1 } ?: continue
@@ -291,7 +291,7 @@ internal class TagAmounts(private val page: TagPage) {
     private fun findSizes(): List<SizeReading> {
         val out = mutableListOf<SizeReading>()
         for (line in page.lines) {
-            val isPackage = line.any { Regex("N[E3]T.?|WT\\.?|NETWT.*").matches(it.upper) } || line.any { it.text.startsWith("(") }
+            val isPackage = line.any { netWeight.matches(it.upper) } || line.any { it.text.startsWith("(") }
             if (isPackage) continue
             for (j in line.indices) {
                 if (line[j] in used || !sizeUnitEnd.containsMatchIn(SizeParser.normalize(unitText(line, j)))) continue
@@ -351,7 +351,7 @@ internal class TagAmounts(private val page: TagPage) {
         return found.map { size ->
             val text = size.words.joinToString("") { it.text }
             val glued = common.any { text.startsWith(it) && text.getOrNull(it.length)?.let { c -> c.isDigit() || c in ".," } == true }
-            val lostPoint = haveDecimals && Regex("(?:.*1)?-\\d{2,}\\D.*|1-\\d{2,}").containsMatchIn(size.words.first().text)
+            val lostPoint = haveDecimals && dashForPoint.containsMatchIn(size.words.first().text)
             when {
                 glued -> SizeReading(null, null, emptyList(), size.words)
                 lostPoint -> SizeReading(null, size.printed ?: size.afterDash, size.shifted, size.words)
@@ -384,11 +384,11 @@ internal class TagAmounts(private val page: TagPage) {
         // "2 FOR" printed beside or above a large amount.
         for (line in page.lines) {
             for (i in line.indices) {
-                val words = if (Regex("\\d{1,2}F[O0]R").matches(line[i].upper)) listOf(line[i])
-                else line.subList(i, min(line.size, i + 2)).takeIf { it.size == 2 && Regex("\\d{1,2} F[O0]R").matches(it[0].upper + " " + it[1].upper) }
+                val words = if (countFor.matches(line[i].upper)) listOf(line[i])
+                else line.subList(i, min(line.size, i + 2)).takeIf { it.size == 2 && countThenFor.matches(it[0].upper + " " + it[1].upper) }
                 if (words == null || words.any { it in used }) continue
                 val place = words.map { it.place }.reduce(Place::plus)
-                val amount = page.words.filter { it !in used && Regex("[$€£S]?\\d{1,4}(?:[.,]\\d{2})?").matches(it.upper) && it !in words }
+                val amount = page.words.filter { it !in used && offerAmount.matches(it.upper) && it !in words }
                     .filter {
                         (it.place.left - place.right in -place.height..it.place.height * 1.5 && it.place.overlapY(place) > 0) ||
                             (it.place.top - place.bottom in -place.height * 0.5..place.height * 1.5 && it.place.overlapX(place) > 0)
@@ -445,17 +445,17 @@ internal class TagAmounts(private val page: TagPage) {
                 else -> unsigned(word, cents, slipped = whole.drop(1).toLong() * 100 + rest.toLong())
             }
         }
-        Regex("(\\d{1,2})[P¢]").matchEntire(text)?.let {
+        centsPrice.matchEntire(text)?.let {
             return Amount(it.groupValues[1].toLong(), PriceForm.CENTS, listOf(word)).takeIf { a -> a.cents > 0 }
         }
-        Regex("[$€£]([1-9]\\d{2,3})").matchEntire(text)?.let {
+        signedPrice.matchEntire(text)?.let {
             return Amount(it.groupValues[1].toLong(), PriceForm.SIGNED, listOf(word))
         }
-        Regex("[$€£]([1-9]\\d?)").matchEntire(text)?.let {
+        wholePrice.matchEntire(text)?.let {
             return Amount(it.groupValues[1].toLong() * 100, PriceForm.WHOLE, listOf(word))
         }
         // "3-50" is how handwritten signs put it.
-        Regex("S?([1-9]\\d{0,1})-?(\\d{2})").matchEntire(text)?.let {
+        barePrice.matchEntire(text)?.let {
             if (word.place.height >= textHeight * 1.5) return Amount((it.groupValues[1] + it.groupValues[2]).toLong(), PriceForm.BARE, listOf(word))
         }
         return null
@@ -479,13 +479,13 @@ internal class TagAmounts(private val page: TagPage) {
 
     /** "10" with a smaller "99" at its shoulder. */
     private fun raised(units: Word): Amount? {
-        val m = Regex("([$€£S]?)([1-9]?\\d)([.,€])?").matchEntire(units.upper) ?: return null
+        val m = raisedUnits.matchEntire(units.upper) ?: return null
         val at = units.place
         val sign = if (m.groupValues[1].isNotEmpty()) null else page.words.firstOrNull {
             it.text in listOf("$", "€", "£") && at.left - it.place.right in -at.height * 0.2..at.height * 0.5 && it.place.overlapY(at) > 0
         }
         val cents = page.words.filter { w ->
-            w !== units && w !in used && Regex("\\d{2}(?:EA)?").matches(w.upper) &&
+            w !== units && w !in used && raisedCents.matches(w.upper) &&
                 w.place.height in at.height * 0.3..at.height * 0.88 &&
                 w.place.left - at.right in -at.height * 0.25..at.height * 0.5 &&
                 w.place.top > at.top - at.height * 0.25 && w.place.bottom < at.bottom + at.height * 0.15
@@ -535,6 +535,29 @@ internal class TagAmounts(private val page: TagPage) {
         private val pencePattern = Regex("(\\d[\\d.,]*)[P¢][A-Z]{0,3}")
         private val caseCounted = Regex("(?<!\\d)(\\d{1,2}) ?1-([.\\d]+)")
         private val fractionalCents = Regex("\\d{1,2}[.,]\\d[¢ce]|\\d{3}¢")
+        private val letterForOne = Regex("^[IL](?=00)")
+        private val fluidOunces = Regex("F.*")
+        private val ounces = Regex("W?[0OQ][Z2]?|W[0O].*|[0O]UN.*")
+        private val pieces = Regex("C[A-Z0-9]?|COUNT|EA|EACH|[I1]TEM|ROLL|SHEETS?|TABLETS?")
+        private val pounds = Regex("LB|L8|1B|POUND")
+        private val grams = Regex("G|GM|GR|GRAMS?")
+        private val pints = Regex("PT|PINT")
+        private val quarts = Regex("QT|QUART")
+        private val litres = Regex("L|LT|LTR|LIT(RE|ER)")
+        private val perItemWord = Regex("(?:[PD][EF]R)?[I1]TEM")
+        private val hundredWord = Regex("[1IL][0O]{2}")
+        private val saveWord = Regex("SAVES?|SAVINGS?|SPARE|ECONOMISEZ")
+        private val netWeight = Regex("N[E3]T.?|WT\\.?|NETWT.*")
+        private val dashForPoint = Regex("(?:.*1)?-\\d{2,}\\D.*|1-\\d{2,}")
+        private val countFor = Regex("\\d{1,2}F[O0]R")
+        private val countThenFor = Regex("\\d{1,2} F[O0]R")
+        private val offerAmount = Regex("[$€£S]?\\d{1,4}(?:[.,]\\d{2})?")
+        private val centsPrice = Regex("(\\d{1,2})[P¢]")
+        private val signedPrice = Regex("[$€£]([1-9]\\d{2,3})")
+        private val wholePrice = Regex("[$€£]([1-9]\\d?)")
+        private val barePrice = Regex("S?([1-9]\\d{0,1})-?(\\d{2})")
+        private val raisedCents = Regex("\\d{2}(?:EA)?")
+        private val raisedUnits = Regex("([$€£S]?)([1-9]?\\d)([.,€])?")
         private val rawAmountPattern = Regex("([$€£Ss]?)([\\dOo]*[.,]?[\\dOo]+)([¢ceCEpP€£$,;]?)")
         private val perUnitPattern = Regex("(?:(\\d{2,4}|[1-9])\\s*(?=[A-Z]|0[Z2]))?([A-Z0][A-Z0-9]*(?: OZ)?)\\.?")
         val unitPriceTitle = Regex("UN[A-Z]T\\s*PR|PRICE PER|[NMI][ITL]{1,2}\\s*PR[IL1][CO]")

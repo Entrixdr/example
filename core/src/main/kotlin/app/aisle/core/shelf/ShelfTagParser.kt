@@ -48,6 +48,7 @@ private val uncertainForms = setOf(PriceForm.BARE, PriceForm.WHOLE, PriceForm.UN
 
 /** Print this much smaller than the price is not another price, unless a word says so. */
 private const val SMALL_PRINT = 0.55
+private val cutOffNumber = Regex("[$€£S]?[\\d.,]{2,5}")
 
 private fun onOneLevel(a: Amount, b: Amount) = abs(a.place.centerY - b.place.centerY) < max(a.height, b.height) * 0.6
 
@@ -215,7 +216,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     /** Large numbers that lost digits to the photo's edge or a neighbour: no price, but proof of another tag. */
     private fun cutOffNumbers(anchors: List<Anchor>): List<Anchor> {
         return page.words.filter { w ->
-            !amounts.explains(w) && w.digits >= 1 && Regex("[$€£S]?[\\d.,]{2,5}").matches(w.upper) && anchors.any {
+            !amounts.explains(w) && w.digits >= 1 && cutOffNumber.matches(w.upper) && anchors.any {
                 w.place.height > it.height * 0.75 && abs(w.place.centerY - it.place.centerY) < it.height
             }
         }.map { Anchor(it.place, null) }
@@ -252,13 +253,25 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         )
     }
 
+    /** What stands level with one price. The splits of a row differ only in where the tag begins and ends sideways. */
+    private inner class Level(region: Region) {
+        private fun <T> List<T>.level(region: Region, words: (T) -> List<Word>) = filter { item -> words(item).all { it.place.centerY in region.top..region.bottom } }
+        val prices = amounts.prices.level(region) { it.words }
+        val sizes = amounts.sizes.level(region) { it.words }
+        val unitPrices = amounts.unitPrices.level(region) { it.words }
+        val saves = amounts.saves.level(region) { it.words }
+    }
+
+    private val levels = HashMap<Anchor, Level>()
+
     private fun interpret(region: Region): Interpretation? {
         val main = region.anchor.amount ?: return null
-        val (near, far) = amounts.prices.filter { it !== main && it !in settled && region.has(it.words) && (partOf[it] === main || it.height <= main.height * 1.15) }
+        val level = levels.getOrPut(region.anchor) { Level(region) }
+        val (near, far) = level.prices.filter { it !== main && it !in settled && region.has(it.words) && (partOf[it] === main || it.height <= main.height * 1.15) }
             .partition { partOf[it] === main || abs(it.place.centerX - main.place.centerX) < main.height * 3.2 }
-        val sizes = amounts.sizes.filter { region.has(it.words) }
-        val (repeats, units) = amounts.unitPrices.filter { region.has(it.words) }.partition { it.perItem }
-        val saves = amounts.saves.filter { region.has(it.words) }
+        val sizes = level.sizes.filter { region.has(it.words) }
+        val (repeats, units) = level.unitPrices.filter { region.has(it.words) }.partition { it.perItem }
+        val saves = level.saves.filter { region.has(it.words) }
         val name = names.read(region, taken, sizes)
         // "19.00" in small print is 19.0¢ with its sign read as a digit.
         val inCents = near.filter { it.height < main.height * 0.65 && it.form == PriceForm.POINT && !it.hasSign && partOf[it] !== main }
@@ -322,7 +335,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     /** Four or more left-aligned lines that start right of the price are the next tag, even if its own price is hidden. */
     private fun hasColumnBeyond(region: Region): Boolean {
         val h = region.anchor.height
-        val starts = page.phrases.filter { it.place.left > region.anchor.place.right && region.holds(it.words.first().place) }.map { it.place.left }
+        val starts = page.band(region.top, region.bottom).phrases.filter { it.place.left > region.anchor.place.right && region.holds(it.words.first().place) }.map { it.place.left }
         return starts.any { a -> starts.count { b -> abs(a - b) < h * 0.2 } >= 4 }
     }
 

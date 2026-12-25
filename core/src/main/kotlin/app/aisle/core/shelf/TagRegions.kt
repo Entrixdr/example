@@ -118,11 +118,11 @@ internal class TagRegions(private val page: TagPage, private val score: (Region)
                 (p.place.left - shift) to (p.place.right - shift)
             }.filter { it.second > from && it.first < to }
             val edges = (spans.flatMap { listOf(it.first, it.second) }.filter { it > from && it < to } + from + to).distinct().sorted()
-            edges.zipWithNext { a, b ->
+            edges.zipWithNext().filter { (a, b) -> b - a > height * 0.12 }.map { (a, b) ->
                 val middle = (a + b) / 2
                 Cut(middle, lean, level, b - a, spans.count { it.first < middle && it.second > middle })
             }
-        }.filter { it.width > height * 0.12 }
+        }
         val kept = mutableListOf<Cut>()
         for (cut in found.sortedByDescending { min(it.width / height, 2.0) - it.crossed * 3 - abs(it.lean) }) {
             if (kept.size >= MAX_CUTS) break
