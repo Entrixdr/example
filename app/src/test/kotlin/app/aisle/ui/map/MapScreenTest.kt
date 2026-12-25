@@ -147,4 +147,18 @@ class MapScreenTest {
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(activity).nextStartedActivity.action)
         assertFalse(isTracking())
     }
+
+    @Test
+    fun `closing the question without an answer does not send anyone to the settings`() {
+        open()
+        shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(ACTIVITY_RECOGNITION, false)
+        tap(hasText("Shape"))
+        tap(hasText("Turn on step tracking"))
+        answer(isAllowed = false)
+        tap(hasText("Ask again"))
+        // Asked twice and nothing came of it either time: then it was refused for good before.
+        answer(isAllowed = false)
+        await(hasText("Open the phone’s settings"))
+        assertFalse(isTracking())
+    }
 }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +70,11 @@ fun MapScreen(container: AppContainer, nav: AisleNav) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activity = LocalActivity.current
+    // Android only says that it will not ask again. That is also so before the first answer, and closing the question is none.
+    var wasAsked by rememberSaveable { mutableStateOf(false) }
     val question = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
-        model.answered(canAskAgain = activity != null && isWorthAsking(activity))
+        model.answered(canAskAgain = !wasAsked || isWorthAsking(activity))
+        wasAsked = true
     }
     LifecycleResumeEffect(model) {
         model.lookAtPermission()
@@ -84,7 +88,10 @@ fun MapScreen(container: AppContainer, nav: AisleNav) {
             putBack = model::putBack,
             add = model::add,
             stopTracking = model::stopTracking,
-            turnOnTracking = { if (questions.isEmpty()) model.answered(canAskAgain = false) else question.launch(questions) },
+            turnOnTracking = {
+                if (isWorthAsking(activity)) wasAsked = true
+                if (questions.isEmpty()) model.answered(canAskAgain = false) else question.launch(questions)
+            },
             openPhoneSettings = { openAppSettings(context) },
             scanShelf = nav::toShelf,
             openList = nav::toList,
@@ -100,7 +107,7 @@ private val questions: Array<String> = listOfNotNull(
     Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
 ).toTypedArray()
 
-private fun isWorthAsking(activity: android.app.Activity) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+private fun isWorthAsking(activity: android.app.Activity?) = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && activity != null &&
     ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACTIVITY_RECOGNITION)
 
 private fun openAppSettings(context: Context) = try {
