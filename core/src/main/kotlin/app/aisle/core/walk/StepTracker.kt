@@ -19,8 +19,7 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
     private var startsWithStep = false
     private val direction = WalkingDirection()
 
-    private var lastHeading: Double? = null
-    private var turnedRadians = 0.0
+    private val headingDoubt = DriftModel.Heading()
     private var blindSteps = 0
 
     private var newestAt = 0L
@@ -89,11 +88,8 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
             if (index == points.size) direction.correction(reading.radians)?.let(::turnBack)
             dx = stepLengthMetres * cos(reading.radians)
             dy = stepLengthMetres * sin(reading.radians)
-            lastHeading?.let { turnedRadians += max(0.0, abs(foldAngle(reading.radians - it)) - SWAY) }
-            lastHeading = reading.radians
-            val minutes = (at - points[0].atMillis) / 60_000.0
-            val heading = DriftModel.headingVariance(minutes, turnedRadians) + reading.variance
-            variance = DriftModel.walked(stepLengthMetres, heading)
+            val doubt = headingDoubt.variance((at - points[0].atMillis) / 60_000.0, reading.radians) + reading.variance
+            variance = DriftModel.walked(stepLengthMetres, doubt)
         }
 
         val from = points[index - 1]
@@ -144,8 +140,5 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
         const val STEP_MILLIS = 400L
         const val PAUSED_MILLIS = 1_000L
         const val LONGEST_STRIDE_MILLIS = 1_400L
-
-        /** Radians of turning from one step to the next that is still walking straight. */
-        const val SWAY = 0.1
     }
 }
