@@ -100,6 +100,9 @@ class CheckViewModelTest {
                 watching.launch { model.state.collect {} }
             }
 
+    /** As Android does before it opens the page again. */
+    private fun close(model: CheckViewModel) = runBlocking { model.viewModelScope.coroutineContext.job.cancelAndJoin() }
+
     private inline fun <reified T : CheckView> CheckViewModel.await(crossinline what: (T) -> Boolean = { true }): T = runBlocking {
         try {
             withTimeout(5_000) { state.first { s -> s.view.let { it is T && what(it) } }.view as T }
@@ -334,15 +337,19 @@ class CheckViewModelTest {
         val model = open(saved = saved)
         model.openTyping()
         model.type("50001")
+        close(model)
         val again = open(saved = saved)
         assertTrue(again.await<CheckView.Scan>().isTyping)
         assertEquals("50001", again.typed)
 
         again.closeTyping()
         again.scan(BISCUITS)
-        assertEquals("Contains milk", open(saved = saved).await<CheckView.Result>().diet!!.headline)
-        again.openCompare()
-        again.sortBy(RankBy.LEAST_ARTIFICIAL)
+        close(again)
+        val third = open(saved = saved)
+        assertEquals("Contains milk", third.await<CheckView.Result>().diet!!.headline)
+        third.openCompare()
+        third.sortBy(RankBy.LEAST_ARTIFICIAL)
+        close(third)
         assertEquals(RankBy.LEAST_ARTIFICIAL, open(saved = saved).await<CheckView.Compare>().by)
     }
 
