@@ -1,0 +1,364 @@
+package app.aisle.ui.shelf
+
+import android.app.Application
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.lifecycle.SavedStateHandle
+import app.aisle.core.MultiBuy
+import app.aisle.core.OcrBox
+import app.aisle.core.OcrFrame
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class)
+class ShelfViewModelTest {
+    @get:Rule val rig = ViewModelRig()
+
+    /** The picture fills a view of its own size, moved by 10 to tell the two apart. */
+    private val onScreen = object : OnScreen {
+        override fun map(box: OcrBox) = Rect(box.left + 10f, box.top + 10f, box.right + 10f, box.bottom + 10f)
+        override fun shows(box: OcrBox) = box.centerX in 0..1200
+    }
+    private val nothing = Page().text("Aisle 4", 10, 10, 30).frame()
+
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = rig.start(ShelfViewModel(rig.shopping, rig.map, saved, clock = { rig.now }))
+
+    private suspend fun ShelfViewModel.see(frame: OcrFrame, times: Int = 1) = repeat(times) {
+        rig.now += 250
+        onFrame(frame, onScreen)
+    }
+
+    private val ShelfViewModel.rows get() = state.value.results.rows
+
+    private fun mark(vm: ShelfViewModel, name: String) = vm.rows.first { name in it.name }.mark
+
+    @Test fun `no price shows before it was read three times`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(), 2)
+        assertTrue(vm.state.value.results.isEmpty)
+        assertEquals(ShelfHelp.MOVE_CLOSER, vm.state.value.help)
+        vm.see(jamShelf())
+        assertEquals(listOf(160L, 189L, 220L), vm.rows.map { it.priceCents })
+        assertEquals(listOf(RowNote.BEST, RowNote.NONE, RowNote.NONE), vm.rows.map { it.note })
+        assertNull(vm.state.value.help)
+    }
+
+    @Test fun `each result is outlined on the screen under the same mark`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        val outlines = vm.state.value.outlines
+        assertEquals(vm.rows.map { it.mark }, outlines.map { it.mark })
+        assertEquals(listOf(true, false, false), outlines.map { it.isBest })
+        assertTrue("the best is the middle one", outlines[0].box.left in 440f..460f)
+    }
+
+    @Test fun `tags beyond the edge of the view are left out`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(dx = 300), 4)
+        assertEquals(listOf(160L, 189L), vm.rows.map { it.priceCents })
+    }
+
+    @Test fun `after six seconds without a price a photo is suggested`() = rig.run {
+        val vm = viewModel()
+        vm.see(nothing, 23)
+        assertEquals(ShelfHelp.MOVE_CLOSER, vm.state.value.help)
+        vm.see(nothing, 2)
+        assertEquals(ShelfHelp.TRY_PHOTO, vm.state.value.help)
+        vm.see(jamShelf(), 3)
+        assertNull(vm.state.value.help)
+    }
+
+    @Test fun `the list stays when the phone is lowered, until another shelf is read`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        vm.see(nothing, 20)
+        assertEquals(3, vm.rows.size)
+        assertTrue(vm.state.value.resultsAreOld)
+        assertTrue(vm.state.value.outlines.isEmpty())
+        assertEquals(ShelfHelp.MOVE_CLOSER, vm.state.value.help)
+        vm.see(Page().tag("Bleach 750ml", "£1.10", "14.7p per 100ml", left = 40).frame(), 3)
+        assertEquals(listOf(110L), vm.rows.map { it.priceCents })
+        assertFalse(vm.state.value.resultsAreOld)
+    }
+
+    @Test fun `a held list does not change until scanning goes on`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        vm.hold()
+        assertEquals(ShelfMode.HELD, vm.state.value.mode)
+        assertTrue("the picture moves on without the list", vm.state.value.outlines.isEmpty())
+        val before = vm.rows
+        vm.see(Page().tag("Bleach 750ml", "£1.10", left = 40).frame(), 10)
+        assertEquals(before, vm.rows)
+        vm.scanAgain()
+        assertEquals(ShelfMode.LIVE, vm.state.value.mode)
+        vm.see(Page().tag("Bleach 750ml", "£1.10", left = 40).frame(), 3)
+        assertEquals(listOf(110L), vm.rows.map { it.priceCents })
+    }
+
+    @Test fun `there is nothing to hold while the list is empty`() = rig.run {
+        val vm = viewModel()
+        vm.hold()
+        assertEquals(ShelfMode.LIVE, vm.state.value.mode)
+    }
+
+    @Test fun `coming back after a while starts afresh`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        rig.now += 60_000
+        vm.onShown()
+        assertTrue(vm.state.value.results.isEmpty)
+        vm.see(jamShelf(), 2)
+        assertTrue("readings from before do not count", vm.state.value.results.isEmpty)
+    }
+
+    @Test fun `turning the phone keeps the list`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        rig.now += 800
+        vm.onShown()
+        assertEquals(3, vm.rows.size)
+    }
+
+    @Test fun `card prices count once the shopper has the card`() = rig.run {
+        val shop = rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        val shelf = Page().tag("Raspberry Jam 454g", "£1.60", left = 40).tag("Apricot Jam 370g", "£2.20", left = 440)
+            .text("Clubcard Price", 440, 300, 30).text("£1.00", 440, 335, 60).frame()
+        vm.see(shelf, 4)
+        assertFalse(vm.rows.firstNotNullOf { it.card }.hasCard)
+        rig.shopping.setStoreCard(shop, true)
+        rig.until("ranking again") { vm.rows.first { it.card != null }.priceCents == 100L }
+        assertEquals("the outlines keep up", vm.rows.map { it.mark }, vm.state.value.outlines.map { it.mark })
+    }
+
+    @Test fun `adding ticks the item on the list with the price of the tag`() = rig.run {
+        rig.shopping.addStore("Shop")
+        rig.shopping.addItem("Raspberry jam", 2)
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        rig.until { rig.items().size == 1 }
+        vm.choose(mark(vm, "Raspberry"))
+        rig.until("the match") { vm.state.value.choice?.target != null }
+        assertEquals("Raspberry jam", vm.state.value.choice!!.target!!.name)
+        assertEquals("1.60", vm.state.value.choice!!.price)
+        vm.addToTrolley(vm.state.value.choice!!.target?.id)
+        rig.until("the confirmation") { vm.state.value.added != null }
+        val item = rig.items().single()
+        assertNotNull(item.pickedAtMillis)
+        assertEquals(160L, item.priceCents)
+        assertEquals(Added(1, "Raspberry jam", AddedWhere.TROLLEY, trolleyCents = 320, withoutPrice = 0), vm.state.value.added)
+        assertNull(vm.state.value.choice)
+        assertEquals("scanning goes on", ShelfMode.LIVE, vm.state.value.mode)
+    }
+
+    @Test fun `undo leaves the list as it was, remembered price included`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val id = rig.shopping.addItem("Raspberry jam", 2, priceCents = 145)
+        rig.shopping.tick(id, null)
+        rig.shopping.finishTrip(false)
+        rig.shopping.addItem("Raspberry jam", 2)
+        rig.shopping.addItem("Milk", 1, priceCents = 110, multiBuy = MultiBuy(2, 200))
+        val before = rig.items()
+        assertTrue(before[0].priceIsRemembered)
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        for (row in listOf("Raspberry", "Strawberry")) {
+            vm.choose(mark(vm, row))
+            rig.until("the list") { vm.state.value.choice!!.matches != ListMatches() }
+            if (row == "Raspberry") vm.addToTrolley(vm.state.value.choice!!.target?.id) else vm.addToTrolley(before[1].id)
+            rig.until { vm.state.value.added != null }
+            assertEquals(1, rig.items().count { it.pickedAtMillis != null })
+            vm.undoAdding()
+            rig.until { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+            assertEquals(0L, vm.state.value.added!!.trolleyCents)
+            assertEquals(before, rig.items().sortedBy { it.id })
+            vm.forgetAdded(vm.state.value.added!!.id)
+            vm.see(jamShelf(), 3)
+        }
+        vm.undoAdding()
+        assertEquals("a second undo does nothing", before, rig.items().sortedBy { it.id })
+    }
+
+    @Test fun `something not on the list goes in as new, and undo removes it with its price`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        vm.choose(mark(vm, "Raspberry"))
+        rig.until { vm.state.value.choice != null }
+        vm.setName("Raspberry jam")
+        vm.setPrice("1.50")
+        vm.addToTrolley(vm.state.value.choice!!.target?.id)
+        rig.until { vm.state.value.added != null }
+        assertEquals(listOf("Raspberry jam" to 150L), rig.items().map { it.name to it.priceCents })
+        vm.undoAdding()
+        rig.until { rig.items().isEmpty() }
+        rig.shopping.addItem("Raspberry jam")
+        assertNull("the price was forgotten", rig.items().single().priceCents)
+    }
+
+    @Test fun `the user can pick from the list or say it is something else`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val jam = rig.shopping.addItem("Raspberry jam")
+        val spread = rig.shopping.addItem("Something for toast")
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        vm.choose(mark(vm, "Raspberry"))
+        rig.until { vm.state.value.choice?.target?.id == jam }
+        vm.pickAnother()
+        assertNull(vm.state.value.choice!!.target)
+        vm.showWholeList()
+        assertEquals(listOf(spread), vm.state.value.choice!!.matches.others.map { it.id })
+        vm.addToTrolley(spread)
+        rig.until { vm.state.value.added != null }
+        assertEquals(listOf(spread), rig.items().filter { it.pickedAtMillis != null }.map { it.id })
+    }
+
+    @Test fun `add to list leaves it unticked and notes the price of what is there already`() = rig.run {
+        rig.shopping.addStore("Shop")
+        rig.shopping.addItem("Raspberry jam", 3)
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        vm.choose(mark(vm, "Raspberry"))
+        rig.until { vm.state.value.choice?.target != null }
+        vm.addToList()
+        rig.until { vm.state.value.added?.where == AddedWhere.PRICE_ON_LIST }
+        assertEquals(listOf(Triple(3, 160L, null)), rig.items().map { Triple(it.quantity, it.priceCents, it.pickedAtMillis) })
+        vm.see(jamShelf(), 3)
+        vm.choose(mark(vm, "Apricot"))
+        vm.addToList()
+        rig.until { vm.state.value.added?.where == AddedWhere.LIST }
+        assertEquals(listOf(160L, 220L), rig.items().map { it.priceCents })
+        assertTrue(rig.items().all { it.pickedAtMillis == null })
+    }
+
+    @Test fun `a price that makes no sense or a missing name stops the adding`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        rig.until { vm.state.value.choice == null }
+        vm.see(jamShelf(), 3)
+        vm.choose("1")
+        rig.until { vm.state.value.choice != null }
+        vm.setPrice("1.x")
+        vm.addToTrolley(vm.state.value.choice!!.target?.id)
+        assertTrue(vm.state.value.choice!!.priceIsUnreadable)
+        vm.setPrice("1.60")
+        assertFalse(vm.state.value.choice!!.priceIsUnreadable)
+        vm.setName(" ")
+        vm.addToTrolley(vm.state.value.choice!!.target?.id)
+        assertTrue(vm.state.value.choice!!.nameIsMissing)
+        assertTrue(rig.items().isEmpty())
+    }
+
+    @Test fun `without a shop prices are compared but nothing can be added`() = rig.run {
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        assertEquals(3, vm.rows.size)
+        vm.choose("1")
+        rig.until("knowing there is no shop") { vm.choose("1"); !vm.state.value.choice!!.hasShop }
+        vm.addToTrolley(vm.state.value.choice!!.target?.id)
+        assertFalse(vm.state.value.choice!!.isSaving)
+        rig.shopping.addStore("Shop")
+        rig.until("the shop") { vm.state.value.choice!!.hasShop }
+        vm.addToTrolley(vm.state.value.choice!!.target?.id)
+        rig.until { vm.state.value.added != null }
+    }
+
+    @Test fun `a half-made choice survives the app being killed`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val saved = SavedStateHandle()
+        val vm = viewModel(saved)
+        vm.see(jamShelf(), 3)
+        vm.choose("1")
+        vm.setPrice("1.4")
+        val again = viewModel(SavedStateHandle(mapOf("choice" to saved.get<String>("choice"))))
+        assertEquals("1.4", again.state.value.choice?.price)
+        again.dismissChoice()
+        assertNull(again.state.value.choice)
+    }
+
+    @Test fun `a photo is read at two sizes and what only one could read is doubtful`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.see(jamShelf(), 3)
+        val image = ImageBitmap(120, 100)
+        vm.takingPhoto()
+        vm.photoTaken(image)
+        assertEquals(ShelfMode.PHOTO, vm.state.value.mode)
+        assertTrue(vm.state.value.results.isEmpty)
+        val small = Page().tag("Raspberry Jam 454g", "£1.60", "35.2p per 100g", left = 440).frame()
+        vm.readPhoto { scale -> (if (scale == 1.0) jamShelf() else small).scaled(scale) }
+        assertEquals(PhotoStatus.READ, vm.state.value.photo!!.status)
+        assertEquals(listOf(false, true, true), vm.rows.map { it.note.isDoubtful })
+        assertEquals(3, vm.state.value.outlines.size)
+        assertTrue("outlines are in pixels of the photo", vm.state.value.outlines[0].box.left in 430f..450f)
+        vm.see(nothing, 30)
+        assertEquals(3, vm.rows.size)
+        vm.backToLive()
+        assertEquals(ShelfState(), vm.state.value)
+    }
+
+    @Test fun `a photo without prices or that cannot be read says so`() = rig.run {
+        val vm = viewModel()
+        vm.photoTaken(ImageBitmap(12, 10))
+        vm.readPhoto { nothing }
+        assertEquals(PhotoStatus.FAILED, vm.state.value.photo!!.status)
+        vm.photoTaken(ImageBitmap(12, 10))
+        vm.readPhoto { error("no") }
+        assertEquals(PhotoStatus.FAILED, vm.state.value.photo!!.status)
+        vm.backToLive()
+        vm.takingPhoto()
+        vm.photoNotTaken()
+        assertEquals(ShelfHelp.PHOTO_FAILED, vm.state.value.help)
+        assertFalse(vm.state.value.isTakingPhoto)
+    }
+
+    @Test fun `adding from a photo keeps the photo`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.photoTaken(ImageBitmap(120, 100))
+        vm.readPhoto { scale -> jamShelf().scaled(scale) }
+        vm.choose("1")
+        vm.addToTrolley(vm.state.value.choice!!.target?.id)
+        rig.until { vm.state.value.added != null }
+        assertEquals(ShelfMode.PHOTO, vm.state.value.mode)
+        assertEquals(3, vm.rows.size)
+    }
+
+    @Test fun `what was on the shelf goes to the store map, one view per shelf`() = rig.run {
+        val shop = rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        rig.until { rig.shopping.activeTrip.first() != null }
+        vm.see(jamShelf(), 12)
+        vm.see(nothing, 20)
+        vm.see(Page().tag("Thick Bleach 750ml", "£1.10", "14.7p per 100ml", left = 40).frame(), 8)
+        vm.onHidden()
+        rig.until("both shelves on the map") { rig.map.traces(shop).first().flatMap { it.sightings }.size == 4 }
+        val seen = rig.map.traces(shop).first().single().sightings
+        assertEquals(2, seen.map { it.viewId }.distinct().size)
+        assertEquals(setOf(160L, 189L, 220L), seen.filter { "Jam" in it.name }.map { it.priceCents }.toSet())
+    }
+
+    @Test fun `a real shelf gives steady results`() = rig.run {
+        val vm = viewModel()
+        val shelf = realFrame("tags/tag_65793_0")
+        val whole = object : OnScreen {
+            override fun map(box: OcrBox) = Rect(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())
+            override fun shows(box: OcrBox) = true
+        }
+        repeat(4) { rig.now += 250; vm.onFrame(shelf, whole) }
+        assertEquals(7, vm.rows.size)
+    }
+}
