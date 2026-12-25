@@ -27,7 +27,12 @@ import app.aisle.data.ProductsOnPhone
 import app.aisle.data.SeenProduct
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
+import app.aisle.data.asTheTillCounts
 import app.aisle.data.isStored
+import app.aisle.data.line
+import app.aisle.data.mayCost
+import app.aisle.data.putBack
+import app.aisle.data.takeOneBack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -334,14 +339,16 @@ class ShelfViewModel(
                 undo = undoOf(item)
                 item.name to AddedWhere.TROLLEY
             } else if (another != null) {
-                shopping.notePrice(another.id, price, choice.offer)
-                shopping.updateItem(another.id, another.name, another.quantity + 1)
+                shopping.atOnce {
+                    // Today's price instead of last time's would drop an offer that was seen today.
+                    shopping.notePrice(another.id, price, choice.offer ?: another.multiBuy)
+                    shopping.updateItem(another.id, another.name, another.quantity + 1)
+                }
                 undo = undoOf(another)
                 "${another.name} × ${another.quantity + 1}" to AddedWhere.TROLLEY
             } else {
-                val id = shopping.addItem(choice.name.trim(), 1, price, choice.offer)
-                shopping.tick(id, null)
-                undo = { forget(id) }
+                val id = shopping.atOnce { shopping.addItem(choice.name.trim(), 1, price, choice.offer).also { shopping.tick(it, null) } }
+                undo = { takeBack(id) }
                 choice.name.trim() to AddedWhere.TROLLEY
             }
         }
@@ -364,7 +371,7 @@ class ShelfViewModel(
             item.name to if (price == null) AddedWhere.OFFER_ON_LIST else AddedWhere.PRICE_ON_LIST
         } else {
             val id = shopping.addItem(choice.name.trim(), 1, price, choice.offer)
-            undo = { forget(id) }
+            undo = { takeBack(id) }
             choice.name.trim() to AddedWhere.LIST
         }
     }
@@ -383,16 +390,15 @@ class ShelfViewModel(
 
     /**
      * The line in the trolley that another pack of [choice] belongs to: an offer only counts within a line, and not every reading
-     * of a tag has both price and offer. Bags that were weighed each have a price of their own, and a pack without any price may
-     * cost something else.
+     * of a tag has both price and offer. What it cost last time gives way to the price on the tag, except for bags that were
+     * weighed, which each have a price of their own. A pack without any price may cost something else.
      */
     private fun onePackOf(choice: Choice, price: Long?): ListItem? {
         val offer = choice.offer
         if (price == null && (choice.soldPer != null || offer == null)) return null
         val same = sameInTrolley(choice.name, trip?.items.orEmpty()).filter { it.priceCents != null || it.multiBuy != null }
-        return same.find { it.priceCents == price && it.multiBuy == offer } ?: same.find {
-            (price == null || it.priceCents == null || it.priceCents == price) && (offer == null || it.multiBuy == null || it.multiBuy == offer)
-        }
+        return same.find { it.priceCents == price && it.multiBuy == offer }
+            ?: same.find { it.mayCost(price, offer) && (choice.soldPer == null || it.priceCents == price) }
     }
 
     private fun save(change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {
@@ -417,7 +423,7 @@ class ShelfViewModel(
 
     private suspend fun tell(name: String, where: AddedWhere) {
         val items = shopping.activeTrip.first()?.items.orEmpty()
-        val totals = CartMath.totals(items.map { PricedItem(it.quantity, it.priceCents, it.multiBuy, it.pickedAtMillis != null) }, null)
+        val totals = CartMath.totals(items.asTheTillCounts().map { PricedItem(it.quantity, it.priceCents, it.multiBuy, it.pickedAtMillis != null) }, null)
         _state.update { it.copy(added = Added(++addedSoFar, name, where, totals.inCartCents, totals.inCartWithoutPrice)) }
     }
 
@@ -447,17 +453,18 @@ class ShelfViewModel(
 
     override fun notSavedSeen() = _state.update { it.copy(isNotSaved = false) }
 
-    private suspend fun line(id: Long) = shopping.activeTrip.first()?.items?.find { it.id == id }
-
     /** Takes back what was just done to the line that was [before], and leaves alone what is changed on the list from now on. */
     private suspend fun undoOf(before: ListItem): suspend () -> Unit {
-        val after = line(before.id)
+        val after = shopping.line(before.id)
         return {
-            val now = line(before.id)
-            if (now != null && after != null) {
-                if (now.priceCents == after.priceCents && now.multiBuy == after.multiBuy) giveBackPrice(before)
-                if (after.quantity > before.quantity && now.quantity > 1) shopping.updateItem(now.id, now.name, now.quantity - 1)
-                if (after.pickedAtMillis != null && before.pickedAtMillis == null) shopping.untick(now.id)
+            val now = shopping.line(before.id)
+            if (now != null && after != null) shopping.atOnce {
+                val isBackOnList = after.pickedAtMillis != null && before.pickedAtMillis == null
+                // Packs that joined it since stay in the trolley at this price.
+                val isShared = isBackOnList && now.pickedAtMillis != null && now.quantity > after.quantity
+                if (!isShared && now.priceCents == after.priceCents && now.multiBuy == after.multiBuy) giveBackPrice(before)
+                if (after.quantity > before.quantity && now.quantity > 1) shopping.takeOneBack(now)
+                if (isBackOnList) shopping.putBack(now, after.quantity)
             }
         }
     }
@@ -473,9 +480,13 @@ class ShelfViewModel(
         }
     }
 
-    private suspend fun forget(id: Long) {
-        shopping.setPrice(id, null)
-        shopping.removeItem(id)
+    /** The pack that began a line. Others may have joined it on another screen. */
+    private suspend fun takeBack(id: Long) {
+        val now = shopping.line(id) ?: return
+        shopping.atOnce {
+            if (now.quantity == 1) shopping.setPrice(id, null)
+            shopping.takeOneBack(now)
+        }
     }
 
     // --- keeping a half-made choice --------------------------------------------------------------------------------

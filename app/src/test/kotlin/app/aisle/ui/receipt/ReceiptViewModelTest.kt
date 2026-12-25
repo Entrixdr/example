@@ -3,6 +3,7 @@ package app.aisle.ui.receipt
 import android.app.Application
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.SavedStateHandle
+import app.aisle.core.MultiBuy
 import app.aisle.core.OcrFrame
 import app.aisle.ui.shelf.Page
 import app.aisle.ui.shelf.ViewModelRig
@@ -174,6 +175,46 @@ class ReceiptViewModelTest {
         rig.until("the prices to be kept") { vm.state.value.savedPrices == 2 }
         vm.finishTrip(true)
         rig.until("the end of the trip") { vm.state.value.isFinished }
+    }
+
+    @Test fun `a phone that gets full halfway keeps all prices of the receipt or none`() = rig.run {
+        trolley("Whole milk" to 135, "Cheddar cheese" to 240)
+        val vm = viewModel()
+        vm.photograph(whole)
+        vm.checked()
+        val before = rig.items()
+        for (room in 0..9) {
+            rig.room = room
+            vm.usePrices()
+            rig.until("an answer") { vm.state.value.isNotSaved || vm.state.value.savedPrices != null }
+            rig.room = Int.MAX_VALUE
+            if (!vm.state.value.isNotSaved) break
+            assertEquals("with room for $room", before, rig.items())
+            vm.notSavedSeen()
+        }
+        assertEquals(listOf(145L, 250L), rig.items().map { it.priceCents })
+    }
+
+    @Test fun `packs on two lines are found on one line of the receipt, with their offer`() = rig.run {
+        trolley()
+        rig.shopping.tick(rig.shopping.addItem("Tomato soup"), 150, MultiBuy(3, 400))
+        rig.shopping.tick(rig.shopping.addItem("Tomato soup", 2), null)
+        val vm = viewModel()
+        vm.photograph(till("Tomato Soup x3" to "4.50", "Whole Milk" to "1.45", "Multibuy saving" to "-0.50", "TOTAL" to "5.45"))
+        val check = vm.checked()
+        assertEquals(400L, check.trolleyCents)
+        assertEquals(emptyList<Any>(), check.overcharged + check.worthChecking + check.notOnReceipt)
+    }
+
+    @Test fun `the price of a thing is kept for each of its lines`() = rig.run {
+        trolley()
+        repeat(2) { rig.shopping.tick(rig.shopping.addItem("Tomato soup"), 150) }
+        val vm = viewModel()
+        vm.photograph(till("Tomato Soup" to "1.60", "Tomato Soup" to "1.60", "Whole Milk" to "1.45", "TOTAL" to "4.65"))
+        assertEquals(20L, vm.checked().overchargedCents)
+        vm.usePrices()
+        rig.until("the price to be kept") { vm.state.value.savedPrices == 1 }
+        assertEquals(listOf(160L, 160L), rig.items().map { it.priceCents })
     }
 
     @Test fun `prices that are not wanted stay on the receipt, and the trip can end`() = rig.run {

@@ -15,10 +15,12 @@ import app.aisle.core.map.SightingSource
 import app.aisle.core.quality.RankBy
 import app.aisle.data.CompareRepository
 import app.aisle.data.FailReason
+import app.aisle.data.ListItem
 import app.aisle.data.ProductResult
 import app.aisle.data.RoomCompareRepository
 import app.aisle.data.RoomShoppingRepository
 import app.aisle.data.RoomStoreMapRepository
+import app.aisle.data.ShoppingRepository
 import app.aisle.data.db.AisleDatabase
 import app.aisle.ui.check.Samples.chocolateBiscuits
 import app.aisle.ui.check.Samples.frame
@@ -26,6 +28,7 @@ import app.aisle.ui.check.Samples.milkAndNuts
 import app.aisle.ui.check.Samples.oatBiscuits
 import app.aisle.ui.check.Samples.porridge
 import app.aisle.ui.check.Samples.sweets
+import app.aisle.ui.shelf.refusingWhenFull
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +71,9 @@ class CheckViewModelTest {
     private val models = mutableListOf<CheckViewModel>()
     private var now = 1_000L
 
+    /** How many more calls get through before the phone is full. */
+    private var room = Int.MAX_VALUE
+
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -87,7 +93,7 @@ class CheckViewModelTest {
     }
 
     private fun open(barcode: String? = null, saved: SavedStateHandle = SavedStateHandle()) =
-        CheckViewModel(barcode, products, compare, shopping, map, settings, saved, clock = { now }, uptime = { now })
+        CheckViewModel(barcode, products, compare, refusingWhenFull<ShoppingRepository>(shopping) { room-- <= 0 }, map, settings, saved, clock = { now }, uptime = { now })
             .also { model ->
                 models += model
                 watching.launch { model.state.collect {} }
@@ -515,6 +521,57 @@ class CheckViewModelTest {
         runBlocking { shopping.updateItem(line.id, "Biscuits for work", 6) }
         model.undo()
         eventually("Biscuits for work" to 5) { items().single().let { it.name to it.quantity } }
+    }
+
+    @Test
+    fun `undo leaves the packs that joined on another screen`() {
+        runBlocking { shopping.addStore("Corner Shop") }
+        val model = open(BISCUITS)
+        fun add(how: CheckViewModel.() -> Unit) {
+            now += 2_000
+            eventually(null) { model.state.value.notice }
+            model.how()
+            model.awaitNotice()
+        }
+        fun join(packs: Int) = items().single().let { runBlocking { shopping.updateItem(it.id, it.name, it.quantity + packs) } }
+        model.await<CheckView.Result>()
+        add { addToTrolley() }
+        join(2)
+        model.undo()
+        eventually(listOf(2 to true)) { items().map { it.quantity to (it.pickedAtMillis != null) } }
+        runBlocking { shopping.removeItem(items().single().id) }
+
+        model.await<CheckView.Result> { it.listed == null }
+        add { addToList() }
+        join(2)
+        model.undo()
+        eventually(listOf(2 to false)) { items().map { it.quantity to (it.pickedAtMillis != null) } }
+
+        model.await<CheckView.Result> { it.listed?.quantity == 2 }
+        add { addToTrolley() }
+        join(1)
+        model.undo()
+        eventually(setOf(1 to true, 2 to false)) { items().map { it.quantity to (it.pickedAtMillis != null) }.toSet() }
+        assertEquals(listOf(BISCUITS, BISCUITS), items().map { it.barcode })
+    }
+
+    @Test
+    fun `a phone that gets full halfway adds the product or does not`() {
+        runBlocking { shopping.addStore("Corner Shop") }
+        val model = open(BISCUITS)
+        model.await<CheckView.Result>()
+        for (calls in 0..9) {
+            now += 2_000
+            room = calls
+            model.addToTrolley()
+            val notice = model.awaitNotice()
+            room = Int.MAX_VALUE
+            if (notice is CheckNotice.Added) break
+            assertEquals(CheckNotice.NotSaved to emptyList<ListItem>(), notice to items())
+            model.noticeSeen()
+            eventually(null) { model.state.value.notice }
+        }
+        assertEquals(listOf(true), items().map { it.pickedAtMillis != null })
     }
 
     @Test

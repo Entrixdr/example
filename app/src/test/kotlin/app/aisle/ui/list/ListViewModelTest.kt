@@ -670,6 +670,52 @@ class ListViewModelTest {
     }
 
     @Test
+    fun `on a full phone all that was typed is added or none of it, and then it stays in the field`() {
+        shopWith("Milk")
+        val model = open()
+        model.await { it.toGet.size == 1 }
+        val typed = "2 eggs, bread " + "x".repeat(50_000)
+        mostPages(1)
+        model.type(typed)
+        model.add()
+        assertEquals(Notice.NotSaved, model.await { it.notice != null }.notice)
+        assertEquals(listOf("Milk"), runBlocking { repo.activeTrip.first()!!.items.map { it.name } })
+        assertEquals(typed, model.draft)
+        mostPages(100_000)
+        model.add()
+        assertEquals(listOf(1, 2, 1), model.await { it.toGet.size == 3 }.toGet.map { it.quantity })
+        assertEquals("", model.draft)
+    }
+
+    @Test
+    fun `a tick that a full phone refused leaves no pad open`() {
+        shopWith("Milk")
+        val model = open()
+        val milk = model.await { it.toGet.size == 1 }.toGet.single()
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER full BEFORE UPDATE ON trip_items BEGIN SELECT RAISE(FAIL, 'full'); END")
+        uptime += 1_000
+        model.tick(milk.id)
+        assertNull(model.await { it.notice == Notice.NotSaved && it.pad == null }.pad)
+        db.openHelper.writableDatabase.execSQL("DROP TRIGGER full")
+        model.tickNamed("Milk")
+        assertEquals(milk.id, model.await { it.pad != null }.pad!!.item.id)
+    }
+
+    @Test
+    fun `an offer counts for every pack in the trolley, whichever line it is on`() {
+        shopWith()
+        runBlocking {
+            val offer = MultiBuy(3, 400)
+            repo.tick(repo.addItem("Soup", 1), 150, offer)
+            repo.tick(repo.addItem("Soup", 2), null)
+        }
+        val model = open()
+        assertEquals(400L, model.await { it.trolley.size == 2 }.totals.inCartCents)
+        model.finishTrip(keepUnticked = false)
+        assertEquals(Notice.Finished(2, 400), model.await { it.notice != null }.notice)
+    }
+
+    @Test
     fun `a sheet about something that is gone does not open`() {
         shopWith("Milk")
         val saved = SavedStateHandle()

@@ -226,6 +226,21 @@ class WalkControllerTest {
     }
 
     @Test
+    fun `when the shop is deleted with its walk, tracking ends at once, so that a tick right after it starts again`() = onPhone {
+        toFront()
+        scan()
+        pass(3_000)
+        shop.isWalkGone = true
+        shop.switchTo(Store(2, "Big Barn"))
+        pass(1)
+        assertAllQuiet()
+        scan()
+        assertTrue(isTracking)
+        walk(25)
+        assertEquals(20, shop.savedPath(2).size)
+    }
+
+    @Test
     fun `a full phone does not close the app, and what was walked meanwhile is written once there is room`() = onPhone {
         toFront()
         shop.isFull = true

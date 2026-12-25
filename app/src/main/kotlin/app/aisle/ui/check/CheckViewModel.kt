@@ -36,6 +36,9 @@ import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
 import app.aisle.data.keyOf
+import app.aisle.data.line
+import app.aisle.data.putBack
+import app.aisle.data.takeOneBack
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -359,13 +362,12 @@ internal class CheckViewModel(
     private fun putInTrolley(facts: ProductFacts) = change(facts) { listed ->
         when {
             listed == null -> {
-                val id = shopping.addItem(facts.name, barcode = facts.barcode)
-                shopping.tick(id, null)
+                val id = shopping.atOnce { shopping.addItem(facts.name, barcode = facts.barcode).also { shopping.tick(it, null) } }
                 CheckNotice.Added("In the trolley", UndoAdd.Remove(id))
             }
             listed.pickedAtMillis == null -> {
                 shopping.tick(listed.id, null)
-                CheckNotice.Added("In the trolley, and ticked off your list", UndoAdd.PutBack(listed.id))
+                CheckNotice.Added("In the trolley, and ticked off your list", UndoAdd.PutBack(listed.id, listed.quantity))
             }
             else -> addAnother(listed, "in the trolley")
         }
@@ -410,11 +412,10 @@ internal class CheckViewModel(
             when (notice) {
                 is CheckNotice.Removed -> compare.restore(notice.products)
                 is CheckNotice.Added -> when (val undo = notice.undo) {
-                    is UndoAdd.Remove -> shopping.removeItem(undo.itemId)
-                    is UndoAdd.PutBack -> shopping.untick(undo.itemId)
+                    is UndoAdd.Remove -> shopping.line(undo.itemId)?.let { shopping.takeOneBack(it) }
+                    is UndoAdd.PutBack -> shopping.line(undo.itemId)?.let { shopping.putBack(it, undo.packs) }
                     // The list may have changed since.
-                    is UndoAdd.OneLess -> shopping.activeTrip.first()?.items?.find { it.id == undo.itemId && it.quantity > 1 }
-                        ?.let { shopping.updateItem(it.id, it.name, it.quantity - 1) }
+                    is UndoAdd.OneLess -> shopping.line(undo.itemId)?.takeIf { it.quantity > 1 }?.let { shopping.takeOneBack(it) }
                 }
                 CheckNotice.NoShop, CheckNotice.NotSaved -> Unit
             }

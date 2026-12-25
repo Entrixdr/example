@@ -22,6 +22,7 @@ object ReceiptMatcher {
     fun match(cart: List<CartEntry>, receipt: Receipt): ReceiptReport {
         val lines = receipt.lines
         val offers = offersIn(receipt)
+        val unclaimed = offers.toMutableList()
         val names = NameMatcher(ownBrandMarks(lines.map { it.name }))
         val evidence = cart.map { entry -> lines.map { names.evidence(entry.name, it.name) } }
         val worth = cart.mapIndexed { i, entry -> lines.mapIndexed { j, line -> worth(evidence[i][j], entry, line) } }
@@ -42,7 +43,7 @@ object ReceiptMatcher {
             // At two prices they may be two products, or one line may be for two whose quantity was not read.
             val onePrice = shares.all { lines[it].totalCents * lines[j].quantity == lines[j].totalCents * lines[it].quantity }
             matches += ReceiptMatch(entry, line, certain)
-            differenceOf(entry, line, receipt.addsUp, offers)?.let { (expected, plausible) ->
+            differenceOf(entry, line, receipt.addsUp, offers, unclaimed)?.let { (expected, plausible) ->
                 differences += PriceDifference(entry, line, expected, line.totalCents - expected, certain && onePrice && plausible)
             }
         }
@@ -104,11 +105,16 @@ object ReceiptMatcher {
         return (receipt.lines.map { -it.totalCents } + afterTotal).filter { it > 0 }
     }
 
-    /** Expected cost and whether a difference from it can be taken at face value. Null when there is none. */
-    private fun differenceOf(entry: CartEntry, line: ReceiptLine, addsUp: Boolean?, offers: List<Long>): Pair<Long, Boolean>? {
+    /**
+     * Expected cost and whether a difference from it can be taken at face value. Null when there is none, also because one of the
+     * [unclaimed] offers explains it, which is then used up.
+     */
+    private fun differenceOf(
+        entry: CartEntry, line: ReceiptLine, addsUp: Boolean?, offers: List<Long>, unclaimed: MutableList<Long>,
+    ): Pair<Long, Boolean>? {
         val expected = CartMath.lineCents(entry.quantity, entry.priceCents, entry.multiBuy) ?: return null
         val charged = line.totalCents
-        if (charged == expected || entry.multiBuy != null && charged - expected in offers) return null
+        if (charged == expected || entry.multiBuy != null && unclaimed.remove(charged - expected)) return null
         val weight = weightIn(line.name)
         if (weight != null && entry.priceCents != null) {
             val byWeight = (weight.substringBefore(' ').replace(',', '.').toDouble() * entry.priceCents).roundToLong()
