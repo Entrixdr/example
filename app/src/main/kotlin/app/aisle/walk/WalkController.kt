@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withContext
@@ -83,7 +84,7 @@ class WalkController(
         }
 
     private fun lastNoticed(store: Long): Flow<Long?> =
-        storeMap.traces(store).map { trips -> trips.lastOrNull()?.sightings?.maxOfOrNull { it.atMillis } }.distinctUntilChanged()
+        storeMap.traces(store).map { trips -> trips.lastOrNull()?.inShop()?.maxOfOrNull { it.atMillis } }.distinctUntilChanged()
 
     private fun canTrack(trip: Long) = isPossible && isAllowed && trip != _stopped.value
 
@@ -101,7 +102,7 @@ class WalkController(
                 isSwitchedOn.filter { isOn -> !isOn },
                 shopping.activeTrip.filter { it?.id != trip.id },
                 _stopped.filter { it == trip.id },
-                nothingNoticed(trip.store.id, idle),
+                nothingNoticed(idle),
                 flow {
                     sensors.events().collect(walk.tracker::add)
                     emit(Unit)
@@ -114,9 +115,11 @@ class WalkController(
         }
     }
 
-    private fun nothingNoticed(store: Long, idleSoFar: Long): Flow<Unit> {
+    /** Follows the trip to another shop, because what is noticed from then on belongs to that one. */
+    private fun nothingNoticed(idleSoFar: Long): Flow<Unit> {
         var wait = IDLE_MILLIS - idleSoFar
-        return lastNoticed(store).transformLatest {
+        val shop = shopping.activeTrip.mapNotNull { it?.store?.id }.distinctUntilChanged()
+        return shop.flatMapLatest(::lastNoticed).transformLatest {
             delay(wait.also { wait = IDLE_MILLIS })
             emit(Unit)
         }

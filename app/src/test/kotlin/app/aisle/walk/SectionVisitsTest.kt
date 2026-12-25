@@ -51,6 +51,7 @@ class SectionVisitsTest {
     fun `ticks and product scans are visits too, and things that are nowhere on the map are not`() {
         val seen = visits(TripTrace(start, listOf(tick(10_000, "Bananas"), product(210_000, "Custard"), tick(220_000, "Nappies"), product(230_000, "Pears"))))
         assertEquals(listOf(first(fruit) to 10_000L, first(desserts) to 210_000L), seen)
+        assertEquals("a packet checked at home", emptyList<Any>(), visits(trip(listOf(product(210_000, "Custard")))))
     }
 
     @Test

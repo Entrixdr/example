@@ -3,7 +3,9 @@ package app.aisle.walk
 import android.Manifest
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.hardware.Sensor
@@ -11,6 +13,7 @@ import android.hardware.SensorManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.AisleApp
+import app.aisle.MainActivity
 import app.aisle.data.SeenProduct
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -129,6 +132,8 @@ class WalkServiceTest {
             ),
         )
         assertTrue("never where the user is", asked.none { "LOCATION" in it })
+        val screen = app.packageManager.getActivityInfo(ComponentName(app, MainActivity::class.java), 0)
+        assertEquals("the notification goes back to the open app", ActivityInfo.LAUNCH_SINGLE_TOP, screen.launchMode)
         val service = info.services!!.single { it.name == WalkService::class.java.name }
         assertFalse(service.exported)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH, service.foregroundServiceType)

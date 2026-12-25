@@ -26,6 +26,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -33,7 +34,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Counts steps during a trip to draw the shop's shape. Runs only between the first scan or tick and "Finish trip". -->
+        <!-- Counts steps during a trip to draw the shop's shape. Runs only between the first shelf scan or tick and "Finish trip". -->
         <service
             android:name=".walk.WalkService"
             android:exported="false"
