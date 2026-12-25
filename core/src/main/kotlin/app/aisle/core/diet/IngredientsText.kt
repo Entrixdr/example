@@ -170,7 +170,8 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
     }
 
     private fun isSettled(m: Match, lexicon: Lexicon): Boolean = when (m.kind) {
-        TermKind.RECIPE -> hasOwnList(m)
+        // Added to wheat flour by law in the UK, so a bracket of these is not the list of what a flour was milled from.
+        TermKind.RECIPE -> hasOwnList(m) && !(tokens[m.last].norm == "flour" && detailsOf(m).any { tokens[it].norm in FLOUR_VITAMINS })
         TermKind.NAMED_RECIPE -> hasOwnList(m) && detailsOf(m).any { tokens[it].norm in lexicon.statedSources }
         TermKind.SOURCE_UNSTATED -> (itemAround(m.first, m.last) + detailsOf(m)).any { tokens[it].norm in lexicon.statedSources }
         // A flavouring has to name the allergens in it, but not the meat.
@@ -541,6 +542,7 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         private val SHORT_NAMES = setOf(
             "egg", "milk", "whey", "ghee", "curd", "brie", "feta", "nut", "soy", "soya", "tofu", "miso", "rye", "malt", "fish", "cod", "tuna", "hake", "bass", "crab", "clam", "beef", "pork", "ham", "lamb", "meat", "duck", "lard",
         )
+        private val FLOUR_VITAMINS = setOf("thiamin", "thiamine", "niacin", "nicotinic", "nicotinamide")
         private val SEE = setOf("see")
         private val INGREDIENTS = setOf("ingredients")
         private val POINTER_STARTS = setOf("including", "include", "includes", "incl", "inc", "for")

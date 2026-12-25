@@ -325,7 +325,7 @@ internal object Lexicons {
             *sulfit*, sulfite, metabisulfite, *sulphit*, sulphite, metabisulphite, metabisulphate, metabisulfate, *solfit*, {sulphur|sulfur} dioxide, so2, {e220|e221|e222|e223|e224|e225|e226|e227|e228}
             anhydride sulfureux, dioxyde de soufre, dioxido de azufre, anhidrido sulfuroso, schwefeldioxid, anidride solforosa
         """,
-        ambiguous = "{sulphite|sulfite} {ammonia|caramel}, {caustic|ammonia} {sulphite|sulfite}",
+        ambiguous = "sulphur, sulfur, {sulphite|sulfite} {ammonia|caramel}, {caustic|ammonia} {sulphite|sulfite}",
     )
 
     /** Meat and everything else taken from a dead animal, apart from fish and seafood. */

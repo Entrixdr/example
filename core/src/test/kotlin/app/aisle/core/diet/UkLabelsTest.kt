@@ -75,6 +75,13 @@ class UkLabelsTest {
         assertEach(PEANUTS, NOTHING_FOUND, "_wheat_ flour", "_rapeseed oil_", "_organic coconut_", "_milk_ (5%)")
     }
 
+    @Test fun `flour fortified the way British wheat flour is by law may contain gluten`() {
+        assertEach(GLUTEN, MAY_CONTAIN,
+            "flour (calcium carbonate, iron, niacin, thiamin)", "wheak flour (with calcium carbonate, iron, niacin, thiamin)", "fortified flour [flour, calcium carbonate, iron, thiamine, nicotinic acid]",
+            "breaded coating (flour, water, salt, yeast)", "batter (flour, calcium carbonate, iron, niacin, thiamin, water)")
+        assertEach(GLUTEN, NOTHING_FOUND, "batter (rice flour, maize starch, salt, water)", "gluten free flour (rice, potato, tapioca, maize)", "rice flour (rice, calcium carbonate, iron, niacin, thiamin)")
+    }
+
     @Test fun `flour with an unreadable grain may contain gluten`() {
         assertEach(GLUTEN, MAY_CONTAIN, "whear flour", "wneat flour", "heat flour", "strong bakers flour")
         assertEach(GLUTEN, NOTHING_FOUND, "gram flour", "urid flour", "jowar flour", "chickpea flour", "tapioca flour", "maize flour")
@@ -210,6 +217,11 @@ class UkLabelsTest {
         assertEquals(NOTHING_FOUND, finding(VEGETARIAN, plain).verdict)
         val prawn = facts("Potatoes, sunflower oil, prawn cocktail flavour (flavouring, sugar, salt, onion powder), salt")
         assertEquals(NOTHING_FOUND, finding(CRUSTACEANS, prawn).verdict)
+    }
+
+    @Test fun `sulphur whose second half is damaged may be sulphur dioxide`() {
+        assertEach(SULPHITES, MAY_CONTAIN, "coconut (sulphur)", "preservative: sulphur dionide", "sulphur dioxyde")
+        assertEach(SULPHITES, NOTHING_FOUND, "ferrous sulphate", "zinc sulphate")
     }
 
     @Test fun `sulphites and the caramel named after them`() {
