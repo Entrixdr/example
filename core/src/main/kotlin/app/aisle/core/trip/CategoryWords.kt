@@ -207,7 +207,7 @@ internal object CategoryWords {
             dish brush, scouring pad, steel wool, mop, broom, rubber glove, battery, light bulb, lightbulb, candle,
             match, lighter, air freshener, febreze, drain cleaner, bug spray, ant trap, duct tape, charcoal,
             tide, tide pod, downy, cascade, swiffer, swiffer pad, charmin, bounty, magic eraser, pine sol, oxiclean,
-            air filter, furnace filter, rock salt, paper bowl, plastic spoon
+            air filter, furnace filter, paper bowl, plastic spoon
         """,
         PERSONAL_CARE to """
             toothpaste, toothbrush, floss, dental floss, mouthwash, shampoo, conditioner, deodorant, soap, bar soap,
