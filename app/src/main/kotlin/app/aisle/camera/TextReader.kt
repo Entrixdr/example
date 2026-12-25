@@ -11,9 +11,12 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 /** Reads printed text on the phone itself. Slow to create, so keep one per screen and close it after. */
 class TextReader : AutoCloseable {
@@ -42,8 +45,16 @@ private fun Text.toFrame(width: Int, height: Int) = OcrFrame(
 
 internal fun Rect.toBox() = OcrBox(left, top, right, bottom)
 
-internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { waiting ->
-    addOnSuccessListener { waiting.resume(it) }
-    addOnFailureListener { waiting.resumeWithException(it) }
-    addOnCanceledListener { waiting.cancel() }
+/**
+ * Waits for the end even when the caller was cancelled. A reader cannot be interrupted, and a picture whose memory is given
+ * back while it is being read closes the app.
+ */
+internal suspend fun <T> Task<T>.await(): T {
+    val result = suspendCoroutine { waiting ->
+        addOnSuccessListener { waiting.resume(it) }
+        addOnFailureListener { waiting.resumeWithException(it) }
+        addOnCanceledListener { waiting.resumeWithException(CancellationException()) }
+    }
+    currentCoroutineContext().ensureActive()
+    return result
 }

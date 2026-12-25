@@ -104,7 +104,7 @@ class CameraState internal constructor(private val context: Context) {
                 },
             )
         }
-        return withContext(Dispatchers.Default) { photo.use { upright(it.toBitmap(), it.cropRect, it.imageInfo.rotationDegrees) } }
+        return photo.use { withContext(Dispatchers.Default) { upright(it.toBitmap(), it.cropRect, it.imageInfo.rotationDegrees) } }
     }
 }
 
