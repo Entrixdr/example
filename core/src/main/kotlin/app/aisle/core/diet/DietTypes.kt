@@ -35,6 +35,22 @@ data class ProductFacts(
     /** Broadest first, as Open Food Facts orders them. */
     val categoryTags: List<String> = emptyList(),
     val source: FactsSource = FactsSource.OPEN_FOOD_FACTS,
+    /** Nutri-Score 'a' (best) to 'e' (worst), or null when Open Food Facts has none. */
+    val nutriScore: Char? = null,
+    /** NOVA processing group 1 to 4, or null. */
+    val novaGroup: Int? = null,
+    /** Open Food Facts additive tags such as "en:e330". */
+    val additiveTags: Set<String> = emptySet(),
+    val nutrition: Nutrition = Nutrition(),
+)
+
+/** Grams per 100 g or 100 ml, null when unknown. */
+data class Nutrition(
+    val sugars: Double? = null,
+    val salt: Double? = null,
+    val saturatedFat: Double? = null,
+    val fiber: Double? = null,
+    val protein: Double? = null,
 )
 
 /** Ordered best to worst so the worst finding is the maximum. There is deliberately no "safe". */

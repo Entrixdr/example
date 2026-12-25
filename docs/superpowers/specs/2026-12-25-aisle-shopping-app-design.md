@@ -9,7 +9,8 @@ register.
 
 What the user asked for, in their words: "One that helps while walking around the store",
 "something more advanced than that" (than a list with walking order and a running total),
-"Implement the app and do 1 and 2" (1 = it sees the shelf, 2 = it knows what suits you).
+"Implement the app and do 1 and 2" (1 = it sees the shelf, 2 = it knows what suits you), and "have it
+where it will rank how healthy something is and how artificial the product is as well".
 Everything else below is a builder's call and can be changed.
 
 ## Goals
@@ -22,7 +23,9 @@ Everything else below is a builder's call and can be changed.
    the cart expected.
 5. **Diet check**: scan a barcode, compare the product with the user's allergens, diets and
    words to avoid, explain why, and suggest swaps.
-6. **Label fallback**: when a product is not in the database, read the ingredients list off
+6. **Health and artificial ratings**: for every product, how healthy and how artificial it is, why,
+   and a ranked list to compare products by either one.
+7. **Label fallback**: when a product is not in the database, read the ingredients list off
    the package with the camera.
 
 ## Non-goals
@@ -38,8 +41,10 @@ release, tax calculation (totals are labelled "before tax").
   only nuts while its ingredients text has skimmed milk powder and soya lecithin.
 - **Showing a misread price as fact.** Live shelf prices appear only after agreeing across
   several camera frames. A tag whose size could not be read is listed but never ranked.
-- **Needing signal in the aisle.** Only looking up a product that isn't cached, and
-  finding swaps, may use the network. Both fail with a plain message and a way forward.
+- **Needing signal in the aisle.** Only looking up a product that is neither built in nor
+  cached may use the network. It fails with a plain message and a way forward.
+- **A good health rating hiding an allergen.** The diet result always comes first, and a
+  product that conflicts with the user's diet ranks below every product that doesn't.
 - **Slowing the user down.** Ticking an item takes one tap plus an optional price.
 
 ## Constraints
@@ -49,8 +54,14 @@ release, tax calculation (totals are labelled "before tax").
   `:app` holds storage, camera, network and UI.
 - Text and barcode recognition use the bundled ML Kit models, so they work offline from
   first launch. Images are never stored or sent anywhere.
-- Product data comes from Open Food Facts (ODbL; credit shown in the app). Limits:
-  15 product reads/min and 10 searches/min per user. User-Agent: `Aisle/<version> (Android)`.
+- Product data comes from Open Food Facts (ODbL; credit shown in the app), two ways:
+  - **Built in:** a compact list of the most-scanned US products, made from the official bulk
+    download by `tools/build_products.py`. Lookups, ratings and swaps work from it offline.
+  - **Online, one barcode at a time:** `GET /api/v2/product/{code}` for anything not built in
+    or cached. At most 15 a minute. User-Agent: `Aisle/<version> (Android)`.
+  - **Never use the search endpoints**, in the app, in tests or while developing. Open Food
+    Facts limits anonymous search because of automated abuse and asks for the bulk download
+    to be used instead. Swaps therefore come only from built-in and cached products.
 - Money is `Long` cents. No floating-point money.
 
 ## Approaches considered
@@ -124,10 +135,47 @@ Results, worst first:
 - "Coconut milk", "peanut butter", "cocoa butter", "buckwheat", "nutmeg" and similar must
   not trigger the wrong allergen.
 - Swaps come from the same category, are checked by the same rules, and only
-  NOTHING_FOUND products are offered.
+  NOTHING_FOUND products are offered. Among equally similar ones, the healthier and less
+  artificial come first.
 - With no diet set up, the screen says so and links to setup; it does not show a result.
 - The first time a diet is set up, and on each result, the app says it can miss things and
   that the package label is what counts.
+
+### Health and artificial ratings
+
+Two separate ratings, never blended into one number, because they answer different questions: a diet
+soda can score well on nutrition and be highly artificial.
+
+**How healthy**: the Nutri-Score grade A to E from Open Food Facts, shown as "A, best" to "E, worst",
+with the reasons that matter in the aisle: high or low sugar, salt, saturated fat, fiber, protein
+per 100 g. No grade in the data means "Can't rate", with what is missing. The app does not invent
+one. It compares similar products; it is not advice about one person's health.
+
+**How artificial**: four levels, from the NOVA processing group plus what the ingredients say.
+
+| Level | Shown as | Basis |
+|---|---|---|
+| 1 | Not processed | NOVA 1 |
+| 2 | Kitchen ingredient | NOVA 2 |
+| 3 | Processed | NOVA 3 |
+| 4 | Highly processed | NOVA 4, or ingredients only factories use |
+
+- Under the level: how many additives, and each one named in plain words with what it does
+  ("Red 40, artificial color"; "citric acid, sharpens taste").
+- An additive is not automatically artificial. Artificial colors, artificial flavors, artificial
+  sweeteners and synthetic preservatives are listed first as "artificial"; the rest (vitamin C,
+  citric acid, pectin) are listed as "other additives".
+- Within a level, products are ordered by number of artificial ingredients, then other additives.
+- When the data has no NOVA group, clear markers in the ingredients (such as high fructose corn
+  syrup, hydrogenated oil, artificial flavor) give level 4, marked "estimated from the
+  ingredients". The absence of markers never gives a low level: that is "Can't rate".
+- "Artificial" describes how a product is made. The app does not say it is harmful.
+
+**Ranking**: products scanned on this trip form a compare list, sorted by "Healthiest" or "Least
+artificial". Unrated products go last, labelled, and products that conflict with the diet go below
+those that don't whatever their rating.
+
+Ratings use position on a scale and words. They avoid green, for the same reason as diet results.
 
 ## Risks
 
