@@ -66,6 +66,8 @@ class ReceiptAttackTest {
     }
 
     internal class Tally(var lines: Int = 0, var right: Int = 0, var wrong: Int = 0, var invented: Int = 0, var vouchedWrong: Int = 0) {
+        var accused = 0
+        var falselyAccused = 0
         val notes = mutableListOf<String>()
         override fun toString() = "$right of $lines right, $wrong wrong, $invented invented"
     }
@@ -80,6 +82,11 @@ class ReceiptAttackTest {
             tally.right += score.right
             tally.wrong += score.wrongPrice
             tally.invented += score.invented
+            if (parsed != null) {
+                val report = MatchScore().also { it.add(h.proof, h.trolley, ReceiptMatcher.match(h.trolley.map { e -> e.entry }, parsed)) }
+                tally.falselyAccused += report.falseOvercharges
+                tally.accused += report.foundCertain
+            }
             if (parsed?.addsUp == true && (score.wrongPrice > 0 || score.invented > 0)) tally.vouchedWrong++
             tally.notes += score.notes.filter { it.startsWith("WRONG") || it.startsWith("INV") }.map { "${h.proof}/$round $it" }
         }
@@ -107,10 +114,10 @@ class ReceiptAttackTest {
     @Test
     fun `damage costs lines, hardly ever misplaces a price, and never while the sum agrees`() {
         val tallies = tallies(20)
-        for ((what, t) in tallies) println("SCA $what: $t, wrong although it adds up ${t.vouchedWrong}")
         val allowed = mapOf("fold" to 0.006, "lost lines" to 0.002, "misread signs" to 0.0, "everything" to 0.01)
         for ((what, t) in tallies) {
             assertEquals("$what ${t.notes}", 0, t.vouchedWrong)
+            assertEquals("$what: overcharges called certain that were none", 0, t.falselyAccused)
             assertTrue("$what: $t ${t.notes.take(20)}", t.wrong + t.invented <= allowed.getValue(what) * t.lines)
         }
     }

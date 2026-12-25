@@ -125,6 +125,12 @@ private class ReceiptReader(rows: List<PrintedRow>) {
                 addStrayNegative(name, cents)
                 continue
             }
+            if (cents != null && cents < 0 && row.words.none { w -> w.text.any(Char::isLetterOrDigit) }) {
+                // Without its label this may be an offer several items earned.
+                (entries.lastOrNull { it is Entry.Sold || it is Entry.Unpriced } as? Entry.Sold)?.item?.withheld = true
+                discountCents += abs(cents)
+                continue
+            }
             if (savingsNote || code != null || cents != null && cents < 0) {
                 entries += Entry.Off(name, cents?.let(::abs), code, savingsNote)
                 discountCents += abs(cents ?: 0)
@@ -241,7 +247,8 @@ private class ReceiptReader(rows: List<PrintedRow>) {
 
     /** Text after a wide gap is show-through from the back of the paper or a stray column, not the name. */
     private fun connected(words: List<OcrWord>): List<OcrWord> {
-        val start = words.indexOfFirst { it.text.length > 1 }.coerceAtLeast(0)
+        val first = words.indexOfFirst { it.text.length > 1 }.coerceAtLeast(0)
+        val start = if (hasCodes && words.getOrNull(first)?.let { CODE.matches(it.text) } == true) first + 1 else first
         val stop = (start + 1..words.lastIndex).firstOrNull { i ->
             words[i].box.left - words[i - 1].box.right > MAX_GAP * words[i].box.height
         }

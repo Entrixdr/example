@@ -39,9 +39,11 @@ object ReceiptMatcher {
                 totalCents = shares.sumOf { lines[it].totalCents },
             )
             val certain = evidence[i][j].strong && !hasRival(i, j, evidence, lines, shares)
+            // At two prices they may be two products, or one line may be for two whose quantity was not read.
+            val onePrice = shares.all { lines[it].totalCents * lines[j].quantity == lines[j].totalCents * lines[it].quantity }
             matches += ReceiptMatch(entry, line, certain)
             differenceOf(entry, line, receipt.addsUp, offers)?.let { (expected, plausible) ->
-                differences += PriceDifference(entry, line, expected, line.totalCents - expected, certain && plausible)
+                differences += PriceDifference(entry, line, expected, line.totalCents - expected, certain && onePrice && plausible)
             }
         }
         return ReceiptReport(

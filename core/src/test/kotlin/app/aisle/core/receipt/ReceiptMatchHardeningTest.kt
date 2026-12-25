@@ -106,6 +106,14 @@ class ReceiptMatchHardeningTest {
     }
 
     @Test
+    fun `two lines at two prices are never summed into an accusation`() {
+        val report = ReceiptMatcher.match(
+            listOf(CartEntry(1, "avocado oil chips", 2, 279)), receipt("Avocado Oil Chips" to 299, "Avocado Oil Chips" to 598),
+        )
+        assertTrue("$report", report.differences.none { it.certain })
+    }
+
+    @Test
     fun `nobody is accused from a receipt that cannot be checked against its own total`() {
         val cart = listOf(CartEntry(1, "butter", 1, 199), CartEntry(2, "carrots", 1, 60))
         val lines = arrayOf("BUTTER" to 249L, "CARROTS" to 60L)

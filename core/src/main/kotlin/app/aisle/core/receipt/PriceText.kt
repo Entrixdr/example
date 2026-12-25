@@ -25,7 +25,7 @@ internal data class EndPrice(
 private const val MINUS = "[-~\u2013\u2014]"
 internal const val CURRENCY = "[$£€]"
 private const val DOLLAR_LETTERS = "sS"
-private const val LETTERS_FOR_SIGN = DOLLAR_LETTERS + "eEfFcC#"
+private const val LETTERS_FOR_SIGN = DOLLAR_LETTERS + "eEfFcC#\u00c9\u00e9"
 private val END_PRICE = Regex(
     "^(.*?)($MINUS\\s?)?($CURRENCY\\s?)?($MINUS\\s?)?(\\d{1,4})\\s?[.,]\\s?(\\d{2})\\s?($MINUS)?\\s?([\\p{L}*<#]{1,2})?$",
 )

@@ -42,7 +42,8 @@ class MatchScore {
             }
             val real = e.difference?.takeIf { it > 0 }
             val told = differences.filter { it.differenceCents > 0 }
-            if (told.any { it.certain } && (!right || real == null || told.sumOf { it.differenceCents } != real)) {
+            // By amount, because a parsed name may differ from the printed one by a letter.
+            if (told.any { it.certain } && told.sumOf { it.differenceCents } != real) {
                 falseOvercharges++
                 notes += "$proof FALSE OVERCHARGE: ${e.entry.name} ${told.map { it.line.name to it.differenceCents }} really $real"
             }

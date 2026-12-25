@@ -148,9 +148,15 @@ internal class ReceiptLayout(frame: OcrFrame) {
     }
 }
 
-/** Boxes for the words of a line that came without them, assuming evenly spaced characters. */
+/**
+ * The words of a line. The recognizer leaves some marks out of its words that are in its line, the minus of "4.00-"
+ * among them, so the line decides what was read and the words where. Without words, characters are taken as evenly spaced.
+ */
 private fun wordsOf(line: OcrLine): List<OcrWord> {
-    if (line.words.isNotEmpty()) return line.words.filter { it.text.isNotBlank() }
+    val words = line.words.filter { it.text.isNotBlank() }
+    val texts = line.text.split(' ').filter { it.isNotBlank() }
+    if (words.isNotEmpty() && (texts == words.map { it.text } || texts.none { t -> t.any { it in "-\u2013\u2014" } })) return words
+    if (words.isNotEmpty() && texts.size == words.size) return words.zip(texts) { word, text -> word.copy(text = text) }
     val perCharacter = line.box.width.toDouble() / line.text.length.coerceAtLeast(1)
     return Regex("\\S+").findAll(line.text).map { m ->
         val left = line.box.left + (m.range.first * perCharacter).toInt()

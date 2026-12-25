@@ -115,13 +115,11 @@ class ReceiptEdgeCasesTest {
         assertTrue("${receipt.lines.size}", receipt.lines.size >= 145)
         repeat(5) { ReceiptMatcher.match(cart, checkNotNull(ReceiptParser.parse(frame))) }
         val times = List(9) { cpuNanos { ReceiptMatcher.match(cart, checkNotNull(ReceiptParser.parse(frame))) } / 1e6 }.sorted()
-        println("SCA 150 lines: $times")
         assertTrue("$times", times[0] < 200)
 
         val photos = names.chunked(50).mapIndexed { i, chunk -> Receipt((if (i > 0) names.subList(i * 50 - 5, i * 50) else emptyList()) + chunk, null, null, null) }
         repeat(3) { ReceiptParser.merge(photos) }
         val merging = List(5) { cpuNanos { assertEquals(150, ReceiptParser.merge(photos).lines.size) } / 1e6 }.sorted()
-        println("SCA merge: $merging")
         assertTrue("$merging", merging[0] < 500)
     }
 

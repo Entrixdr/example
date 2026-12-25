@@ -56,7 +56,7 @@ class ReceiptHardeningTest {
     // Unit price and amount
 
     @Test
-    fun `an amount its unit price does not explain is left out`() {
+    fun `an amount its unit price does not explain is left out, never corrected`() {
         val sketch = ReceiptSketch()
         fun e(name: String, unit: String, amount: String) = sketch.row(3 to name, 24 to unit, 34 to amount)
         e("CP MINESTRONE SO", "0.75", "60.75")
@@ -247,5 +247,37 @@ class ReceiptHardeningTest {
             .row(34 to "0.89 B").item("15% off coupon", "-0.13")
             .item("Fusilli", "1.19 A").read()
         assertEquals(listOf(line("Southern Fried Tenders", 220), line("Fusilli", 119)), receipt.lines)
+    }
+
+    @Test
+    fun `a minus without a label may be an offer on several items, so the item above is left out`() {
+        val receipt = ReceiptSketch()
+            .item("BRIT CHICKEN", "5.00").row(34 to "-1.50").item("ONIONS", "1.10").item("CARROTS", "0.60").item("TOTAL", "5.20").read()
+        assertEquals(listOf(line("ONIONS", 110), line("CARROTS", 60)), receipt.lines)
+        assertEquals(false, receipt.addsUp)
+    }
+
+    @Test
+    fun `five for the price beside them are five`() {
+        val receipt = ReceiptSketch()
+            .row(3 to "SPARKLING WATER", 24 to "2.50", 34 to "12.50").row(3 to "ONIONS", 24 to "1.10", 34 to "1.10")
+            .row(3 to "TOTAL", 34 to "13.60").read()
+        assertEquals(listOf(line("SPARKLING WATER", 1250, 5), line("ONIONS", 110)), receipt.lines)
+    }
+
+    @Test
+    fun `a minus the recognizer kept in the line but not in its words is still a minus`() {
+        val frame = ReceiptSketch().item("SUJA GINGER", "12.99").item("FIGS", "6.99").item("MEMBER DISCOUNT", "4.00-").item("KS WALNUTS", "11.59").frame()
+        val halved = frame.copy(lines = frame.lines.map { l -> if (l.text == "4.00-") l.copy(words = l.words.map { it.copy(text = "4.00") }) else l })
+        assertEquals(
+            listOf(line("SUJA GINGER", 1299), line("FIGS", 299), line("KS WALNUTS", 1159)), checkNotNull(ReceiptParser.parse(halved)).lines,
+        )
+    }
+
+    @Test
+    fun `a column of codes may stand far from the names`() {
+        val receipt = ReceiptSketch()
+            .row(1 to "29492398", 16 to "RYE BRD", 34 to "1.90").row(1 to "29492381", 16 to "OTY BRD", 34 to "1.75").read()
+        assertEquals(listOf(line("RYE BRD", 190), line("OTY BRD", 175)), receipt.lines)
     }
 }
