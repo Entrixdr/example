@@ -47,6 +47,9 @@ private fun plain(x: Double): String {
 /** "3 for £10.00". */
 fun offerText(offer: MultiBuy, symbol: String): String = "${offer.quantity} for ${formatCents(offer.totalCents, symbol)}"
 
+/** "3 for 2", where the third is free. */
+fun countOfferText(quantity: Int, paidFor: Int): String = "$quantity for $paidFor"
+
 private val PRICE = Regex("""[£€$]?\s*(\d{1,5})(?:[.,](\d{0,2}))?""")
 private val PENCE = Regex("""(\d{1,3})\s*[pc]""")
 

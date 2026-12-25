@@ -42,6 +42,14 @@ class ListMatchTest {
         assertEquals(listOf("Milk"), m.likely.map { it.name } + m.others.map { it.name })
     }
 
+    @Test fun `the same thing in the trolley is found, what is still to buy is not`() {
+        val list = items("Raspberry jam", "Milk", "Oat granola", ticked = setOf("Raspberry jam", "Oat granola"))
+        assertEquals(listOf("Raspberry jam"), sameInTrolley("RASPBERRY  jam", list).map { it.name })
+        assertEquals(listOf("Oat granola"), sameInTrolley("Oat Crunchy Granola", list).map { it.name })
+        assertEquals(emptyList<ListItem>(), sameInTrolley("Milk", list))
+        assertEquals(emptyList<ListItem>(), sameInTrolley(" ", list))
+    }
+
     @Test fun `without a name the whole list is on offer`() {
         assertEquals(ListMatches(others = listOf(ListOption(1, "Milk", 1), ListOption(2, "Bread", 1))), match(" ", "Milk", "Bread"))
     }

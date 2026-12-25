@@ -385,6 +385,20 @@ class ShoppingRepositoryTest {
     // Prices and ticking
 
     @Test
+    fun `a price and an offer can be noted without picking the item up`() = runBlocking {
+        repo.addStore("A")
+        val id = repo.addItem("Milk", 1, 399)
+        repo.notePrice(id, null, MultiBuy(2, 700))
+        assertEquals("an offer alone keeps the price", 399L, item(id).priceCents)
+        assertEquals(MultiBuy(2, 700), item(id).multiBuy)
+        repo.notePrice(id, 350)
+        assertEquals(350L, item(id).priceCents)
+        assertNull("the offer belonged to the old price", item(id).multiBuy)
+        assertNull(item(id).pickedAtMillis)
+        assertThrows<IllegalArgumentException> { repo.notePrice(id, -1) }
+    }
+
+    @Test
     fun `ticking records the time and the price`() = runBlocking {
         repo.addStore("A")
         val id = repo.addItem("Milk")

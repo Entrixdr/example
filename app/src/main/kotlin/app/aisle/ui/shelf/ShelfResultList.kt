@@ -210,7 +210,9 @@ private fun priceNote(row: ShelfRow): String? = when {
 
 private fun details(row: ShelfRow, symbol: String): List<String> = buildList {
     val card = row.card
-    listOfNotNull(row.size?.let(::sizeText), row.offer?.let { offerText(it, symbol) }).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
+    val size = if (row.soldPer != null) "Price per ${row.soldPer.label}" else row.size?.let(::sizeText)
+    val offer = row.offer?.let { if (row.paidFor != null) countOfferText(it.quantity, row.paidFor) else offerText(it, symbol) }
+    listOfNotNull(size, offer).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(", ")) }
     when {
         card == null -> Unit
         card.hasCard && card.withoutCardCents != null -> add("With your card. ${formatCents(card.withoutCardCents, symbol)} without")

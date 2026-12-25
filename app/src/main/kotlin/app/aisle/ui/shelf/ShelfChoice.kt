@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.aisle.core.formatCents
 import app.aisle.ui.components.LocalCurrency
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.PriceText
@@ -107,8 +108,14 @@ private fun Name(choice: Choice, actions: ShelfActions) {
 @Composable
 private fun Price(choice: Choice, actions: ShelfActions) {
     val cents = parsePrice(choice.price)
+    val weight = choice.soldPer?.label
+    if (weight != null) {
+        choice.soldPerCents?.let { Text("${formatCents(it, LocalCurrency.current)} per $weight", style = MaterialTheme.typography.displaySmall) }
+        Text("That is not the price of what you take. If it has a sticker, type the price on it.", style = MaterialTheme.typography.bodyLarge)
+    }
     if (choice.isEditingPrice || cents == null) {
-        PriceField(choice.price, actions::setPrice, choice.priceIsUnreadable, Modifier.fillMaxWidth())
+        val label = if (weight == null) "Price for one" else "Price on the sticker"
+        PriceField(choice.price, actions::setPrice, choice.priceIsUnreadable, Modifier.fillMaxWidth(), label)
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PriceText(cents, style = MaterialTheme.typography.displaySmall)
@@ -118,10 +125,13 @@ private fun Price(choice: Choice, actions: ShelfActions) {
     if (choice.isDoubtful) {
         Text("This may be misread. Check it against the tag.", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold))
     }
-    choice.offer?.let {
-        Text("Offer: ${offerText(it, LocalCurrency.current)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    choice.offerWords(LocalCurrency.current)?.let {
+        Text("Offer: $it", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
     }
 }
+
+private fun Choice.offerWords(symbol: String): String? =
+    if (paidFor != null && offerQuantity != null) countOfferText(offerQuantity, paidFor) else offer?.let { offerText(it, symbol) }
 
 @Composable
 fun PriceField(value: String, onChange: (String) -> Unit, isUnreadable: Boolean, modifier: Modifier = Modifier, label: String = "Price for one") {
