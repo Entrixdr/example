@@ -16,11 +16,7 @@ fun matchesOnList(name: String, items: List<ListItem>): ListMatches {
     val key = itemKey(name)
     if (key.isEmpty()) return ListMatches(others = waiting.map { it.toOption() })
 
-    // A tag shortens and misprints names much as a receipt does.
-    val asLine = Receipt(listOf(ReceiptLine(name, quantity = 1, totalCents = 0)), null, null, null)
-    val alike = waiting.mapNotNull { item ->
-        ReceiptMatcher.match(listOf(CartEntry(item.id, item.name, 1, priceCents = null)), asLine).matches.firstOrNull()?.let { item to it.certain }
-    }
+    val alike = alike(name, waiting)
     val certain = alike.filter { it.second }.map { it.first }
     val same = waiting.firstOrNull { it.key == key } ?: certain.singleOrNull()
     val kind = Categories.of(key)
@@ -31,6 +27,22 @@ fun matchesOnList(name: String, items: List<ListItem>): ListMatches {
         likely = likely.map { it.toOption() },
         others = waiting.filter { it != same && it !in likely }.map { it.toOption() },
     )
+}
+
+/** What is in the trolley already and surely the same as a tag called [name], the likeliest first. */
+fun sameInTrolley(name: String, items: List<ListItem>): List<ListItem> {
+    val key = itemKey(name)
+    if (key.isEmpty()) return emptyList()
+    val picked = items.filter { it.pickedAtMillis != null }
+    return (picked.filter { it.key == key } + alike(name, picked).filter { it.second }.map { it.first }).distinct()
+}
+
+/** Those of [items] that [name] may stand for, and whether that is certain. A tag shortens and misprints names much as a receipt does. */
+private fun alike(name: String, items: List<ListItem>): List<Pair<ListItem, Boolean>> {
+    val asLine = Receipt(listOf(ReceiptLine(name, quantity = 1, totalCents = 0)), null, null, null)
+    return items.mapNotNull { item ->
+        ReceiptMatcher.match(listOf(CartEntry(item.id, item.name, 1, priceCents = null)), asLine).matches.firstOrNull()?.let { item to it.certain }
+    }
 }
 
 private fun ListItem.toOption() = ListOption(id, name, quantity)

@@ -278,6 +278,7 @@ private fun AddedNote(added: Added, actions: ShelfActions, modifier: Modifier) {
         AddedWhere.TROLLEY -> "${added.name} is in the trolley"
         AddedWhere.LIST -> "${added.name} is on your list"
         AddedWhere.PRICE_ON_LIST -> "Price saved for ${added.name}"
+        AddedWhere.OFFER_ON_LIST -> "Offer saved for ${added.name}"
         AddedWhere.TAKEN_BACK -> "${added.name}: undone"
     }
     val total = "Trolley ${money(added.trolleyCents)}" + if (added.withoutPrice > 0) ", ${added.withoutPrice} without a price" else ""

@@ -37,8 +37,8 @@ kept because they work, but when the two pull apart the UK wins.
 - **Receipts:** often quantity, description, unit price and amount in columns; VAT letters (A, B, D, F, Z, `*`,
   `<`) after the price; "2 x £0.39" on the item's own row; "0.624 kg @ £1.99/kg" below it. Offers ("Multi-save",
   "Meal deal", "Fruit Offer") come off after the items. "TOTAL" may be before savings with "BALANCE DUE" after:
-  the first is the subtotal, the second the total. An offer that cannot be tied to one item is never spread
-  over items or reported as an overcharge.
+  the first is the subtotal, the second the total. An offer that cannot be tied to one item, or money off the
+  whole shop, is never spread over items or reported as an overcharge.
 - **Ingredients:** UK labels stress allergens in bold or capitals, and the data marks them with underscores
   ("_wheat_ flour", "skimmed _MILK_ powder"). UK wording: "contains cereals containing gluten", "may also
   contain nuts", "not suitable for milk allergy sufferers", "made in a factory that handles". Additives are
@@ -139,7 +139,7 @@ release, tax calculation.
 ### Shelf scan
 
 - Reads a tag's product name, price, package size, printed unit price and multi-buy offer
-  ("2 for $5").
+  ("2 for $5"). "3 for 2" costs twice the single price, and is no offer without one.
 - Ranks by effective price per unit, comparing only like with like: weight, volume, count.
 - **Barcode on the label.** Electronic labels print the product's barcode under a price that reads well and a name that
   often does not. So barcodes are read from the same frames: one inside or right beside a tag gives that tag its product
@@ -151,7 +151,9 @@ release, tax calculation.
 - A printed unit price that disagrees with price ÷ size lowers confidence and is shown.
 - Member prices ("Member Price", "with Prime") are kept apart from the price anyone pays. They count
   toward ranking and totals only when the user has switched on "I have this store's card".
-- "Add to cart" fills in the price of the matching list item, or adds a new one.
+- "Add to cart" fills in the price of the matching list item, raises the quantity of the same thing already in the cart
+  at the same price and offer, or adds a new one. The share of an offer and a price per kilo are not the price of one,
+  so that is left empty.
 - A shutter button reads one full-resolution photo for shelves the live view struggles with.
 
 ### Receipt check

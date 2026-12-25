@@ -139,6 +139,11 @@ class RoomShoppingRepository(
         }
     }
 
+    override suspend fun notePrice(id: Long, priceCents: Long?, multiBuy: MultiBuy?) {
+        requirePrice(priceCents, multiBuy)
+        changeItem(id) { item, trip -> item.withPrice(trip, priceCents, multiBuy) }
+    }
+
     override suspend fun untick(id: Long) = changeItem(id) { item, _ -> item.copy(pickedAtMillis = null) }
 
     override suspend fun setPrice(id: Long, priceCents: Long?, multiBuy: MultiBuy?) {

@@ -89,6 +89,9 @@ interface ShoppingRepository {
      */
     suspend fun tick(id: Long, priceCents: Long?, multiBuy: MultiBuy? = null)
 
+    /** Takes the price and offer as [tick] does, but leaves the item where it is. */
+    suspend fun notePrice(id: Long, priceCents: Long?, multiBuy: MultiBuy? = null)
+
     /** Keeps the price and the offer: they were seen on this trip even if the item was put back. */
     suspend fun untick(id: Long)
 
