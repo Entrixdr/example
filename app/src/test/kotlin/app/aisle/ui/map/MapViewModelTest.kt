@@ -334,6 +334,19 @@ class MapViewModelTest {
     }
 
     @Test
+    fun `allowing it in the phone's settings is enough after any refusal`() {
+        shopWith()
+        look(*desserts)
+        val model = open()
+        model.show(MapView.SHAPE)
+        model.answered(canAskAgain = true)
+        model.await { it.shape.refusal == Refusal.CAN_ASK_AGAIN }
+        isAllowed = true
+        model.lookAtPermission()
+        assertNull(model.await { it.shape.tracking == Tracking.WAITING }.shape.refusal)
+    }
+
+    @Test
     fun `it follows the tracking that is going on`() {
         isAllowed = true
         settings.state.value = settings.state.value.copy(stepTracking = true)

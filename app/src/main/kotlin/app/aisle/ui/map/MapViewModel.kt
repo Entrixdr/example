@@ -206,7 +206,7 @@ internal class MapViewModel(
 
     /** Call when the screen comes back: the phone's settings can have changed the permission either way. */
     fun lookAtPermission() {
-        val wasRefused = refusal.value == Refusal.ONLY_IN_SETTINGS
+        val wasRefused = refusal.value != null
         isAllowed.value = walk.isAllowed
         if (wasRefused && walk.isAllowed) turnOn()
     }
