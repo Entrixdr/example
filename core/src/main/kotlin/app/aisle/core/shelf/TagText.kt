@@ -59,7 +59,7 @@ internal class TagPage(val frame: OcrFrame) {
         return Place(box.left.toDouble(), center - height / 2, box.right.toDouble(), center + height / 2)
     }
 
-    private fun isVertical(word: OcrWord) = word.text.length >= 3 && word.box.height > word.box.width * 1.5
+    private fun isVertical(word: OcrWord) = word.text.length >= 3 && word.box.height > word.box.width * (if (word.text.length == 3) 2.2 else 1.5)
 
     private fun splitEvenly(line: OcrLine): List<OcrWord> {
         val perChar = line.box.width.toDouble() / max(1, line.text.length)

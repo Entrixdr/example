@@ -18,15 +18,28 @@ internal class TagNames(private val page: TagPage) {
         val price = region.anchor.place
         val inSizes = sizes.flatMap { it.words }.toSet()
         val lines = page.lines.mapNotNull { line -> nameLine(line.filter { region.holds(it.place) }, inSizes) }
-            .filter { it.height < h * 0.9 && it.place.centerY < price.centerY + h * 0.35 && price.top - it.place.bottom < h * MAX_DISTANCE }
-        val block = blocks(lines).filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }
+            .filter { it.height < h * 0.8 && it.place.centerY < price.centerY + h * 0.35 && price.top - it.place.bottom < h * MAX_DISTANCE }
+        val block = blocks(lines).filter { b -> b.minOf { max(it.place.left - price.right, price.left - it.place.right) } < h * MAX_ASIDE }.filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }
             .minByOrNull { b -> max(0.0, price.top - b.maxOf { it.place.bottom }) / h - min(40, b.sumOf { it.letters }) / 40.0 }
+            ?.takeIf { b -> price.top - b.maxOf { it.place.bottom } < h * 0.9 || hasPrintBetween(region, b) }
             ?: return NameReading("", emptyList())
         val words = block.flatMap { it.words }
         val raw = words.joinToString(" ") { it.text }
         val size = SizeParser.parse(raw)
         val text = raw.replace(trailingSize, "").trim(' ', '-', ',', '.', ':', ';', '\'', '"', '*').replace(Regex("\\s+"), " ")
         return NameReading(text, words, size?.let { SizeReading(it, null, emptyList(), words) })
+    }
+
+    /** Words well above a price are the tag's only if other small print (codes, sizes, dates) ties the two together. */
+    private fun hasPrintBetween(region: Region, block: List<Line>): Boolean {
+        val h = region.anchor.height
+        val price = region.anchor.place
+        val name = block.flatMap { it.words }.toSet()
+        val height = block.maxOf { it.height }
+        return page.words.any { w ->
+            w !in name && w.digits >= 2 && region.holds(w.place) && w.place.height < min(height * 1.6, h * 0.6) &&
+                w.place.centerY in block.first().place.top - h * 1.5..price.bottom + h
+        }
     }
 
     private fun nameLine(words: List<Word>, inSizes: Set<Word>): Line? {
@@ -56,6 +69,7 @@ internal class TagNames(private val page: TagPage) {
 
     private companion object {
         const val MAX_DISTANCE = 2.6
+        const val MAX_ASIDE = 1.2
         val trailingSize = Regex("\\s*(?:\\d+\\s*[xX×]\\s*)?\\d*[.,]?\\d+\\s*(?:FL\\.? ?OZ|OZ|0Z|KG|G|GM|LBS?|ML|CL|L|CT|COUNT|PK|PACK)\\.?$", RegexOption.IGNORE_CASE)
         val notAName = Regex(
             "UN[IL]T\\s*PR|\\bPRICE\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +

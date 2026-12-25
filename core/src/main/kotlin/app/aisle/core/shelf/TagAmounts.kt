@@ -85,15 +85,20 @@ internal class TagAmounts(private val page: TagPage) {
         val out = mutableListOf<UnitReading>()
         for (line in page.lines) {
             for ((i, word) in line.withIndex()) {
-                val rest = perPattern.matchEntire(word.upper)?.groupValues?.get(1) ?: continue
+                val (gluedAmount, rest) = perPattern.matchEntire(word.upper)?.destructured ?: continue
                 if (rest.isEmpty() && i + 1 < line.size && line[i + 1].place.left - word.place.right > word.place.height * 2) continue
                 val following = line.drop(i + 1).takeWhile { it.place.left - word.place.right < word.place.height * 6 }.take(2)
                 val (unit, unitWords) = perUnit(rest, following)
                 val label = listOf(word) + unitWords
-                val amount = amountBefore(line, i) ?: amountNear(label) ?: continue
+                val previous = line.getOrNull(i - 1)?.takeIf { it.digits > 0 && word.place.left - it.place.right < it.place.height * 2.5 }
+                val amount = when {
+                    gluedAmount.isNotEmpty() -> rawAmount(gluedAmount, listOf(word))
+                    previous != null -> amountBefore(line, i)
+                    else -> amountNear(label)
+                } ?: continue
                 used += amount.words
                 used += label
-                out += reading(amount, unit, amount.words + label)
+                out += reading(amount, unit, (amount.words + label).distinct())
             }
             // Only prices per unit have fractions of a cent, so "89.9¢" is one even when "per ounce" was too small to read.
             for (word in line.filter { it !in used && fractionalCents.matches(it.text) }) {
@@ -112,8 +117,9 @@ internal class TagAmounts(private val page: TagPage) {
 
     private class RawAmount(val digits: String, val dollars: Boolean, val cents: Boolean, val words: List<Word>)
 
-    private fun rawAmount(words: List<Word>): RawAmount? {
-        val text = words.joinToString("") { it.text }.replace(" ", "")
+    private fun rawAmount(words: List<Word>): RawAmount? = rawAmount(words.joinToString("") { it.text }, words)
+
+    private fun rawAmount(text: String, words: List<Word>): RawAmount? {
         val m = rawAmountPattern.matchEntire(text) ?: return null
         val digits = m.groupValues[2].replace('O', '0').replace('o', '0').replace(',', '.')
         if (digits.none { it.isDigit() }) return null
@@ -122,8 +128,7 @@ internal class TagAmounts(private val page: TagPage) {
     }
 
     private fun amountBefore(line: List<Word>, per: Int): RawAmount? {
-        val previous = line.getOrNull(per - 1) ?: return null
-        if (line[per].place.left - previous.place.right > previous.place.height * 2.5) return null
+        val previous = line[per - 1]
         val pair = line.getOrNull(per - 2)?.takeIf { previous.place.left - it.place.right < it.place.height * 0.6 }
         return pair?.let { rawAmount(listOf(it, previous)) } ?: rawAmount(listOf(previous))
     }
@@ -148,7 +153,7 @@ internal class TagAmounts(private val page: TagPage) {
     private fun perUnit(rest: String, following: List<Word>): Pair<UnitPrice?, List<Word>> {
         for (count in 0..following.size) {
             val words = following.take(count)
-            val text = (listOf(rest) + words.map { it.upper }).joinToString(" ").trim()
+            val text = (listOf(rest) + words.map { it.upper }).joinToString(" ").trim().replace(Regex("^[IL](?=00)"), "1")
             val m = perUnitPattern.matchEntire(text) ?: continue
             val per = m.groupValues[1].toDoubleOrNull() ?: 1.0
             val (unit, factor) = perUnitOf(m.groupValues[2]) ?: continue
@@ -400,15 +405,15 @@ internal class TagAmounts(private val page: TagPage) {
     }
 
     companion object {
-        private val perPattern = Regex("P[EF]R(.*)")
+        private val perPattern = Regex("(\\d[\\d.,]*[P¢]?)?[PD][EF]R(.*)")
         private val caseCounted = Regex("(?<!\\d)(\\d{1,2}) ?1-([.\\d]+)")
         private val fractionalCents = Regex("\\d{1,2}[.,]\\d[¢ce]")
-        private val rawAmountPattern = Regex("([$€£Ss]?)([\\dOo]*[.,]?[\\dOo]+)([¢ceCEpP€£$]?)")
-        private val perUnitPattern = Regex("(\\d{2,4}|[1-9])?\\s*([A-Z0][A-Z0-9]*(?: OZ)?)\\.?")
+        private val rawAmountPattern = Regex("([$€£Ss]?)([\\dOo]*[.,]?[\\dOo]+)([¢ceCEpP€£$,;]?)")
+        private val perUnitPattern = Regex("(?:(\\d{2,4}|[1-9])\\s*(?=[A-Z]|0[Z2]))?([A-Z0][A-Z0-9]*(?: OZ)?)\\.?")
         val unitPriceTitle = Regex("UN[IL]T\\s*PR|PRICE PER|UNIT PRI")
         private val sizeUnitEnd = Regex("\\d\\s*(?:FL\\.?\\s*OZ|FLOZ|FLZ|FZ|WOZ|OZ|OUNCES?|KG|G|GMS?|GRAMS?|LBS?|POUNDS?|ML|CL|L|LT|LTR|LITRES?|LITERS?|PT|QT|GAL|CT|COUNT|PK|PACK)\\.?$|FL\\.? OZ\\.?$")
         private val rawSizePattern = Regex("((?<![\\dA-Z.])\\d+\\s*[X×]\\s*)?(\\d*-?\\d*[.,]?\\d+)\\s*([A-Z]+(?:\\.?\\s*OZ)?)\\.?$")
-        private val pointPrice = Regex("([$€£S]?)(\\d{1,3})[.,](\\d{2})[€$£]?")
+        private val pointPrice = Regex("([$€£SEF]?)(\\d{1,3})[.,](\\d{2})[€$£]?")
         private val multiBuyPattern = Regex("(?:ANY )?(\\d{1,2}) ?F[O0]R ?[$€£S]? ?(\\d{1,4}(?:[.,]\\d{2})?)|(\\d{1,2}) ?/ ?[$€£] ?(\\d{1,4}(?:[.,]\\d{2})?)")
         private val memberNoun = Regex("PRIME|CARD|MEMBER|MEMBERSHIP|LOYALTY")
         private val memberLabel = Regex("\\bME[MR]*N?BER'?S?\\b|\\bWITH (?:YOUR )?(?:PRIME|CARD|LOYALTY)|CARD PRICE|CLUB ?PRICE|CLUBCARD|LOYALTY PRICE|REWARDS? PRICE")
