@@ -17,13 +17,18 @@ enum class ReadQuality {
 data class ShelfTag(
     /** Best guess at the product name; empty when none was readable. */
     val name: String,
-    /** Price of one package. For "2 for $5" with no single price, this is the per-package share, rounded up. */
+    /**
+     * What anyone pays for one package: the sale price if there is one, else the regular price. For "2 for $5" with
+     * no single price, this is the per-package share, rounded up. When only a member price was readable, that price.
+     */
     val priceCents: Long,
     val size: PackSize?,
     val printedUnitPrice: UnitPrice?,
     val multiBuy: MultiBuy?,
     val box: OcrBox,
     val quality: ReadQuality,
+    /** Lower price that needs a store card or membership ("Member Price", "with Prime"), when it was printed. */
+    val memberPriceCents: Long? = null,
 )
 
 /** A tag with the price per unit used for ranking. */

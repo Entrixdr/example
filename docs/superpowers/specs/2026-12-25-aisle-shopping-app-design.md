@@ -93,7 +93,10 @@ release, tax calculation (totals are labelled "before tax").
 - Ranks by effective price per unit, comparing only like with like: weight, volume, count.
 - Best value gets a star only when at least two comparable tags were read. Ties share it.
 - A printed unit price that disagrees with price ÷ size lowers confidence and is shown.
+- Member prices ("Member Price", "with Prime") are kept apart from the price anyone pays. They count
+  toward ranking and totals only when the user has switched on "I have this store's card".
 - "Add to cart" fills in the price of the matching list item, or adds a new one.
+- A shutter button reads one full-resolution photo for shelves the live view struggles with.
 
 ### Receipt check
 
@@ -129,5 +132,6 @@ Results, worst first:
 ## Risks
 
 - **Messy or handwritten tags.** Tested against real photos run through the real
-  recognizer; untested on a real store. Manual entry is always one tap away.
+  recognizer (Open Prices, a public collection of store photos with known prices); untested on
+  a real store. Manual entry is always one tap away.
 - **Gaps in product data.** Handled by UNKNOWN and by the label fallback.
