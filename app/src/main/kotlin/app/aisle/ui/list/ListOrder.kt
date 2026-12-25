@@ -15,11 +15,13 @@ internal class ListOrder private constructor(private val basis: Basis?, private 
 
     private data class Basis(val tripId: Long, val storeId: Long, val history: List<FinishedTrip>, val keys: Map<Long, String>)
 
+    /** False when there is a reason to sort again. */
+    fun isStillGood(trip: ActiveTrip, history: List<FinishedTrip>): Boolean = basis != null && basis.tripId == trip.id &&
+        basis.storeId == trip.store.id && basis.history == history && trip.items.all { basis.keys[it.id] == it.key }
+
     /** [map] is only looked at when it sorts. A map that comes later waits for the next reason to sort. */
     fun next(trip: ActiveTrip, history: List<FinishedTrip>, map: StoreMap?, nowMillis: Long): ListOrder {
-        val isStillGood = basis != null && basis.tripId == trip.id && basis.storeId == trip.store.id &&
-            basis.history == history && trip.items.all { basis.keys[it.id] == it.key }
-        if (isStillGood) return this
+        if (isStillGood(trip, history)) return this
         val idsOf = trip.items.groupBy({ it.key }, { it.id }).mapValues { ArrayDeque(it.value) }
         val ids = MappedOrder.order(trip.items.map { it.key }, history, map, nowMillis).map { idsOf.getValue(it).removeFirst() }
         return ListOrder(

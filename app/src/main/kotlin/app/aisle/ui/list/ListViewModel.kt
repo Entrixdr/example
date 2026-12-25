@@ -56,10 +56,15 @@ internal class ListViewModel(
     private val saved: SavedStateHandle,
     private val clock: () -> Long = System::currentTimeMillis,
     private val uptime: () -> Long = SystemClock::uptimeMillis,
+    /** How long the list may stay away for the sake of a better order. */
+    private val patienceMillis: Long = 300L,
 ) : ViewModel() {
     /** What is open. Kept when the phone closes the app in the background. */
     @Serializable
     private data class Open(val pad: PricePad? = null, val sheet: ListSheet? = null, val isTrolleyOpen: Boolean = true)
+
+    /** [isOld] when what was seen on another screen may be missing from it. */
+    private class Drawn(val shop: Long?, val map: StoreMap?, val isOld: Boolean = false)
 
     private data class Passing(val added: Set<Long> = emptySet(), val notice: Notice? = null)
 
@@ -74,43 +79,44 @@ internal class ListViewModel(
     private var lastTickAt = Long.MIN_VALUE / 2
     private var order = ListOrder()
 
-    /** The last map that was drawn, with the id of its shop. */
-    private var drawn: Pair<Long, StoreMap>? = null
+    private var lastDrawn: Drawn? = null
 
     private val shopId: Flow<Long?> = shopping.activeTrip.map { it?.store?.id }.distinctUntilChanged()
 
     private val history: Flow<Pair<Long?, List<FinishedTrip>>> =
         shopId.flatMapLatest { id -> if (id == null) flowOf(null to emptyList()) else shopping.history(id).map { id to it } }
 
-    private val map: Flow<Pair<Long?, StoreMap?>> = shopId.flatMapLatest { id -> if (id == null) flowOf(null to null) else mapsOf(id) }
+    private val map: Flow<Drawn> = shopId.flatMapLatest { id -> if (id == null) flowOf(Drawn(null, null)) else mapsOf(id) }
 
     /** Null while there is no shop. */
     private val trip: Flow<SortedTrip?> = combine(shopping.activeTrip, history, map) { trip, history, map -> Triple(trip, history, map) }
         // Right after a change of shop the history and the map can still be the old one's.
-        .filter { (trip, history, map) -> trip?.store?.id == history.first && trip?.store?.id == map.first }
+        .filter { (trip, history, map) -> trip?.store?.id == history.first && trip?.store?.id == map.shop }
+        .filter { (trip, history, map) -> !map.isOld || trip == null || order.isStillGood(trip, history.second) }
         .map { (trip, history, map) ->
             if (trip == null) return@map null
-            order = order.next(trip, history.second, map.second, clock())
+            order = order.next(trip, history.second, map.map, clock())
             SortedTrip(trip, order.sorted(trip.items))
         }
         .flowOn(Dispatchers.Default)
 
     /**
-     * The map of a shop, drawn again after every scan and tick. The list waits a moment for the first one and then goes on
-     * without. Whenever a map arrives, [ListOrder] only looks at it the next time it has a reason to sort.
+     * The map of a shop, drawn again after every scan and tick. To sort, the list waits a moment for one with everything on
+     * it and then makes do. Whenever a map arrives, [ListOrder] only looks at it the next time it has a reason to sort.
      */
-    private fun mapsOf(shop: Long): Flow<Pair<Long?, StoreMap?>> = channelFlow {
+    private fun mapsOf(shop: Long): Flow<Drawn> = channelFlow {
         val meanwhile = launch {
-            val last = drawn?.takeIf { it.first == shop }
-            if (last == null) delay(A_MOMENT_MILLIS)
-            send(last ?: (shop to null))
+            val last = lastDrawn?.takeIf { it.shop == shop }
+            if (last != null) send(Drawn(shop, last.map, isOld = true))
+            delay(patienceMillis)
+            send(Drawn(shop, last?.map))
         }
         storeMap.traces(shop).conflate().collect { traces ->
-            val map = shop to StoreMapper.build(traces, clock())
-            drawn = map
-            // Otherwise having no map could arrive after having one.
+            val now = Drawn(shop, StoreMapper.build(traces, clock()))
+            lastDrawn = now
+            // Otherwise an older map could arrive after this one.
             meanwhile.cancelAndJoin()
-            send(map)
+            send(now)
         }
     }
 
@@ -301,9 +307,6 @@ internal class ListViewModel(
         const val DRAFT = "draft"
         const val OPEN = "open"
         const val DOUBLE_TAP_MILLIS = 300L
-
-        /** How long the list may stay away for the sake of a better order. */
-        const val A_MOMENT_MILLIS = 300L
     }
 }
 

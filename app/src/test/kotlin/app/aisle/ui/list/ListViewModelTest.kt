@@ -70,8 +70,9 @@ class ListViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun open(saved: SavedStateHandle = SavedStateHandle(), storeMap: StoreMapRepository = shelves) =
-        ListViewModel(repo, storeMap, settings, saved, clock = { now }, uptime = { uptime })
+    /** Patient, so that a slow machine still has the map in time. */
+    private fun open(saved: SavedStateHandle = SavedStateHandle(), storeMap: StoreMapRepository = shelves, patienceMillis: Long = 3_000) =
+        ListViewModel(repo, storeMap, settings, saved, clock = { now }, uptime = { uptime }, patienceMillis = patienceMillis)
             .also { model -> watching.launch { model.state.collect {} } }
 
     private fun ListViewModel.await(what: (ListState.Ready) -> Boolean): ListState.Ready = runBlocking {
@@ -322,7 +323,7 @@ class ListViewModelTest {
         val slow = object : StoreMapRepository by shelves {
             override fun traces(storeId: Long) = shelves.traces(storeId).onStart { isReady.await() }
         }
-        val model = open(storeMap = slow)
+        val model = open(storeMap = slow, patienceMillis = 100)
         val before = listOf("Bananas", "Ice cream", "Krave")
         assertEquals(before, model.await { it.toGet.size == 3 }.names)
         val shown = model.ordersShown()
