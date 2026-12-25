@@ -1,6 +1,10 @@
 package app.aisle.data
 
 import android.app.Application
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import app.aisle.core.diet.Allergen
 import app.aisle.core.diet.Diet
 import app.aisle.core.diet.DietProfile
@@ -9,8 +13,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -102,6 +111,32 @@ class SettingsRepositoryTest {
         assertEquals("$", repo.settings.first().currencySymbol)
         repo.setCurrencySymbol("  ")
         assertEquals("\u00a3", repo.settings.first().currencySymbol)
+    }
+
+    /** Fails to read [failures] times, then works. */
+    private class Unreliable(private var failures: Int, private val real: Preferences) : DataStore<Preferences> {
+        override val data = flow {
+            if (failures-- > 0) throw IOException("disk is busy")
+            emit(real)
+        }
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = error("not used")
+    }
+
+    @Test
+    fun `a file that cannot be read for a moment does not make the diet disappear`() = runTest {
+        val saved = preferencesOf(stringSetPreferencesKey("allergens") to setOf("PEANUTS"))
+        val settings = DataStoreSettingsRepository(Unreliable(2, saved)) { locale }.settings
+        assertEquals(setOf(Allergen.PEANUTS), settings.first().profile.allergens)
+    }
+
+    @Test
+    fun `a file that cannot be read for long gives the defaults until it can`() = runTest {
+        val saved = preferencesOf(stringSetPreferencesKey("allergens") to setOf("PEANUTS"))
+        val settings = DataStoreSettingsRepository(Unreliable(20, saved)) { locale }.settings
+        assertEquals(
+            listOf(emptySet(), setOf(Allergen.PEANUTS)),
+            settings.take(2).toList().map { it.profile.allergens },
+        )
     }
 
     @Test

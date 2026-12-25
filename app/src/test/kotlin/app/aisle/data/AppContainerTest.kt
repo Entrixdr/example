@@ -5,6 +5,9 @@ import android.content.pm.ApplicationInfo
 import android.content.res.XmlResourceParser
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -28,6 +31,17 @@ class AppContainerTest {
         assertEquals(ProductResult.NotFound, container.products.lookup("not a barcode"))
         container.settings.setLimit(5_000)
         assertEquals(5_000L, container.settings.settings.first().limitCents)
+    }
+
+    @Test
+    fun `storage is opened once however many places ask for it at the same moment`() = runBlocking {
+        val container = AppContainer(app) { 42 }
+        val asked = (1..16).map {
+            async(Dispatchers.IO) { Triple(container.settings, container.shopping, container.products) }
+        }.awaitAll()
+        assertEquals(1, asked.map { (a, b, c) -> listOf(a, b, c).map(System::identityHashCode) }.toSet().size)
+        container.settings.setLimit(7_000)
+        assertEquals(7_000L, container.settings.settings.first().limitCents)
     }
 
     @Test

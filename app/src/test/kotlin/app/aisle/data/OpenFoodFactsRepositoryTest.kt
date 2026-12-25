@@ -8,10 +8,12 @@ import app.aisle.data.db.AisleDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.QueueDispatcher
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -24,18 +26,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class OpenFoodFactsRepositoryTest {
-    private val server = MockWebServer()
+    private val server = MockWebServer().apply { dispatcher = QueueDispatcher().apply { setFailFast(true) } }
     private val http = OpenFoodFactsClient.httpClient()
     private lateinit var db: AisleDatabase
     private lateinit var repo: ProductRepository
     private var now = 1_800_000_000_000L
-    private var locale = Locale.US
 
     @Before
     fun setUp() {
@@ -46,7 +46,7 @@ class OpenFoodFactsRepositoryTest {
     }
 
     private fun repository(http: OkHttpClient): ProductRepository {
-        val client = OpenFoodFactsClient(http, server.url("/"), "Aisle/1.2.3 (Android)", { now }, { locale })
+        val client = OpenFoodFactsClient(http, server.url("/"), "Aisle/1.2.3 (Android)") { now }
         return OpenFoodFactsRepository(db.products(), client) { now }
     }
 
@@ -74,13 +74,16 @@ class OpenFoodFactsRepositoryTest {
     private fun facts(code: String?, vararg categories: String) =
         ProductFacts(barcode = code, name = "Thing", categoryTags = categories.toList())
 
-    private fun search(vararg codes: String, category: String = "en:hazelnut-spreads") = reply(
-        """{"count":${codes.size},"page":1,"page_size":40,"products":[${
-            codes.joinToString { """{"code":"$it","product_name":"P$it","categories_tags":["en:spreads","$category"]}""" }
-        }]}""",
-    )
+    /** Puts a product in the cache the only way there is: by looking it up. */
+    private suspend fun cache(code: String, vararg categories: String, name: String = "P$code") {
+        now += 60_000
+        reply(product(code, """"product_name":"$name","categories_tags":[${categories.joinToString { "\"$it\"" }}]"""))
+        found(repo.lookup(code))
+        server.takeRequest()
+    }
 
     private fun candidates(r: SwapResult) = (r as SwapResult.Candidates).products.map { it.barcode }
+    private fun askedFor() = server.takeRequest(0, TimeUnit.SECONDS)?.url?.encodedPath?.substringAfterLast('/')
 
     // Lookup
 
@@ -129,7 +132,72 @@ class OpenFoodFactsRepositoryTest {
     fun `a compressed barcode is looked up in full`() = runBlocking {
         reply(product("0049000006346"))
         assertEquals("049000006346", found(repo.lookup("04963406")).facts.barcode)
-        assertEquals("/api/v2/product/049000006346.json", server.takeRequest().url.encodedPath)
+        assertEquals("049000006346.json", askedFor())
+        assertNull(askedFor())
+    }
+
+    @Test
+    fun `a compressed barcode that is only listed as printed is found too`() = runBlocking {
+        reply(MISSING)
+        reply(product("03431209"))
+        assertEquals("03431209", found(repo.lookup("03431209")).facts.barcode)
+        assertEquals(listOf("034000003129.json", "03431209.json"), listOf(askedFor(), askedFor()))
+        assertTrue(found(repo.lookup("03431209")).fromCache)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `eight digits that could be either kind are looked up as printed first`() = runBlocking {
+        reply(product("00001977", "\"product_name\":\"Cracked Wheat Sourdough Bread\""))
+        assertEquals("Cracked Wheat Sourdough Bread", found(repo.lookup("00001977")).facts.name)
+        assertEquals("00001977.json", askedFor())
+        assertNull(askedFor())
+    }
+
+    @Test
+    fun `eight digits that could be either kind are looked up in full when not listed as printed`() = runBlocking {
+        reply(MISSING, 404)
+        reply(product("0021000009015"))
+        assertEquals("021000009015", found(repo.lookup("02190105")).facts.barcode)
+        assertEquals(listOf("02190105.json", "021000009015.json"), listOf(askedFor(), askedFor()))
+        assertTrue(found(repo.lookup("02190105")).fromCache)
+        assertTrue("the uncompressed barcode is the same product", found(repo.lookup("021000009015")).fromCache)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `a product is only called missing when every reading of its barcode was checked`() = runBlocking {
+        reply(MISSING)
+        reply("", 503)
+        assertEquals(ProductResult.Failed(FailReason.SERVER), repo.lookup("02190105"))
+        reply(MISSING)
+        reply(MISSING)
+        assertEquals(ProductResult.NotFound, repo.lookup("02190105"))
+    }
+
+    @Test
+    fun `the other reading is tried when an older product is no longer listed`() = runBlocking {
+        reply(MISSING)
+        reply(product("0021000009015"))
+        repo.lookup("02190105")
+        now += THIRTY_DAYS
+        reply(MISSING)
+        reply(product("02190105"))
+        assertEquals("02190105", found(repo.lookup("02190105")).facts.barcode)
+    }
+
+    @Test
+    fun `an older product found under its full barcode is refreshed there`() = runBlocking {
+        reply(MISSING)
+        reply(product("0021000009015"))
+        val first = found(repo.lookup("02190105"))
+        now += THIRTY_DAYS
+        reply("", 503)
+        assertEquals(first.copy(fromCache = true), repo.lookup("02190105"))
+        assertEquals(
+            listOf("02190105.json", "021000009015.json", "021000009015.json"),
+            List(3) { askedFor() },
+        )
     }
 
     @Test
@@ -167,6 +235,52 @@ class OpenFoodFactsRepositoryTest {
         assertEquals(setOf("3", "en:organic"), f.labelTags)
         assertEquals(emptyList<String>(), f.categoryTags)
         assertEquals("the brand stands in for a missing name", "Acme, Foods", f.name)
+    }
+
+    @Test
+    fun `no reply however broken makes a lookup crash`() = runBlocking {
+        val oddValues = listOf(
+            "null", "true", "0", "-1", "1e999", "123456789012345678901234567890", "\"\"", "\" \"", "\"null\"", "[]", "{}",
+            "[null]", "[[]]", "[{}]", "[1,true,\"en:milk\",null]", "{\"0\":\"en:milk\"}", "\"\\ud800\"", "\"\\u0000\"",
+        )
+        val fields = OpenFoodFactsJson.FIELDS.split(",")
+        for (field in fields) for (v in oddValues) {
+            assertTrue(OpenFoodFactsJson.product(product(NUTELLA, "\"$field\":$v"), NUTELLA) is Fetched.Ok)
+        }
+        for (length in NUTELLA_JSON.indices) assertNull(OpenFoodFactsJson.product(NUTELLA_JSON.take(length), NUTELLA))
+        val bodies = buildList {
+            for (v in oddValues) {
+                add(product(NUTELLA, fields.joinToString { "\"$it\":$v" }))
+                add(v)
+                add("""{"status":$v}""")
+                add("""{"product":$v}""")
+                add("""{"status":1,"product":$v}""")
+                add("""{"status":$v,"product":{"product_name":"Thing"}}""")
+            }
+            add("[".repeat(100_000))
+            add("{\"product\":".repeat(50_000))
+            add("""{"status":1,"product":{"product_name":${"[".repeat(5_000)}${"]".repeat(5_000)}}}""")
+            add(product(NUTELLA, "\"categories_tags\":[${List(5_000) { "\"en:c$it\"" }.joinToString()}]"))
+            add("\ufeff" + product(NUTELLA))
+            add("<!DOCTYPE html><html></html>")
+        }
+        for (body in bodies) {
+            reply(body)
+            now += THIRTY_DAYS
+            val result = repo.lookup(NUTELLA)
+            if (result is ProductResult.Found && !result.fromCache) {
+                assertEquals(result.copy(fromCache = true), repo.lookup(NUTELLA))
+                repo.swapCandidates(result.facts)
+            }
+        }
+        assertEquals(bodies.size, server.requestCount)
+    }
+
+    @Test
+    fun `a word such as null or unknown types are not taken for text`() = runBlocking {
+        val f = read(""""product_name":true,"brands":{"a":1},"ingredients_text_en":["milk","soy"],"ingredients_text":7""")
+        assertEquals("", f.brand.orEmpty())
+        assertEquals("milk, soy", f.ingredientsText)
     }
 
     @Test
@@ -232,7 +346,6 @@ class OpenFoodFactsRepositoryTest {
     fun `no network is offline`() = runBlocking {
         server.close()
         assertEquals(ProductResult.Failed(FailReason.OFFLINE), repo.lookup(NUTELLA))
-        assertEquals(SwapResult.Failed(FailReason.OFFLINE), repo.swapCandidates(facts(NUTELLA, "en:spreads")))
     }
 
     @Test
@@ -261,7 +374,46 @@ class OpenFoodFactsRepositoryTest {
         assertTrue(lookup.isCancelled)
     }
 
+    @Test
+    fun `cancelling during a download cancels the call and saves nothing`() = runBlocking {
+        server.enqueue(MockResponse.Builder().body(NUTELLA_JSON).throttleBody(16, 1, TimeUnit.SECONDS).build())
+        val lookup = async(Dispatchers.Default) { repo.lookup(NUTELLA) }
+        withContext(Dispatchers.IO) { server.takeRequest() }
+        val call = http.dispatcher.runningCalls().single()
+        delay(300)
+        lookup.cancelAndJoin()
+        assertTrue(call.isCanceled())
+        assertNull(db.products().product(NUTELLA))
+        assertEquals("a cancelled call is not tried again", 1, server.requestCount)
+    }
+
     // Throttle
+
+    @Test
+    fun `retries count towards the fifteen calls a minute`() = runBlocking {
+        repeat(40) { dropConnection() }
+        repeat(8) { assertEquals(ProductResult.Failed(FailReason.OFFLINE), repo.lookup(NUTELLA)) }
+        assertEquals(15, server.requestCount)
+        assertEquals(ProductResult.Failed(FailReason.BUSY), repo.lookup(NUTELLA))
+        assertEquals(15, server.requestCount)
+    }
+
+    @Test
+    fun `cached products do not count towards the limit`() = runBlocking {
+        reply(product(NUTELLA))
+        repeat(40) { found(repo.lookup(NUTELLA)) }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `an older product is still shown when the limit is reached`() = runBlocking {
+        reply(product(NUTELLA))
+        repo.lookup(NUTELLA)
+        now += THIRTY_DAYS
+        repeat(15) { reply(MISSING) }
+        repeat(15) { repo.lookup("3017620425035") }
+        assertTrue(found(repo.lookup(NUTELLA)).fromCache)
+    }
 
     @Test
     fun `the sixteenth lookup in a minute is refused without calling`() = runBlocking {
@@ -273,16 +425,6 @@ class OpenFoodFactsRepositoryTest {
         assertEquals(ProductResult.Failed(FailReason.BUSY), repo.lookup(NUTELLA))
         now += 1
         assertEquals(ProductResult.NotFound, repo.lookup(NUTELLA))
-    }
-
-    @Test
-    fun `the eleventh search in a minute is refused, separately from lookups`() = runBlocking {
-        repeat(10) { reply("""{"products":[]}""") }
-        repeat(10) { assertEquals(SwapResult.Candidates(emptyList()), repo.swapCandidates(facts(null, "en:spreads"))) }
-        assertEquals(SwapResult.Failed(FailReason.BUSY), repo.swapCandidates(facts(null, "en:spreads")))
-        reply(product(NUTELLA))
-        assertEquals("Thing", found(repo.lookup(NUTELLA)).facts.name)
-        assertEquals(11, server.requestCount)
     }
 
     @Test
@@ -358,115 +500,58 @@ class OpenFoodFactsRepositoryTest {
     // Swaps
 
     @Test
-    fun `swaps are searched by category and country, most scanned first, with nothing about the diet`() = runBlocking {
-        search("3017620425035", "0009800895007")
+    fun `swaps come from the cache, most alike first, without calling the server`() = runBlocking {
+        cache("3017620425035", "en:spreads", "en:sweet-spreads", "en:jams")
+        cache("0009800895007", "en:spreads", "en:sweet-spreads", "en:hazelnut-spreads")
+        cache("96385074", "en:beverages", "en:sodas")
+        cache("3017620429484", "en:spreads")
+        val calls = server.requestCount
+        server.close()
         assertEquals(
-            listOf("3017620425035", "0009800895007"),
-            candidates(repo.swapCandidates(facts(NUTELLA, "en:spreads", "en:hazelnut-spreads"))),
+            listOf("0009800895007", "3017620425035", "3017620429484"),
+            candidates(repo.swapCandidates(facts(NUTELLA, "en:spreads", "en:sweet-spreads", "en:hazelnut-spreads"))),
         )
-        val url = server.takeRequest().url
-        assertEquals("/api/v2/search", url.encodedPath)
-        assertEquals(
-            setOf("categories_tags", "countries_tags", "fields", "page_size", "sort_by"),
-            url.queryParameterNames,
-        )
-        assertEquals("en:hazelnut-spreads", url.queryParameter("categories_tags"))
-        assertEquals("en:united-states", url.queryParameter("countries_tags"))
-        assertEquals("40", url.queryParameter("page_size"))
-        assertEquals("unique_scans_n", url.queryParameter("sort_by"))
+        assertEquals(calls, server.requestCount)
     }
 
     @Test
-    fun `the country follows the phone and is left out when unknown`() = runBlocking {
-        val expected = mapOf(
-            Locale.UK to "en:united-kingdom",
-            Locale.forLanguageTag("tr-TR") to "en:turkey",
-            Locale.forLanguageTag("cs-CZ") to "en:czech-republic",
-            Locale.forLanguageTag("fr-CI") to "en:cote-d-ivoire",
-            Locale.forLanguageTag("bs-BA") to "en:bosnia-and-herzegovina",
-            Locale.forLanguageTag("es-419") to null,
-            Locale.forLanguageTag("en-ZZ") to null,
-            Locale.ENGLISH to null,
-        )
-        for ((l, tag) in expected) {
-            locale = l
-            search()
-            repo.swapCandidates(facts(NUTELLA, "en:spreads"))
-            assertEquals(l.toString(), tag, server.takeRequest().url.queryParameter("countries_tags"))
-        }
-    }
-
-    @Test
-    fun `the most specific category that describes the food is used`() = runBlocking {
-        val cases = mapOf(
-            listOf("en:spreads", "en:chocolate-spreads", "fr:pates-a-tartiner") to "en:chocolate-spreads",
-            listOf("en:salts", "en:table-salts", "en:Groceries") to "en:table-salts",
-            listOf("en:waters", "en:natural-mineral-waters", "en:eaux-min\u00e9rales") to "en:natural-mineral-waters",
-            listOf("en:snacks", "en:biscuits", "en:Snack dolci") to "en:biscuits",
-            listOf("en:beverages", "en:sodas", "en:plant-based-foods") to "en:sodas",
-            listOf("fr:pates-a-tartiner") to "fr:pates-a-tartiner",
-        )
-        for ((tags, chosen) in cases) {
-            search()
-            repo.swapCandidates(facts(NUTELLA, *tags.toTypedArray()))
-            assertEquals(chosen, server.takeRequest().url.queryParameter("categories_tags"))
-        }
-    }
-
-    @Test
-    fun `a product without a useful category has no swaps and makes no call`() = runBlocking {
-        assertEquals(SwapResult.Candidates(emptyList()), repo.swapCandidates(facts(NUTELLA)))
+    fun `sharing only a category as wide as snacks or plant-based food does not make a swap`() = runBlocking {
+        cache("3017620425035", "en:plant-based-foods-and-beverages", "en:snacks", "en:crisps", "en:Food")
         assertEquals(
             SwapResult.Candidates(emptyList()),
-            repo.swapCandidates(facts(NUTELLA, "en:plant-based-foods-and-beverages", "en:Food")),
+            repo.swapCandidates(facts(NUTELLA, "en:plant-based-foods-and-beverages", "en:snacks", "en:biscuits", "en:Food")),
         )
-        assertEquals(0, server.requestCount)
+        assertEquals(SwapResult.Candidates(emptyList()), repo.swapCandidates(facts(NUTELLA)))
     }
 
     @Test
-    fun `the product itself, repeats and nameless products are not swaps`() = runBlocking {
-        reply(
-            """{"products":[{"code":"0049000006346","product_name":"Self"},{"code":"$NUTELLA","product_name":"A"},
-            {"code":"$NUTELLA","product_name":"A again"},{"code":"3017620425035","product_name":""},
-            {"product_name":"No code"},null,"junk",{"code":3017620429484,"product_name":"Number code"}]}""",
-        )
+    fun `the product itself in any form and nameless products are not swaps`() = runBlocking {
+        cache("0049000006346", "en:sodas")
+        cache("3017620425035", "en:sodas", name = " ")
+        cache("3017620429484", "en:sodas")
+        for (code in listOf("049000006346", "0049000006346", "04963406")) {
+            assertEquals(code, listOf("3017620429484"), candidates(repo.swapCandidates(facts(code, "en:sodas"))))
+        }
         assertEquals(
-            listOf(NUTELLA, "3017620429484"),
-            candidates(repo.swapCandidates(facts("049000006346", "en:spreads"))),
+            listOf("3017620429484", "0049000006346"),
+            candidates(repo.swapCandidates(facts(null, "en:sodas"))),
         )
     }
 
     @Test
-    fun `found swaps can be looked up without signal`() = runBlocking {
-        search("3017620425035")
-        repo.swapCandidates(facts(NUTELLA, "en:hazelnut-spreads"))
-        server.close()
-        assertTrue(found(repo.lookup("3017620425035")).fromCache)
-    }
-
-    @Test
-    fun `without signal, cached products of the same category are offered`() = runBlocking {
-        search(NUTELLA, "3017620425035")
-        repo.swapCandidates(facts(null, "en:hazelnut-spreads"))
-        search("96385074", category = "en:jams")
-        repo.swapCandidates(facts(null, "en:jams"))
-        server.close()
-        assertEquals(
-            listOf("3017620425035"),
-            candidates(repo.swapCandidates(facts(NUTELLA, "en:spreads", "en:hazelnut-spreads"))),
-        )
-        assertEquals(SwapResult.Failed(FailReason.OFFLINE), repo.swapCandidates(facts(NUTELLA, "en:honeys")))
-    }
-
-    @Test
-    fun `an unreadable search result is a server failure`() = runBlocking {
-        reply("<html></html>")
-        reply("""{"error":"x"}""")
-        repeat(2) { assertEquals(SwapResult.Failed(FailReason.SERVER), repo.swapCandidates(facts(null, "en:jams"))) }
+    fun `at most forty swaps are given`() = runBlocking {
+        val first = 100_000_000_000L
+        for (n in 0 until 45) {
+            val body = (first + n).toString()
+            val check = (10 - body.reversed().mapIndexed { i, c -> (c - '0') * if (i % 2 == 0) 3 else 1 }.sum() % 10) % 10
+            cache("$body$check", "en:sodas")
+        }
+        assertEquals(40, candidates(repo.swapCandidates(facts(NUTELLA, "en:sodas"))).toSet().size)
     }
 
     private companion object {
         const val NUTELLA = "3017620422003"
+        const val MISSING = """{"code":"","status":0,"status_verbose":"product not found"}"""
         const val THIRTY_DAYS = 30L * 24 * 60 * 60 * 1000
         const val NUTELLA_JSON = """{"code":"3017620422003","product":{"allergens_tags":["en:milk","en:nuts",
             "en:soybeans"],"brands":"Ferrero, Nutella","categories_tags":["en:breakfasts","en:spreads",

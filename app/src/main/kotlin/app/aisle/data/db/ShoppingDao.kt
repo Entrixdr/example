@@ -3,7 +3,6 @@ package app.aisle.data.db
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Relation
 import androidx.room.Transaction
@@ -32,7 +31,7 @@ interface ShoppingDao {
     @Query(
         """
         SELECT s.id FROM stores s LEFT JOIN trips t ON t.storeId = s.id AND t.finishedAtMillis IS NOT NULL
-        WHERE s.id != :exceptId GROUP BY s.id ORDER BY MAX(t.finishedAtMillis) DESC, s.id LIMIT 1
+        WHERE s.id != :exceptId GROUP BY s.id ORDER BY MAX(t.id) DESC, s.id LIMIT 1
         """,
     )
     suspend fun lastVisitedStoreId(exceptId: Long): Long?
@@ -76,11 +75,14 @@ interface ShoppingDao {
     )
     suspend fun untickedItem(tripId: Long, key: String): TripItemEntity?
 
+    @Query("SELECT EXISTS (SELECT 1 FROM trip_items WHERE id = :id)")
+    suspend fun itemExists(id: Long): Boolean
+
+    @Query("SELECT MAX(pickedAtMillis) FROM trip_items WHERE tripId = :tripId")
+    suspend fun lastPickedAt(tripId: Long): Long?
+
     @Insert
     suspend fun insertItem(item: TripItemEntity): Long
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertItemIfAbsent(item: TripItemEntity): Long
 
     @Update
     suspend fun updateItem(item: TripItemEntity)
@@ -94,11 +96,23 @@ interface ShoppingDao {
     @Upsert
     suspend fun upsertPrice(price: ConfirmedPriceEntity)
 
-    @Query("DELETE FROM confirmed_prices WHERE itemId = :itemId AND storeId = :storeId")
-    suspend fun deletePrice(itemId: Long, storeId: Long)
+    @Query("SELECT priceCents FROM confirmed_prices WHERE itemId = :itemId AND tripId = :tripId AND storeId = :storeId")
+    suspend fun confirmedPrice(itemId: Long, tripId: Long, storeId: Long): Long?
 
-    @Query("UPDATE confirmed_prices SET itemKey = :key WHERE itemId = :itemId")
-    suspend fun rekeyPrices(itemId: Long, key: String)
+    @Query("SELECT EXISTS (SELECT 1 FROM confirmed_prices WHERE itemId = :itemId AND tripId = :tripId)")
+    suspend fun wasConfirmed(itemId: Long, tripId: Long): Boolean
+
+    @Query("SELECT MAX(confirmedAtMillis) FROM confirmed_prices WHERE itemKey = :key")
+    suspend fun lastConfirmedAt(key: String): Long?
+
+    @Query("DELETE FROM confirmed_prices WHERE itemId = :itemId AND tripId = :tripId")
+    suspend fun deletePrices(itemId: Long, tripId: Long)
+
+    @Query("UPDATE confirmed_prices SET itemKey = :key WHERE itemId = :itemId AND tripId = :tripId")
+    suspend fun rekeyPrices(itemId: Long, tripId: Long, key: String)
+
+    @Query("UPDATE OR REPLACE confirmed_prices SET itemId = :to WHERE itemId = :from AND tripId = :tripId")
+    suspend fun handPricesOver(from: Long, to: Long, tripId: Long)
 
     @Query(
         """
@@ -113,7 +127,7 @@ interface ShoppingDao {
         SELECT t.id AS tripId, t.finishedAtMillis, i.itemKey, i.pickedAtMillis
         FROM trips t JOIN trip_items i ON i.tripId = t.id
         WHERE t.storeId = :storeId AND t.finishedAtMillis IS NOT NULL AND i.pickedAtMillis IS NOT NULL
-        ORDER BY t.finishedAtMillis, t.id, i.pickedAtMillis, i.id
+        ORDER BY t.id, i.pickedAtMillis, i.id
         """,
     )
     fun history(storeId: Long): Flow<List<HistoryRow>>

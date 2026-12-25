@@ -8,7 +8,6 @@ import app.aisle.data.db.AisleDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import java.util.Locale
 
 /** Holds everything that lives as long as the app. Create one, in Application.onCreate. */
 class AppContainer(context: Context, private val clock: () -> Long = System::currentTimeMillis) {
@@ -24,7 +23,6 @@ class AppContainer(context: Context, private val clock: () -> Long = System::cur
             baseUrl = OpenFoodFactsClient.BASE_URL,
             userAgent = "Aisle/${BuildConfig.VERSION_NAME} (Android)",
             clock = clock,
-            locale = Locale::getDefault,
         )
         OpenFoodFactsRepository(database.products(), client, clock)
     }

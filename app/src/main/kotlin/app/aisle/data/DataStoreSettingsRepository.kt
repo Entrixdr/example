@@ -15,10 +15,11 @@ import app.aisle.core.diet.Allergen
 import app.aisle.core.diet.Diet
 import app.aisle.core.diet.DietProfile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import java.io.File
 import java.io.IOException
 import java.util.Currency
@@ -29,7 +30,12 @@ class DataStoreSettingsRepository(
     private val locale: () -> Locale = Locale::getDefault,
 ) : SettingsRepository {
     override val settings: Flow<Settings> = store.data
-        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .retryWhen { cause, attempt ->
+            if (cause !is IOException) return@retryWhen false
+            if (attempt >= QUIET_RETRIES) emit(emptyPreferences())
+            delay(RETRY_MILLIS * (attempt + 1).coerceAtMost(10))
+            true
+        }
         .map(::read)
         .distinctUntilChanged()
 
@@ -65,6 +71,10 @@ class DataStoreSettingsRepository(
     )
 
     companion object {
+        /** Defaults look like "no diet set up", so they are only shown when the file stays unreadable. */
+        private const val QUIET_RETRIES = 3
+        private const val RETRY_MILLIS = 200L
+
         private val ALLERGENS = stringSetPreferencesKey("allergens")
         private val DIETS = stringSetPreferencesKey("diets")
         private val AVOID_WORDS = stringSetPreferencesKey("avoid_words")

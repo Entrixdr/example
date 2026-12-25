@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "f9956c7cffbccb93b7859473cf40e0bf",
+    "identityHash": "9316698aace61983a821345287c92cfb",
     "entities": [
       {
         "tableName": "stores",
@@ -30,7 +30,7 @@
       },
       {
         "tableName": "trips",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `storeId` INTEGER NOT NULL, `finishedAtMillis` INTEGER, FOREIGN KEY(`storeId`) REFERENCES `stores`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `storeId` INTEGER NOT NULL, `startedAtMillis` INTEGER NOT NULL, `finishedAtMillis` INTEGER, FOREIGN KEY(`storeId`) REFERENCES `stores`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -41,6 +41,12 @@
           {
             "fieldPath": "storeId",
             "columnName": "storeId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMillis",
+            "columnName": "startedAtMillis",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -204,11 +210,17 @@
       },
       {
         "tableName": "confirmed_prices",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`itemId` INTEGER NOT NULL, `storeId` INTEGER NOT NULL, `itemKey` TEXT NOT NULL, `priceCents` INTEGER NOT NULL, `confirmedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`itemId`, `storeId`), FOREIGN KEY(`storeId`) REFERENCES `stores`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`itemId` INTEGER NOT NULL, `tripId` INTEGER NOT NULL, `storeId` INTEGER NOT NULL, `itemKey` TEXT NOT NULL, `priceCents` INTEGER NOT NULL, `confirmedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`itemId`, `tripId`, `storeId`), FOREIGN KEY(`storeId`) REFERENCES `stores`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "itemId",
             "columnName": "itemId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tripId",
+            "columnName": "tripId",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -241,6 +253,7 @@
           "autoGenerate": false,
           "columnNames": [
             "itemId",
+            "tripId",
             "storeId"
           ]
         },
@@ -281,7 +294,7 @@
       },
       {
         "tableName": "products",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`barcode` TEXT NOT NULL, `scannedCode` TEXT NOT NULL, `name` TEXT NOT NULL, `brand` TEXT, `quantityText` TEXT, `ingredientsText` TEXT, `ingredientsLanguage` TEXT, `allergenTags` TEXT NOT NULL, `tracesTags` TEXT NOT NULL, `analysisTags` TEXT NOT NULL, `labelTags` TEXT NOT NULL, `categoryTags` TEXT NOT NULL, `fetchedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`barcode`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`barcode` TEXT NOT NULL, `listedCode` TEXT NOT NULL, `name` TEXT NOT NULL, `brand` TEXT, `quantityText` TEXT, `ingredientsText` TEXT, `ingredientsLanguage` TEXT, `allergenTags` TEXT NOT NULL, `tracesTags` TEXT NOT NULL, `analysisTags` TEXT NOT NULL, `labelTags` TEXT NOT NULL, `categoryTags` TEXT NOT NULL, `fetchedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`barcode`))",
         "fields": [
           {
             "fieldPath": "barcode",
@@ -290,8 +303,8 @@
             "notNull": true
           },
           {
-            "fieldPath": "scannedCode",
-            "columnName": "scannedCode",
+            "fieldPath": "listedCode",
+            "columnName": "listedCode",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -417,7 +430,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f9956c7cffbccb93b7859473cf40e0bf')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9316698aace61983a821345287c92cfb')"
     ]
   }
 }
