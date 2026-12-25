@@ -148,6 +148,15 @@ class LabelTextUkTest {
         assertEquals(cut.ingredientsText, UNKNOWN, verdict(MILK, cut))
     }
 
+    @Test fun `a line missing from a warning away from the list is noticed`() {
+        fun warning(vararg texts: Pair<Int, String>) = LabelText.toFacts(OcrFrame(1000, 1000,
+            (listOf(100 to "Ingredients: rice flour, sugar, salt.", 142 to "Store in a cool, dry place.") + texts).map { (y, t) -> OcrLine(t, OcrBox(50, y, 50 + t.length * 14, y + 30)) }))!!
+        val whole = warning(400 to "May contain sesame, mustard,", 442 to "celery and", 484 to "soya.")
+        assertEquals(whole.ingredientsText, NOTHING_FOUND, verdict(MILK, whole))
+        val cut = warning(400 to "May contain sesame, mustard,", 484 to "soya.")
+        assertEquals(cut.ingredientsText, UNKNOWN, verdict(MILK, cut))
+    }
+
     @Test fun `a tilted list with a short last line has no line missing`() {
         val texts = listOf("Ingredients: rice flour, sugar, palm oil, potato starch,", "dried onion, maize flour, tomato powder, garlic powder,", "cocoa powder, salt, dried yeast, sunflower oil, vinegar,", "paprika.")
         for (rise in listOf(-0.07, 0.07)) {
