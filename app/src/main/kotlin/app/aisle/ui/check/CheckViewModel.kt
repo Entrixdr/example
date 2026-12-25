@@ -97,6 +97,9 @@ internal class CheckViewModel(
         /** What was read from a packet, for products with a barcode. */
         val photographed: List<ProductFacts> = products.map { it.first.facts }.filter { it.source == FactsSource.LABEL_PHOTO && it.barcode != null }
 
+        /** The barcodes whose own page does not say that nothing was found. */
+        val doubted: List<String> = products.filter { (_, own) -> (own.diet?.overall ?: Verdict.NOTHING_FOUND) != Verdict.NOTHING_FOUND }.mapNotNull { it.first.facts.barcode }
+
         operator fun get(id: Long): Pair<CheckedProduct, RatedProduct>? = products.find { it.first.id == id }
     }
 
@@ -171,7 +174,7 @@ internal class CheckViewModel(
                     id = here.id,
                     product = product,
                     diet = product.diet?.inWords(),
-                    swaps = swaps?.takeIf { it.facts == product.facts && it.profile == checked.profile && it.photographed == checked.photographed }?.swaps
+                    swaps = swaps?.takeIf { it.facts == product.facts && it.profile == checked.profile && it.photographed == checked.photographed }?.swaps?.without(checked.doubted)
                         ?: if (product.givesReasonToSwap) Swaps.Looking else Swaps.NotNeeded,
                     source = sourceOf(product.facts, entry.asOfMillis, clock()),
                     listed = items.sameAs(product.facts),
@@ -487,6 +490,10 @@ private val RatedProduct.givesReasonToSwap: Boolean
     get() = diet?.overall.let { it == Verdict.CONFLICT || it == Verdict.MAY_CONTAIN } ||
         rating.health.grade.let { it == HealthGrade.D || it == HealthGrade.E } ||
         rating.artificial.level == ProcessingLevel.HIGHLY_PROCESSED
+
+/** Looking at a swap can bring newer facts than those it was offered for. */
+private fun Swaps.without(doubted: List<String>): Swaps =
+    if (this is Swaps.Found) Swaps.Found(products.filter { swap -> doubted.none { isSameBarcode(it, swap.facts.barcode) } }) else this
 
 private fun ProductFacts.withIngredientsOf(label: ProductFacts) =
     copy(

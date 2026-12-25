@@ -66,7 +66,9 @@ internal class OpenFoodFactsRepository(
     override suspend fun swapCandidates(facts: ProductFacts, suits: (ProductFacts) -> Boolean): List<ProductFacts> {
         val tags = usefulCategories(facts.categoryTags)
         val self = facts.barcode?.let(Barcode::readings).orEmpty().map { it.cacheKey }
-        val cached = unlessItFails { dao.sharing(tags, except = self, limit = MAX_SWAPS) }.orEmpty().map { it.toFacts() }
+        // As in a lookup, so that the page of a swap says what the swap was offered for.
+        val cached = unlessItFails { dao.sharing(tags, except = self, limit = MAX_SWAPS) }.orEmpty()
+            .map { (if (it.isFresh()) null else shipped(it.barcode)) ?: it.toFacts() }
         val shipped = unlessItFails { builtIn.similarTo(facts.copy(categoryTags = tags), MOST_LOOKED_AT) }.orEmpty()
         return withContext(Dispatchers.Default) {
             val found = mutableListOf<ProductFacts>()
