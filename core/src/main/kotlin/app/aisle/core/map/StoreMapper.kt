@@ -47,7 +47,7 @@ object StoreMapper {
     }
 
     /** Which section of [map] to look in for something on the list, or null when nothing on the map says so. */
-    fun locate(itemKey: String, map: StoreMap): Whereabouts? = Locator.locate(itemKey, map)
+    fun locate(itemKey: String, map: StoreMap): Whereabouts? = Locator(map).locate(itemKey)
 
     /** Trips dated in the future come first, as if they were the oldest: their clock was wrong. */
     private fun oldestFirst(trips: List<TripTrace>, nowMillis: Long): List<TripTrace> {

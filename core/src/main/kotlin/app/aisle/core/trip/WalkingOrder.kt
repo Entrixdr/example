@@ -1,7 +1,5 @@
 package app.aisle.core.trip
 
-import kotlin.math.abs
-
 /** Sorts a shopping list into the order its owner walks one store. */
 object WalkingOrder {
     /** Register ticks: this many different items, each ticked at most [BURST_GAP_MILLIS] after the one before. */
@@ -21,33 +19,27 @@ object WalkingOrder {
      * the store when the list has nothing else from it. What cannot be placed goes last, in added order.
      */
     fun order(items: List<String>, history: List<FinishedTrip>, nowMillis: Long): List<String> {
+        val learned = learn(items, history, nowMillis)
+        class Placed(val item: String, val place: Int, val isNew: Boolean)
+        return items
+            .map { item ->
+                val known = learned.placeOf(item)
+                Placed(item, known ?: learned.placeOfCategory(item) ?: Int.MAX_VALUE, known == null)
+            }
+            .sortedWith(compareBy(Placed::place, Placed::isNew))
+            .map { it.item }
+    }
+
+    /** What [history] says about the store, with an eye to [items]. */
+    internal fun learn(items: List<String>, history: List<FinishedTrip>, nowMillis: Long): LearnedOrder {
         val latestBelievable = nowMillis + CLOCK_TOLERANCE_MILLIS
         val walks = history
             .sortedWith(compareBy({ it.finishedAtMillis <= latestBelievable }, { it.finishedAtMillis }))
             .map { walkedOrder(it.ticks) }
             .filter { it.size >= 2 }
             .takeLast(MAX_TRIPS)
-        if (items.isEmpty() || walks.isEmpty()) return items
-
-        val layout = StoreLayout.learn(walks, items.toSet())
-        val placeOf = layout.withIndex().associate { it.value to it.index }
-        val placesOf = layout.indices.groupBy { Categories.of(layout[it]) }
-        val listed = items.mapNotNull { placeOf[it] }.toSet()
-
-        fun placeOfNew(item: String): Int? {
-            val places = Categories.of(item)?.let { placesOf[it] } ?: return null
-            val middle = places[places.size / 2]
-            return places.filter { it in listed }.minByOrNull { abs(it - middle) } ?: middle
-        }
-
-        class Placed(val item: String, val place: Int, val isNew: Boolean)
-        return items
-            .map { item ->
-                val known = placeOf[item]
-                Placed(item, known ?: placeOfNew(item) ?: Int.MAX_VALUE, known == null)
-            }
-            .sortedWith(compareBy(Placed::place, Placed::isNew))
-            .map { it.item }
+        val layout = if (items.isEmpty() || walks.isEmpty()) emptyList() else StoreLayout.learn(walks, items.toSet())
+        return LearnedOrder(layout, items)
     }
 
     /**
