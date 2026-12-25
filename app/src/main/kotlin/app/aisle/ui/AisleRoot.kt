@@ -35,6 +35,7 @@ import app.aisle.ui.settings.DietScreen
 import app.aisle.ui.settings.SettingsScreen
 import app.aisle.ui.shelf.ShelfScreen
 import app.aisle.ui.theme.AisleTheme
+import app.aisle.walk.TrackSteps
 import kotlin.reflect.KClass
 
 private class Tab(val label: String, val icon: ImageVector, val route: KClass<*>, val open: AisleNav.() -> Unit)
@@ -49,6 +50,7 @@ private val tabs = listOf(
 @Composable
 fun AisleRoot(container: AppContainer) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(Settings())
+    TrackSteps(container.walk)
     AisleTheme {
         CompositionLocalProvider(LocalCurrency provides settings.currencySymbol) {
             val controller = rememberNavController()

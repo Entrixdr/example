@@ -6,6 +6,8 @@ import androidx.room.Room
 import app.aisle.BuildConfig
 import app.aisle.data.builtin.BuiltInProducts
 import app.aisle.data.db.AisleDatabase
+import app.aisle.walk.WalkController
+import app.aisle.walk.phoneWalkController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +31,8 @@ class AppContainer(context: Context, private val clock: () -> Long = System::cur
     }
 
     val storeMap: StoreMapRepository by lazy { RoomStoreMapRepository(database, clock) }
+
+    val walk: WalkController by lazy { phoneWalkController(app, shopping, storeMap, settings, clock) }
 
     val settings: SettingsRepository by lazy {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
