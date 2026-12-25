@@ -173,14 +173,14 @@ class ShelfContentTest {
         compose.onNodeWithContentDescription("1: Corn Flakes. looks like £0.89", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("Check the tag: cheapest, if this is right", substring = true).assertIsDisplayed()
         row("2: Porridge Oats. £1.45").assertIsDisplayed()
-        compose.onNodeWithText("Point at two or more tags to find the best value.").assertIsDisplayed()
+        compose.onNodeWithText("It takes two or more clear tags to find the best value.").assertIsDisplayed()
         shoot("no_best")
     }
 
     @Test fun `the panel pulls up over the picture`() {
         show(live(busy.map { if (it.name == "Corn Flakes") it.copy(priceCents = 89) else it }))
         row("1: Corn Flakes. looks like £0.89").assertIsDisplayed()
-        row("2: Porridge Oats. Best value we're sure of").assertIsDisplayed()
+        row("2: Porridge Oats. Best value we’re sure of").assertIsDisplayed()
         compose.onNodeWithText("9 prices").performTouchInput { down(center); moveBy(Offset(0f, -900f)); up() }
         compose.waitForIdle()
         shoot("busy_pulled_up")

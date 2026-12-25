@@ -74,10 +74,10 @@ fun ShelfResultList(
             rows(group.rows, onChoose)
         }
         if (compared.isNotEmpty() && compared.none { it.note.isBest }) {
-            item { Remark("Point at two or more tags to find the best value.") }
+            item { Remark("It takes two or more clear tags to find the best value.") }
         }
         if (results.notCompared.isNotEmpty()) {
-            item(contentType = "heading") { GroupHeading("Can't compare") }
+            item(contentType = "heading") { GroupHeading("Can’t compare") }
             val lacksPrice = results.notCompared.any { it.size != null && it.priceCents == null }
             item { Remark(if (lacksPrice) "The pack size or the price without a card could not be read on these tags." else "No pack size could be read on these tags.") }
             rows(results.notCompared, onChoose)
@@ -198,7 +198,7 @@ private fun quiet(row: ShelfRow) = if (row.note.isBest) LocalContentColor.curren
 private val RowNote.words get() = when (this) {
     RowNote.NONE -> null
     RowNote.BEST -> "Best value"
-    RowNote.BEST_OF_CLEAR -> "Best value we're sure of"
+    RowNote.BEST_OF_CLEAR -> "Best value we’re sure of"
     RowNote.CHECK_TAG -> "Check the tag"
     RowNote.CHECK_TAG_MAYBE_BEST -> "Check the tag: cheapest, if this is right"
 }
