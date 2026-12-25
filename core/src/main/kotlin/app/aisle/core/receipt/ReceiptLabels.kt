@@ -5,7 +5,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-internal enum class RowKind { SUBTOTAL, TAX, TOTAL_TAX, TOTAL, TENDER, COUNT, REGULAR_PRICE, DISCOUNT, OTHER }
+internal enum class RowKind { SUBTOTAL, TAX, TOTAL_TAX, TOTAL, TENDER, HEADING_OR_COUNT, REGULAR_PRICE, DISCOUNT, OTHER }
 
 private val SUBTOTALS = setOf("SUBTOTAL", "NETSUBTOTAL", "MERCHANDISESUBTOTAL", "SUBTTL")
 private val TOTALS = setOf(
@@ -18,7 +18,8 @@ private val TENDERS = setOf(
 )
 private val TAX = Regex("([A-Z]|SALES|STATE|LOCAL|CITY|COUNTY|FOOD|STATESALES)?TAX(ES|ABLE)?[A-Z]?|HST|GST|PST|VAT|GSTHST")
 private val TOTAL_TAX = setOf("TOTALTAX", "TOTALSALESTAX", "TAXTOTAL")
-private val COUNT = Regex(".*(ITEMSIN|ITEMSSOLD|NUMBEROFITEMS|ITEMCOUNT|TOTALITEMS).*|ITEMS?")
+private val HEADING_OR_COUNT =
+    Regex(".*(ITEMSIN|ITEMSSOLD|NUMBEROFITEMS|ITEMCOUNT|TOTALITEMS).*|ITEMS?|(QTY|ITEM)?DESCRIPTION(PRICE|AMOUNT|TOTAL)*")
 private val REGULAR_PRICE = Regex("(REG|REGULAR|ORIGINAL|WAS|LIST)PRICE")
 private val DISCOUNT_WORDS = listOf("DISCOUNT", "COUPON", "SAVINGS", "SAVED", "PROMOTION", "MARKDOWN")
 
@@ -29,7 +30,7 @@ internal fun kindOf(text: String): RowKind {
     val label = words.joinToString("")
     return when {
         label.isEmpty() -> RowKind.OTHER
-        COUNT.matches(label) -> RowKind.COUNT
+        HEADING_OR_COUNT.matches(label) -> RowKind.HEADING_OR_COUNT
         REGULAR_PRICE.matches(label) -> RowKind.REGULAR_PRICE
         words.any { w -> DISCOUNT_WORDS.any { near(w, it) } } -> RowKind.DISCOUNT
         SUBTOTALS.any { near(label, it) } -> RowKind.SUBTOTAL

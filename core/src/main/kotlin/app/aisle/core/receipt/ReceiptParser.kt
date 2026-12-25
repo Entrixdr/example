@@ -90,7 +90,7 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
                     if (price != null || runningCents > 0) return index
                 RowKind.TENDER ->
                     if (cents != null && runningCents > 0 && (cents >= runningCents || cents == 0L)) return index
-                RowKind.COUNT -> if (price == null) continue
+                RowKind.HEADING_OR_COUNT -> continue
                 RowKind.REGULAR_PRICE -> {
                     entries += Entry.RegularPrice
                     continue

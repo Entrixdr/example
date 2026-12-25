@@ -354,6 +354,16 @@ class ReceiptParserTest {
         assertEquals(listOf(line("ORG BELLAS", 699), line("AVOCADOS", 599)), lines(noLabels))
     }
 
+    @Test
+    fun `a column heading does not take the price of an item whose name was not read`() {
+        val sketch = ReceiptSketch()
+            .row(4 to "Description", 34 to "7.99")
+            .item("Red Onions", "1.99")
+            .item("Plain Bagels", "1.89")
+            .item("3 ITEMS", "11.87")
+        assertEquals(listOf(line("Red Onions", 199), line("Plain Bagels", 189)), lines(sketch))
+    }
+
     // Never inventing a price
 
     @Test
