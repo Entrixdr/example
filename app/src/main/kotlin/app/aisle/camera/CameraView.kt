@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import kotlinx.coroutines.CancellationException
@@ -68,7 +70,7 @@ class CameraState internal constructor(private val context: Context) {
     }
 
     var torchIsOn by mutableStateOf(false)
-        private set
+        internal set
 
     /** False until the camera is open, and on phones that have none. */
     var hasTorch by mutableStateOf(false)
@@ -144,6 +146,8 @@ fun CameraView(state: CameraState, modifier: Modifier = Modifier, onFrame: (susp
             state.controller.unbind()
         }
     }
+    // The camera switches its torch off when it stops, and leaves it off.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP, owner) { state.torchIsOn = false }
     LaunchedEffect(state) {
         try {
             state.controller.initializationFuture.let { f ->
