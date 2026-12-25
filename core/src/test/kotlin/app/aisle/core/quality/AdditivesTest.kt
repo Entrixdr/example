@@ -13,29 +13,29 @@ class AdditivesTest {
 
     // Looking up a tag
 
-    @Test fun `a color tag gets its US name, not its number`() {
-        assertEquals(Additive("Red 40", "artificial color", true), Additives.find("en:e129"))
-        assertEquals("Yellow 5", Additives.find("en:e102")?.name)
-        assertEquals("Blue 1", Additives.find("en:e133")?.name)
+    @Test fun `a color tag gets its name`() {
+        assertEquals(Additive("Allura Red (E129)", "artificial colour", true), Additives.find("en:e129"))
+        assertEquals("tartrazine (E102)", Additives.find("en:e102")?.name)
+        assertEquals("Brilliant Blue (E133)", Additives.find("en:e133")?.name)
     }
 
     @Test fun `citric acid says what it does and is not artificial`() =
-        assertEquals(Additive("citric acid", "sharpens taste", false), Additives.find("en:e330"))
+        assertEquals(Additive("citric acid (E330)", "sharpens taste", false), Additives.find("en:e330"))
 
     @Test fun `a numbered variant is the same additive as its parent`() {
         assertEquals(Additives.find("en:e322"), Additives.find("en:e322i"))
-        assertEquals(Additives.find("en:e150"), Additives.find("en:e150d"))
+        assertEquals(Additives.find("en:e160b"), Additives.find("en:e160bii"))
         assertEquals(Additives.find("en:e960"), Additives.find("en:e960a"))
     }
 
     @Test fun `letters that name a different additive are kept apart`() {
-        assertEquals("annatto", Additives.find("en:e160b")?.name)
-        assertEquals("beta carotene", Additives.find("en:e160a")?.name)
-        assertEquals("beta carotene", Additives.find("en:e160ai")?.name)
+        assertEquals("annatto (E160b)", Additives.find("en:e160b")?.name)
+        assertEquals("beta-carotene (E160a)", Additives.find("en:e160a")?.name)
+        assertEquals("beta-carotene (E160a)", Additives.find("en:e160ai")?.name)
     }
 
     @Test fun `tags are read in any case, with or without the language`() {
-        for (tag in listOf("e129", "E129", " en:E129 ", "e-129", "E 129")) assertEquals(tag, "Red 40", Additives.find(tag)?.name)
+        for (tag in listOf("e129", "E129", " en:E129 ", "e-129", "E 129")) assertEquals(tag, "Allura Red (E129)", Additives.find(tag)?.name)
     }
 
     @Test fun `an unknown number is shown as the number`() =
@@ -77,51 +77,51 @@ class AdditivesTest {
             "Red 40", "Red #40", "red no. 40", "RED NO.40", "FD&C Red No. 40", "FD&C RED #40", "Red 40 Lake", "Red Lake #40",
             "F.D.&C. Red No. 40", "fd and c red 40 aluminum lake", "Red#40", "Red40", "red dye 40", "Allura Red", "E129",
         )
-        for (way in ways) assertEquals(way, listOf("Red 40"), names("sugar, $way, salt"))
+        for (way in ways) assertEquals(way, listOf("Allura Red (E129)"), names("sugar, $way, salt"))
     }
 
     @Test fun `color numbers that share one color word are all read`() {
-        assertEquals(listOf("Yellow 5", "Yellow 6"), names("salt, yellow #5 and #6"))
-        assertEquals(listOf("Yellow 5", "Yellow 6"), names("salt, Yellow 5 & 6 Lake"))
-        assertEquals(listOf("Yellow 5", "Yellow 6"), names("salt, yellows 5, 6"))
-        assertEquals(listOf("Red 3", "Red 40"), names("Red 3 & 40"))
-        assertEquals(listOf("Blue 1", "Blue 2"), names("Blue 1 & 2 Lake."))
+        assertEquals(listOf("tartrazine (E102)", "Sunset Yellow (E110)"), names("salt, yellow #5 and #6"))
+        assertEquals(listOf("tartrazine (E102)", "Sunset Yellow (E110)"), names("salt, Yellow 5 & 6 Lake"))
+        assertEquals(listOf("tartrazine (E102)", "Sunset Yellow (E110)"), names("salt, yellows 5, 6"))
+        assertEquals(listOf("erythrosine (E127)", "Allura Red (E129)"), names("Red 3 & 40"))
+        assertEquals(listOf("Brilliant Blue (E133)", "Indigo Carmine (E132)"), names("Blue 1 & 2 Lake."))
     }
 
     @Test fun `a percentage after a color is not another color`() =
-        assertEquals(listOf("Yellow 5"), names("yellow 5, 6% cream"))
+        assertEquals(listOf("tartrazine (E102)"), names("yellow 5, 6% cream"))
 
-    @Test fun `yellow 5 lake is Yellow 5`() = assertEquals(listOf("Yellow 5"), names("Yellow 5 Lake"))
+    @Test fun `yellow 5 lake is Yellow 5`() = assertEquals(listOf("tartrazine (E102)"), names("Yellow 5 Lake"))
 
     @Test fun `preservative initials are read`() =
-        assertEquals(listOf("BHA", "BHT", "TBHQ"), names("beef, BHA, BHT, soybean oil with TBHQ added to protect flavor"))
+        assertEquals(listOf("BHA (E320)", "BHT (E321)", "TBHQ (E319)"), names("beef, BHA, BHT, soybean oil with TBHQ added to protect flavor"))
 
     @Test fun `natural and artificial flavors are two entries`() {
         assertEquals(
-            listOf(Additive("artificial flavor", "added flavor", true), Additive("natural flavor", "added flavor", false)),
+            listOf(Additive("artificial flavour", "added flavour", true), Additive("natural flavour", "added flavour", false)),
             Additives.fromIngredients("sugar, natural and artificial flavors, salt"),
         )
         for (way in listOf("Natural & Artificial Flavor", "artificial and natural flavors", "natural and artificial vanilla flavor", "flavors (natural and artificial)"))
-            assertEquals(way, listOf("artificial flavor", "natural flavor"), names(way))
+            assertEquals(way, listOf("artificial flavour", "natural flavour"), names(way))
     }
 
     @Test fun `a natural flavor of something is a natural flavor`() {
         for (way in listOf("natural hickory smoke flavor", "Natural Flavoring", "organic natural flavors", "natural lemon flavor with other natural flavors"))
-            assertEquals(way, listOf("natural flavor"), names(way))
+            assertEquals(way, listOf("natural flavour"), names(way))
     }
 
     @Test fun `natural color next to artificial flavor does not make a natural flavor`() =
-        assertEquals(listOf("artificial flavor", "annatto"), names("natural color annatto and artificial flavor"))
+        assertEquals(listOf("artificial flavour", "annatto (E160b)"), names("natural color annatto and artificial flavor"))
 
     @Test fun `vanillin explained as an artificial flavor is one entry`() {
         for (way in listOf("vanillin (an artificial flavor)", "vanillin [artificial flavor]", "vanillin - an artificial flavor", "vanillin, an artificial flavor", "artificial flavor (vanillin)", "vanillin: an artificial flavor"))
-            assertEquals(way, listOf(Additive("vanillin", "artificial vanilla flavor", true)), Additives.fromIngredients("sugar, $way"))
+            assertEquals(way, listOf(Additive("vanillin", "artificial vanilla flavour", true)), Additives.fromIngredients("sugar, $way"))
     }
 
     @Test fun `artificial colors are listed by name when the label names them`() {
-        assertEquals(listOf("Red 40", "Blue 1"), names("artificial colors (Red 40, Blue 1)"))
-        assertEquals(listOf("artificial color"), names("sugar, artificial colors"))
-        assertEquals(listOf("artificial flavor", "artificial color"), names("sugar, artificial flavors and colors").sortedDescending())
+        assertEquals(listOf("Allura Red (E129)", "Brilliant Blue (E133)"), names("artificial colors (Red 40, Blue 1)"))
+        assertEquals(listOf("artificial colour"), names("sugar, artificial colors"))
+        assertEquals(listOf("artificial flavour", "artificial colour"), names("sugar, artificial flavors and colors").sortedDescending())
     }
 
     @Test fun `modified starch is read in either word order`() {
@@ -131,20 +131,20 @@ class AdditivesTest {
 
     @Test fun `everyday additives keep their label order`() =
         assertEquals(
-            listOf("lecithin", "mono- and diglycerides", "xanthan gum", "guar gum", "baking soda"),
+            listOf("lecithin (E322)", "mono- and diglycerides (E471)", "xanthan gum (E415)", "guar gum (E412)", "bicarbonate of soda (E500)"),
             names("sugar, soy lecithin (an emulsifier), mono - and diglycerides, xanthan and guar gums, baking soda"),
         )
 
     @Test fun `artificial ones come first and otherwise keep their order`() =
         assertEquals(
-            listOf("Red 40", "BHT", "citric acid", "pectin"),
+            listOf("Allura Red (E129)", "BHT (E321)", "citric acid (E330)", "pectin (E440)"),
             names("citric acid, pectin, Red 40, BHT added to packaging material to preserve freshness"),
         )
 
     @Test fun `the same additive under two names is listed once`() {
-        assertEquals(listOf("lecithin"), names("soy lecithin, sunflower lecithin, lecithin, E322"))
-        assertEquals(listOf("baking soda"), names("baking soda, sodium bicarbonate, bicarbonate of soda"))
-        assertEquals(listOf("vitamin C"), names("vitamin C (ascorbic acid)"))
+        assertEquals(listOf("lecithin (E322)"), names("soy lecithin, sunflower lecithin, lecithin, E322"))
+        assertEquals(listOf("bicarbonate of soda (E500)"), names("baking soda, sodium bicarbonate, bicarbonate of soda"))
+        assertEquals(listOf("vitamin C (E300)"), names("vitamin C (ascorbic acid)"))
     }
 
     // Context
@@ -166,21 +166,21 @@ class AdditivesTest {
     }
 
     @Test fun `what follows a left-out ingredient is still listed`() {
-        assertEquals(listOf("citric acid"), names("no salt added tomatoes, citric acid, salt"))
-        assertEquals(listOf("citric acid"), names("tomatoes (no salt added), citric acid"))
-        assertEquals(listOf("lecithin", "lactic acid"), names("natural extract (no msg, no alcohol, no gluten), soy lecithin, lactic acid"))
-        assertEquals(listOf("sucralose"), names("no sugar added, sucralose"))
-        assertEquals(listOf("sucralose"), names("zero calorie sweetener (sucralose)"))
-        assertEquals(listOf("Red 40"), names("No artificial flavors. Contains Red 40."))
-        assertEquals(listOf("citric acid"), names("not from concentrate orange juice, citric acid"))
-        assertEquals(listOf("BHT"), names("no artificial colors but contains BHT"))
+        assertEquals(listOf("citric acid (E330)"), names("no salt added tomatoes, citric acid, salt"))
+        assertEquals(listOf("citric acid (E330)"), names("tomatoes (no salt added), citric acid"))
+        assertEquals(listOf("lecithin (E322)", "lactic acid (E270)"), names("natural extract (no msg, no alcohol, no gluten), soy lecithin, lactic acid"))
+        assertEquals(listOf("sucralose (E955)"), names("no sugar added, sucralose"))
+        assertEquals(listOf("sucralose (E955)"), names("zero calorie sweetener (sucralose)"))
+        assertEquals(listOf("Allura Red (E129)"), names("No artificial flavors. Contains Red 40."))
+        assertEquals(listOf("citric acid (E330)"), names("not from concentrate orange juice, citric acid"))
+        assertEquals(listOf("BHT (E321)"), names("no artificial colors but contains BHT"))
     }
 
     @Test fun `non-GMO and fat-free do not cancel the ingredient they describe`() {
-        assertEquals(listOf("lecithin"), names("non-GMO soy lecithin"))
-        assertEquals(listOf("carrageenan"), names("fat free milk, carrageenan"))
-        assertEquals(listOf("lecithin"), names("gluten free soy lecithin"))
-        assertEquals(listOf("sucralose"), names("sucralose (non nutritive sweetener)"))
+        assertEquals(listOf("lecithin (E322)"), names("non-GMO soy lecithin"))
+        assertEquals(listOf("carrageenan (E407)"), names("fat free milk, carrageenan"))
+        assertEquals(listOf("lecithin (E322)"), names("gluten free soy lecithin"))
+        assertEquals(listOf("sucralose (E955)"), names("sucralose (non nutritive sweetener)"))
     }
 
     @Test fun `nitrites that occur naturally in celery are not an additive`() =
@@ -190,25 +190,25 @@ class AdditivesTest {
         )
 
     @Test fun `only curing salts and sulfites can be there by nature`() =
-        assertEquals(listOf("erythritol", "monk fruit"), names("sparkling water, naturally occurring erythritol, monk fruit"))
+        assertEquals(listOf("erythritol (E968)", "monk fruit"), names("sparkling water, naturally occurring erythritol, monk fruit"))
 
     @Test fun `a no does not reach far into the words that follow`() =
-        assertEquals(listOf("lecithin"), names("do not use if bag is torn or open other product information soy lecithin, sucrose"))
+        assertEquals(listOf("lecithin (E322)"), names("do not use if bag is torn or open other product information soy lecithin, sucrose"))
 
     @Test fun `riboflavin is a color only where the label says so`() {
-        assertEquals(listOf("vitamin B2"), names("popping corn, salt, riboflavin (color)"))
+        assertEquals(listOf("vitamin B2 (E101)"), names("popping corn, salt, riboflavin (color)"))
         assertEquals(emptyList<String>(), names("wheat flour, niacin, riboflavin"))
     }
 
     @Test fun `sulfites are listed when they are an ingredient and not when they are an allergen note`() {
-        assertEquals(listOf("sulfites"), artificial("dried apricots, sulfites (to preserve color)"))
+        assertEquals(listOf("sulphites"), artificial("dried apricots, sulfites (to preserve color)"))
         assertEquals(emptyList<String>(), names("grapes. Contains sulfites."))
         assertEquals(emptyList<String>(), names("wine with naturally occurring sulfites"))
-        assertEquals(listOf("sulfur dioxide"), artificial("dried apricots, sulphur dioxide. Contains: sulfites"))
+        assertEquals(listOf("sulphur dioxide (E220)"), artificial("dried apricots, sulphur dioxide. Contains: sulfites"))
     }
 
     @Test fun `ingredients after contains two percent or less are listed`() =
-        assertEquals(listOf("BHT", "lecithin"), names("Flour. Contains 2% or less of: soy lecithin, BHT."))
+        assertEquals(listOf("BHT (E321)", "lecithin (E322)"), names("Flour. Contains 2% or less of: soy lecithin, BHT."))
 
     @Test fun `color from beets is not artificial`() {
         val beet = Additives.fromIngredients("sugar, colored with beet juice").single()
@@ -218,9 +218,9 @@ class AdditivesTest {
 
     @Test fun `a spice or vegetable is only a color when the label says so`() {
         assertEquals(emptyList<String>(), names("chicken, paprika, turmeric, beet juice, caramel"))
-        assertEquals(listOf("paprika color", "turmeric color"), names("cheese, paprika (color), turmeric for color"))
-        assertEquals(listOf("beet color", "turmeric color"), names("colors (beet juice, turmeric)"))
-        assertEquals(listOf("caramel color"), names("water, caramel color"))
+        assertEquals(listOf("paprika extract (E160c)", "curcumin (E100)"), names("cheese, paprika (color), turmeric for color"))
+        assertEquals(listOf("beetroot red (E162)", "curcumin (E100)"), names("colors (beet juice, turmeric)"))
+        assertEquals(listOf("caramel colour (E150)"), names("water, caramel color"))
     }
 
     @Test fun `a bacterial culture is not lactic acid`() =
@@ -229,9 +229,9 @@ class AdditivesTest {
     @Test fun `amaranth the grain is not the banned color`() = assertEquals(emptyList<String>(), names("amaranth, quinoa"))
 
     @Test fun `text wrapped or marked up by a label still reads`() {
-        assertEquals(listOf("maltitol"), names("malti-\ntol"))
-        assertEquals(listOf("potassium sorbate", "monosodium glutamate"), names("POTASSIUM\nSORBATE*, MONOSODIUM\n  GLUTAMATE"))
-        assertEquals(listOf("lecithin"), names("_soy_ lecithin"))
+        assertEquals(listOf("maltitol (E965)"), names("malti-\ntol"))
+        assertEquals(listOf("potassium sorbate (E202)", "monosodium glutamate (E621)"), names("POTASSIUM\nSORBATE*, MONOSODIUM\n  GLUTAMATE"))
+        assertEquals(listOf("lecithin (E322)"), names("_soy_ lecithin"))
     }
 
     @Test fun `ordinary food has no additives`() {
