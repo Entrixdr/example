@@ -1,0 +1,541 @@
+package app.aisle.data
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.aisle.core.MultiBuy
+import app.aisle.core.trip.FinishedTrip
+import app.aisle.core.trip.Tick
+import app.aisle.data.db.AisleDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ShoppingRepositoryTest {
+    private lateinit var db: AisleDatabase
+    private lateinit var repo: ShoppingRepository
+    private var now = 1_000L
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AisleDatabase::class.java)
+            .build()
+        repo = RoomShoppingRepository(db) { now }
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    private suspend fun trip() = checkNotNull(repo.activeTrip.first())
+    private suspend fun items() = trip().items
+    private suspend fun item(id: Long) = items().single { it.id == id }
+
+    /** Buys each named item at the given price on a trip of its own at the active store. */
+    private suspend fun buy(vararg goods: Pair<String, Long?>) {
+        for ((name, price) in goods) {
+            now += 1_000
+            repo.tick(repo.addItem(name), price)
+        }
+        now += 1_000
+        repo.finishTrip(keepUnticked = true)
+    }
+
+    private inline fun <reified T : Throwable> assertThrows(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            assertTrue("expected ${T::class.simpleName} but was $e", e is T)
+            return
+        }
+        fail("expected ${T::class.simpleName}")
+    }
+
+    // Stores
+
+    @Test
+    fun `there is no trip until the first store exists`() = runBlocking {
+        assertNull(repo.activeTrip.first())
+        assertThrows<IllegalStateException> { repo.addItem("Milk") }
+    }
+
+    @Test
+    fun `the first store becomes active and later ones do not`() = runBlocking<Unit> {
+        val first = repo.addStore("  Corner Market ")
+        repo.addStore("Big Barn")
+        assertEquals(Store(first, "Corner Market"), trip().store)
+        assertEquals(listOf("Corner Market", "Big Barn"), repo.stores.first().map { it.name })
+    }
+
+    @Test
+    fun `blank store names are refused`() = runBlocking {
+        assertThrows<IllegalArgumentException> { repo.addStore("  ") }
+        val id = repo.addStore("Market")
+        assertThrows<IllegalArgumentException> { repo.renameStore(id, "") }
+        assertEquals("Market", trip().store.name)
+    }
+
+    @Test
+    fun `renaming the active store shows on the trip`() = runBlocking {
+        val id = repo.addStore("Markt")
+        repo.renameStore(id, "Market")
+        assertEquals("Market", trip().store.name)
+    }
+
+    @Test
+    fun `switching store moves ticked and unticked items`() = runBlocking {
+        repo.addStore("A")
+        val b = repo.addStore("B")
+        val milk = repo.addItem("Milk")
+        repo.addItem("Bread")
+        repo.tick(milk, 399)
+        repo.switchStore(b)
+        assertEquals("B", trip().store.name)
+        assertEquals(listOf("Milk", "Bread"), items().map { it.name })
+        assertEquals(399L, item(milk).priceCents)
+        assertFalse("a price confirmed on this trip stays confirmed", item(milk).priceIsRemembered)
+        assertEquals(now, item(milk).pickedAtMillis)
+    }
+
+    @Test
+    fun `switching store looks remembered prices up again`() = runBlocking {
+        val a = repo.addStore("A")
+        val b = repo.addStore("B")
+        buy("Milk" to 300L)
+        repo.switchStore(b)
+        buy("Milk" to 450L)
+        val milk = repo.addItem("Milk")
+        assertEquals(450L, item(milk).priceCents)
+        repo.switchStore(a)
+        assertEquals(300L, item(milk).priceCents)
+        assertTrue(item(milk).priceIsRemembered)
+    }
+
+    @Test
+    fun `switching to a store that does not exist changes nothing`() = runBlocking {
+        val a = repo.addStore("A")
+        repo.switchStore(99)
+        assertEquals(a, trip().store.id)
+    }
+
+    @Test
+    fun `deleting the last store is refused`() = runBlocking {
+        val a = repo.addStore("A")
+        assertThrows<IllegalStateException> { repo.deleteStore(a) }
+        assertEquals(a, trip().store.id)
+    }
+
+    @Test
+    fun `deleting the active store hands the list to the most recently visited other store`() = runBlocking {
+        val a = repo.addStore("A")
+        repo.addStore("B")
+        val c = repo.addStore("C")
+        repo.switchStore(c)
+        buy("Milk" to 500L)
+        repo.switchStore(a)
+        val eggs = repo.addItem("Eggs")
+        repo.tick(eggs, 250)
+        val milk = repo.addItem("Milk")
+        repo.deleteStore(a)
+        assertEquals(c, trip().store.id)
+        assertEquals(listOf(eggs, milk), items().map { it.id })
+        assertEquals(500L, item(milk).priceCents)
+        assertEquals(listOf("B", "C"), repo.stores.first().map { it.name })
+    }
+
+    @Test
+    fun `deleting another store leaves the current list alone and drops its history`() = runBlocking {
+        val a = repo.addStore("A")
+        val b = repo.addStore("B")
+        buy("Milk" to 300L)
+        repo.switchStore(b)
+        repo.addItem("Milk")
+        buy("Eggs" to 250L)
+        val eggs = repo.addItem("Eggs")
+        repo.setPrice(eggs, null)
+        val before = items()
+        repo.deleteStore(a)
+        assertEquals(b, trip().store.id)
+        assertEquals(before, items())
+        assertEquals(emptyList<FinishedTrip>(), repo.history(a).first())
+    }
+
+    // Items
+
+    @Test
+    fun `items keep the order they were added`() = runBlocking {
+        repo.addStore("A")
+        for (n in listOf("Milk", "Bread", "Apples")) repo.addItem(n)
+        repo.tick(items()[0].id, 100)
+        assertEquals(listOf("Milk", "Bread", "Apples"), items().map { it.name })
+    }
+
+    @Test
+    fun `an item is stored as given with its key`() = runBlocking {
+        repo.addStore("A")
+        now = 5_000
+        val id = repo.addItem("  Whole  Milk ", 2, 399, MultiBuy(2, 700), "3017620422003")
+        assertEquals(
+            ListItem(id, "Whole  Milk", "whole milk", 2, 399, MultiBuy(2, 700), false, null, 5_000, "3017620422003"),
+            item(id),
+        )
+    }
+
+    @Test
+    fun `blank names, zero quantities and negative prices are refused`() = runBlocking {
+        repo.addStore("A")
+        assertThrows<IllegalArgumentException> { repo.addItem(" \t") }
+        assertThrows<IllegalArgumentException> { repo.addItem("Milk", quantity = 0) }
+        assertThrows<IllegalArgumentException> { repo.addItem("Milk", priceCents = -1) }
+        val id = repo.addItem("Milk")
+        assertThrows<IllegalArgumentException> { repo.updateItem(id, "", 1) }
+        assertThrows<IllegalArgumentException> { repo.updateItem(id, "Milk", 0) }
+        assertThrows<IllegalArgumentException> { repo.tick(id, -5) }
+        assertThrows<IllegalArgumentException> { repo.setPrice(id, 100, MultiBuy(0, 100)) }
+        assertEquals(listOf("Milk"), items().map { it.name })
+        assertNull(item(id).pickedAtMillis)
+    }
+
+    @Test
+    fun `adding the same item again adds to its quantity and takes the new price`() = runBlocking {
+        repo.addStore("A")
+        val id = repo.addItem("Whole milk", 2)
+        assertEquals(id, repo.addItem("whole  MILK", 3, 450, barcode = "3017620422003"))
+        val milk = items().single()
+        assertEquals("Whole milk", milk.name)
+        assertEquals(5, milk.quantity)
+        assertEquals(450L, milk.priceCents)
+        assertEquals("3017620422003", milk.barcode)
+        repo.addItem("Whole milk")
+        assertEquals(450L, items().single().priceCents)
+        assertFalse(items().single().priceIsRemembered)
+    }
+
+    @Test
+    fun `adding an item that is already in the cart makes a new line`() = runBlocking {
+        repo.addStore("A")
+        val first = repo.addItem("Milk")
+        repo.tick(first, 399)
+        val second = repo.addItem("Milk")
+        assertNotEquals(first, second)
+        assertEquals(1, item(first).quantity)
+        assertEquals(399L, item(second).priceCents)
+        assertTrue(item(second).priceIsRemembered)
+    }
+
+    @Test
+    fun `names made only of symbols are different items`() = runBlocking {
+        repo.addStore("A")
+        repo.addItem("\uD83E\uDD5B")
+        repo.addItem("\uD83C\uDF5E")
+        assertEquals(2, items().size)
+    }
+
+    @Test
+    fun `items added at the same moment from several places are not lost`() = runBlocking {
+        repo.addStore("A")
+        (1..20).map { async(Dispatchers.Default) { repo.addItem("Milk") } }.awaitAll()
+        assertEquals(20, items().single().quantity)
+    }
+
+    @Test
+    fun `renaming an item looks its remembered price up again`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 300L, "Oat milk" to 520L)
+        val id = repo.addItem("Milk", 1)
+        repo.updateItem(id, "Oat milk", 2)
+        assertEquals("oat milk", item(id).key)
+        assertEquals(2, item(id).quantity)
+        assertEquals(520L, item(id).priceCents)
+        assertTrue(item(id).priceIsRemembered)
+    }
+
+    @Test
+    fun `renaming an item takes its confirmed price along`() = runBlocking {
+        repo.addStore("A")
+        val id = repo.addItem("Mlk", priceCents = 399)
+        repo.updateItem(id, "Milk", 1)
+        assertEquals(399L, item(id).priceCents)
+        assertFalse(item(id).priceIsRemembered)
+        repo.tick(id, null)
+        repo.finishTrip(keepUnticked = true)
+        assertEquals(399L, item(repo.addItem("Milk")).priceCents)
+        assertNull(item(repo.addItem("Mlk")).priceCents)
+    }
+
+    @Test
+    fun `a removed item can be put back exactly as it was`() = runBlocking {
+        repo.addStore("A")
+        val milk = repo.addItem("Milk", 2, 399, MultiBuy(2, 700), "3017620422003")
+        repo.addItem("Bread")
+        now += 10
+        repo.tick(milk, null)
+        val before = items()
+        repo.removeItem(milk)
+        assertEquals(listOf("Bread"), items().map { it.name })
+        repo.restoreItem(before.first())
+        repo.restoreItem(before.first())
+        assertEquals(before, items())
+    }
+
+    // Prices and ticking
+
+    @Test
+    fun `ticking records the time and the price`() = runBlocking {
+        repo.addStore("A")
+        val id = repo.addItem("Milk")
+        now = 9_000
+        repo.tick(id, 399, MultiBuy(2, 700))
+        assertEquals(9_000L, item(id).pickedAtMillis)
+        assertEquals(399L, item(id).priceCents)
+        assertEquals(MultiBuy(2, 700), item(id).multiBuy)
+        assertFalse(item(id).priceIsRemembered)
+    }
+
+    @Test
+    fun `ticking again corrects the price but not the time`() = runBlocking {
+        repo.addStore("A")
+        val id = repo.addItem("Milk")
+        repo.tick(id, 399)
+        val pickedAt = now
+        now += 60_000
+        repo.tick(id, 299)
+        assertEquals(pickedAt, item(id).pickedAtMillis)
+        assertEquals(299L, item(id).priceCents)
+    }
+
+    @Test
+    fun `ticking without a price keeps a remembered price as remembered`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 300L)
+        val id = repo.addItem("Milk")
+        repo.tick(id, null)
+        assertEquals(300L, item(id).priceCents)
+        assertTrue(item(id).priceIsRemembered)
+        repo.tick(id, 300)
+        assertFalse("accepting the last price confirms it", item(id).priceIsRemembered)
+    }
+
+    @Test
+    fun `unticking keeps the price`() = runBlocking {
+        repo.addStore("A")
+        val id = repo.addItem("Milk")
+        repo.tick(id, 399)
+        repo.untick(id)
+        assertNull(item(id).pickedAtMillis)
+        assertEquals(399L, item(id).priceCents)
+    }
+
+    @Test
+    fun `clearing a price also forgets the mistake`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 300L)
+        val id = repo.addItem("Milk")
+        repo.setPrice(id, 39_900)
+        repo.setPrice(id, null)
+        assertNull(item(id).priceCents)
+        assertFalse(item(id).priceIsRemembered)
+        repo.removeItem(id)
+        assertEquals(300L, item(repo.addItem("Milk")).priceCents)
+    }
+
+    @Test
+    fun `the remembered price is the newest at this store, else the newest anywhere`() = runBlocking {
+        val a = repo.addStore("A")
+        val b = repo.addStore("B")
+        val c = repo.addStore("C")
+        buy("Milk" to 300L)
+        buy("Milk" to 310L)
+        repo.switchStore(b)
+        buy("Milk" to 450L)
+        assertEquals(450L, item(repo.addItem("Milk")).priceCents)
+        repo.switchStore(a)
+        assertEquals(310L, items().single().priceCents)
+        repo.switchStore(c)
+        assertEquals(450L, items().single().priceCents)
+    }
+
+    @Test
+    fun `a price confirmed on an item that was never bought is still remembered`() = runBlocking {
+        repo.addStore("A")
+        repo.addItem("Milk", priceCents = 399)
+        repo.finishTrip(keepUnticked = false)
+        val id = repo.addItem("Milk")
+        assertEquals(399L, item(id).priceCents)
+        assertTrue(item(id).priceIsRemembered)
+    }
+
+    @Test
+    fun `an offer is not carried to the next trip`() = runBlocking {
+        repo.addStore("A")
+        repo.tick(repo.addItem("Soda"), 299, MultiBuy(2, 500))
+        repo.setPrice(repo.addItem("Chips"), null, MultiBuy(3, 1000))
+        repo.finishTrip(keepUnticked = true)
+        val soda = item(repo.addItem("Soda"))
+        assertEquals(299L, soda.priceCents)
+        assertNull(soda.multiBuy)
+        val chips = items().single { it.name == "Chips" }
+        assertEquals("a third of the offer, rounded up", 334L, chips.priceCents)
+        assertNull(chips.multiBuy)
+        assertTrue(chips.priceIsRemembered)
+    }
+
+    // Finishing
+
+    @Test
+    fun `finishing keeps unticked items for next time when asked`() = runBlocking {
+        val a = repo.addStore("A")
+        val milk = repo.addItem("Milk")
+        repo.addItem("Bread", 3, 250, barcode = "3017620422003")
+        repo.tick(milk, 399)
+        val old = trip().id
+        repo.finishTrip(keepUnticked = true)
+        assertNotEquals(old, trip().id)
+        assertEquals(a, trip().store.id)
+        val bread = items().single()
+        assertEquals("Bread", bread.name)
+        assertEquals(3, bread.quantity)
+        assertEquals("3017620422003", bread.barcode)
+        assertEquals(250L, bread.priceCents)
+        assertTrue("last trip's price is not confirmed on this one", bread.priceIsRemembered)
+    }
+
+    @Test
+    fun `finishing can drop unticked items`() = runBlocking {
+        repo.addStore("A")
+        repo.tick(repo.addItem("Milk"), 399)
+        repo.addItem("Bread")
+        repo.finishTrip(keepUnticked = false)
+        assertEquals(emptyList<ListItem>(), items())
+    }
+
+    @Test
+    fun `history holds ticks in the order they happened, newest trip last`() = runBlocking {
+        val a = repo.addStore("A")
+        val ids = listOf("Milk", "Bread", "Apples").map { repo.addItem(it) }
+        for ((at, id) in listOf(10L to ids[2], 20L to ids[0], 30L to ids[1])) {
+            now = at
+            repo.tick(id, null)
+        }
+        now = 40
+        repo.finishTrip(keepUnticked = true)
+        now = 50
+        repo.tick(repo.addItem("Eggs"), null)
+        now = 60
+        repo.finishTrip(keepUnticked = true)
+        assertEquals(
+            listOf(
+                FinishedTrip(40, listOf(Tick("apples", 10), Tick("milk", 20), Tick("bread", 30))),
+                FinishedTrip(60, listOf(Tick("eggs", 50))),
+            ),
+            repo.history(a).first(),
+        )
+    }
+
+    @Test
+    fun `a trip with nothing ticked leaves no history`() = runBlocking {
+        val a = repo.addStore("A")
+        repo.addItem("Milk")
+        repo.finishTrip(keepUnticked = true)
+        assertEquals(emptyList<FinishedTrip>(), repo.history(a).first())
+        assertEquals(listOf("Milk"), items().map { it.name })
+    }
+
+    @Test
+    fun `history belongs to its store`() = runBlocking {
+        val a = repo.addStore("A")
+        val b = repo.addStore("B")
+        buy("Milk" to 300L)
+        repo.switchStore(b)
+        buy("Bread" to 200L)
+        assertEquals(listOf("milk"), repo.history(a).first().single().ticks.map { it.itemKey })
+        assertEquals(listOf("bread"), repo.history(b).first().single().ticks.map { it.itemKey })
+    }
+
+    @Test
+    fun `items of a finished trip can no longer be changed`() = runBlocking {
+        val a = repo.addStore("A")
+        val milk = repo.addItem("Milk")
+        repo.tick(milk, 399)
+        repo.finishTrip(keepUnticked = true)
+        val before = repo.history(a).first()
+        repo.untick(milk)
+        repo.updateItem(milk, "Bread", 4)
+        repo.setPrice(milk, 1)
+        repo.removeItem(milk)
+        assertEquals(before, repo.history(a).first())
+        assertEquals(399L, item(repo.addItem("Milk")).priceCents)
+    }
+
+    @Test
+    fun `finishing that fails half way changes nothing`() = runBlocking {
+        val a = repo.addStore("A")
+        repo.tick(repo.addItem("Milk"), 399)
+        repo.addItem("Bread")
+        val before = trip()
+        val broken = RoomShoppingRepository(db) { error("no clock") }
+        assertThrows<IllegalStateException> { broken.finishTrip(keepUnticked = false) }
+        assertEquals(before, trip())
+        assertEquals(emptyList<FinishedTrip>(), repo.history(a).first())
+    }
+
+    // Suggestions
+
+    @Test
+    fun `suggestions match the start of any word, most often bought first`() = runBlocking {
+        repo.addStore("A")
+        buy("Whole milk" to 399L, "Milk chocolate" to 250L, "Buttermilk" to 199L)
+        buy("Milk chocolate" to 275L)
+        assertEquals(
+            listOf(Suggestion("Milk chocolate", 275, 2), Suggestion("Whole milk", 399, 1)),
+            repo.suggestions("MIL"),
+        )
+        assertEquals(listOf("Whole milk"), repo.suggestions("whole mi").map { it.name })
+        assertEquals(emptyList<Suggestion>(), repo.suggestions("ilk"))
+        assertEquals(emptyList<Suggestion>(), repo.suggestions("%"))
+    }
+
+    @Test
+    fun `a blank prefix suggests the most bought overall`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to null, "Bread" to null, "Eggs" to null)
+        buy("Eggs" to null, "Bread" to null)
+        buy("Eggs" to null)
+        assertEquals(listOf("Eggs", "Bread", "Milk"), repo.suggestions(" ").map { it.name })
+        assertEquals(listOf("Eggs", "Bread"), repo.suggestions("", limit = 2).map { it.name })
+        assertNull(repo.suggestions("").first().lastPriceCents)
+    }
+
+    @Test
+    fun `items waiting on the list are not suggested but ones in the cart are`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 300L, "Bread" to 200L)
+        repo.addItem("milk")
+        val bread = repo.addItem("Bread")
+        assertEquals(emptyList<Suggestion>(), repo.suggestions(""))
+        repo.tick(bread, null)
+        assertEquals(listOf("Bread"), repo.suggestions("").map { it.name })
+    }
+
+    @Test
+    fun `buying two lines of the same thing on one trip counts once`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 300L, "Milk" to 310L)
+        assertEquals(listOf(Suggestion("Milk", 310, 1)), repo.suggestions("milk"))
+    }
+}

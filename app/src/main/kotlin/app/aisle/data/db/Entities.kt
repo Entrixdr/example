@@ -1,0 +1,96 @@
+package app.aisle.data.db
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "stores")
+data class StoreEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+)
+
+/** The active trip is the only one without [finishedAtMillis]. */
+@Entity(
+    tableName = "trips",
+    foreignKeys = [
+        ForeignKey(StoreEntity::class, parentColumns = ["id"], childColumns = ["storeId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("storeId"), Index("finishedAtMillis")],
+)
+data class TripEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val storeId: Long,
+    val finishedAtMillis: Long? = null,
+)
+
+@Entity(
+    tableName = "trip_items",
+    foreignKeys = [
+        ForeignKey(TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tripId"), Index("itemKey")],
+)
+data class TripItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long,
+    val name: String,
+    val itemKey: String,
+    val quantity: Int,
+    val priceCents: Long?,
+    val multiBuyQuantity: Int?,
+    val multiBuyTotalCents: Long?,
+    val priceIsRemembered: Boolean,
+    val pickedAtMillis: Long?,
+    val addedAtMillis: Long,
+    val barcode: String?,
+)
+
+/**
+ * What an item cost where, as confirmed by the user. Kept apart from trip_items so a price outlives an item that was
+ * removed or never bought; for the same reason [itemId] is not a foreign key.
+ */
+@Entity(
+    tableName = "confirmed_prices",
+    primaryKeys = ["itemId", "storeId"],
+    foreignKeys = [
+        ForeignKey(StoreEntity::class, parentColumns = ["id"], childColumns = ["storeId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("storeId"), Index("itemKey", "confirmedAtMillis")],
+)
+data class ConfirmedPriceEntity(
+    val itemId: Long,
+    val storeId: Long,
+    val itemKey: String,
+    val priceCents: Long,
+    val confirmedAtMillis: Long,
+)
+
+/** [barcode] is the same for every form of a product's number; [scannedCode] is the form it was looked up by. */
+@Entity(tableName = "products")
+data class ProductEntity(
+    @PrimaryKey val barcode: String,
+    val scannedCode: String,
+    val name: String,
+    val brand: String?,
+    val quantityText: String?,
+    val ingredientsText: String?,
+    val ingredientsLanguage: String?,
+    val allergenTags: List<String>,
+    val tracesTags: List<String>,
+    val analysisTags: List<String>,
+    val labelTags: List<String>,
+    val categoryTags: List<String>,
+    val fetchedAtMillis: Long,
+)
+
+@Entity(
+    tableName = "product_categories",
+    primaryKeys = ["barcode", "tag"],
+    foreignKeys = [
+        ForeignKey(ProductEntity::class, parentColumns = ["barcode"], childColumns = ["barcode"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tag")],
+)
+data class ProductCategoryEntity(val barcode: String, val tag: String)
