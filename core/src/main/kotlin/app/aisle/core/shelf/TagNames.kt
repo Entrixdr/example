@@ -1,0 +1,66 @@
+package app.aisle.core.shelf
+
+import kotlin.math.max
+import kotlin.math.min
+
+internal class NameReading(val text: String, val words: List<Word>, val size: SizeReading? = null)
+
+/** Picks the product name out of a tag: the block of ordinary words closest above or beside the price. */
+internal class TagNames(private val page: TagPage) {
+    private class Line(val words: List<Word>) {
+        val place: Place = words.map { it.place }.reduce(Place::plus)
+        val height: Double = words.map { it.place.height }.median()
+        val letters: Int = words.sumOf { it.letters }
+    }
+
+    fun read(region: Region, sizes: List<SizeReading> = emptyList()): NameReading {
+        val h = region.anchor.height
+        val price = region.anchor.place
+        val inSizes = sizes.flatMap { it.words }.toSet()
+        val lines = page.lines.mapNotNull { line -> nameLine(line.filter { region.holds(it.place) }, inSizes) }
+            .filter { it.height < h * 0.9 && it.place.centerY < price.centerY + h * 0.35 && price.top - it.place.bottom < h * MAX_DISTANCE }
+        val block = blocks(lines).filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }
+            .minByOrNull { b -> max(0.0, price.top - b.maxOf { it.place.bottom }) / h - min(40, b.sumOf { it.letters }) / 40.0 }
+            ?: return NameReading("", emptyList())
+        val words = block.flatMap { it.words }
+        val raw = words.joinToString(" ") { it.text }
+        val size = SizeParser.parse(raw)
+        val text = raw.replace(trailingSize, "").trim(' ', '-', ',', '.', ':', ';', '\'', '"', '*').replace(Regex("\\s+"), " ")
+        return NameReading(text, words, size?.let { SizeReading(it, null, emptyList(), words) })
+    }
+
+    private fun nameLine(words: List<Word>, inSizes: Set<Word>): Line? {
+        if (words.isEmpty()) return null
+        val text = words.joinToString(" ") { it.upper }
+        if (notAName.containsMatchIn(text)) return null
+        val kept = words.dropWhile { it.letters == 0 }.dropLastWhile { it.letters == 0 && it !in inSizes }
+        val letters = kept.sumOf { it.letters }
+        val digits = words.sumOf { it.digits }
+        if (letters < 4 || kept.none { it.letters >= 3 } || letters < 2 * digits) return null
+        return Line(kept)
+    }
+
+    private fun blocks(lines: List<Line>): List<List<Line>> {
+        val out = mutableListOf<MutableList<Line>>()
+        for (line in lines.sortedBy { it.place.centerY }) {
+            val block = out.firstOrNull { b ->
+                val last = b.last()
+                val size = max(last.height, line.height)
+                line.place.top - last.place.bottom in -size * 0.8..size * 0.9 && line.place.overlapX(last.place) > 0 &&
+                    size < 2 * min(last.height, line.height)
+            }
+            if (block != null) block += line else out += mutableListOf(line)
+        }
+        return out
+    }
+
+    private companion object {
+        const val MAX_DISTANCE = 2.6
+        val trailingSize = Regex("\\s*(?:\\d+\\s*[xX×]\\s*)?\\d*[.,]?\\d+\\s*(?:FL\\.? ?OZ|OZ|0Z|KG|G|GM|LBS?|ML|CL|L|CT|COUNT|PK|PACK)\\.?$", RegexOption.IGNORE_CASE)
+        val notAName = Regex(
+            "UN[IL]T\\s*PR|\\bPRICE\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +
+                "PLANT BASED|FREE FROM|NON.?GMO|\\bNET ?WT|\\bWT\\b|\\bVALID\\b|\\bTHRU\\b|PARTICIPATING|POINTS|\\bAISLE\\b|\\bSHELF\\b|" +
+                "\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES",
+        )
+    }
+}

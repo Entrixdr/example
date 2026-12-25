@@ -1,0 +1,128 @@
+package app.aisle.core.shelf
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** A slanted line between two tags. Tags lean when the shelf is photographed from the side. */
+internal data class Cut(val x: Double, val lean: Double, val level: Double, val width: Double, val crossed: Int) {
+    fun xAt(y: Double) = x + lean * (y - level)
+}
+
+/** Something that must be a tag of its own: a price, or a number cut off by a neighbour or the photo's edge. */
+internal class Anchor(val place: Place, val amount: Amount?) {
+    val height: Double get() = place.height
+}
+
+/** The part of the page that belongs to one anchor. */
+internal class Region(val anchor: Anchor, val left: Cut, val right: Cut, val top: Double, val bottom: Double) {
+    fun holds(place: Place): Boolean {
+        val y = place.centerY
+        return y in top..bottom && place.centerX > left.xAt(y) && place.centerX < right.xAt(y)
+    }
+
+    fun holds(words: List<Word>) = words.all { holds(it.place) }
+}
+
+/** Splits rows of prices into tags by looking for the empty strips between them. */
+internal class TagRegions(private val page: TagPage, private val score: (Region) -> Double) {
+
+    /**
+     * Splits every row, largest prices first. [walls] are things that already belong to another tag; [onRow] reports the
+     * regions of one row and returns what they claimed.
+     */
+    fun split(anchors: List<Anchor>, walls: List<Place>, onRow: (List<Region>) -> List<Place>) {
+        val claimed = walls.toMutableList()
+        val rows = rowsOf(anchors).sortedByDescending { row -> row.map { it.height }.median() }
+        for (row in rows) {
+            claimed += onRow(splitRow(row, claimed + rows.filter { it !== row }.flatten().map { it.place }))
+        }
+    }
+
+    private fun rowsOf(anchors: List<Anchor>): List<List<Anchor>> {
+        val rows = mutableListOf<MutableList<Anchor>>()
+        for (anchor in anchors.sortedBy { it.place.centerY }) {
+            val row = rows.firstOrNull { row -> row.any { abs(it.place.centerY - anchor.place.centerY) < max(it.height, anchor.height) } }
+            if (row != null) row += anchor else rows += mutableListOf(anchor)
+        }
+        return rows.map { row -> row.sortedBy { it.place.left } }
+    }
+
+    private fun splitRow(row: List<Anchor>, walls: List<Place>): List<Region> {
+        val tops = row.map { it.place.top - TOP_REACH * it.height }
+        val bottoms = row.map { it.place.bottom + BOTTOM_REACH * it.height }
+        fun wall(i: Int, leftSide: Boolean): Double {
+            val anchor = row[i]
+            val reach = if (leftSide) anchor.place.left - SIDE_REACH * anchor.height else anchor.place.right + SIDE_REACH * anchor.height
+            val blocking = walls.filter { it.centerY in tops[i]..bottoms[i] }
+            return if (leftSide) max(reach, blocking.filter { it.right <= anchor.place.left }.maxOfOrNull { it.right } ?: reach)
+            else min(reach, blocking.filter { it.left >= anchor.place.right }.minOfOrNull { it.left } ?: reach)
+        }
+
+        // gaps[i] lies left of row[i]; the last one lies right of the last anchor.
+        val gaps = (0..row.size).map { i ->
+            val before = row.getOrNull(i - 1)
+            val after = row.getOrNull(i)
+            val from = before?.place?.right ?: wall(i, true)
+            val to = after?.place?.left ?: wall(i - 1, false)
+            val height = listOfNotNull(before, after).map { it.height }.average()
+            val level = listOfNotNull(before, after).map { it.place.centerY }.average()
+            val top = listOfNotNull(tops.getOrNull(i - 1), tops.getOrNull(i)).min()
+            val bottom = listOfNotNull(bottoms.getOrNull(i - 1), bottoms.getOrNull(i)).max()
+            cuts(from, to, level, top, bottom, height)
+        }
+
+        // Best total over the row; best[r] is the best split so far whose last region ends at right cut r.
+        var best: List<Pair<Double, List<Region>>> = gaps[0].map { 0.0 to emptyList() }
+        for (i in row.indices) {
+            val anchor = row[i]
+            best = gaps[i + 1].map { right ->
+                gaps[i].indices.flatMap { l ->
+                    val left = gaps[i][l]
+                    // The region may start right of where the previous one ended, leaving stray text to neither.
+                    val previous = gaps[i].indices.filter { gaps[i][it].x <= left.x + 1e-6 }.maxBy { best[it].first }
+                    val region = Region(anchor, left, right, tops[i], bottoms[i])
+                    listOf(best[previous].first + total(region) to best[previous].second + region)
+                }.maxBy { it.first }
+            }
+        }
+        return best.maxBy { it.first }.second
+    }
+
+    private fun total(region: Region): Double {
+        val h = region.anchor.height
+        fun edge(cut: Cut) = min(cut.width / h, 2.0) * 0.6 - cut.crossed * 2.5 - abs(cut.lean) * 0.5
+        val width = region.right.x - region.left.x
+        return score(region) + edge(region.left) + edge(region.right) - 0.05 * width / h
+    }
+
+    private fun cuts(from: Double, to: Double, level: Double, top: Double, bottom: Double, height: Double): List<Cut> {
+        if (to <= from) return listOf(Cut((from + to) / 2, 0.0, level, 0.0, 0))
+        val nearby = page.phrases.filter { it.place.centerY in top..bottom && it.height < height * 1.3 }
+        val found = LEANS.flatMap { lean ->
+            val spans = nearby.map { p ->
+                val shift = lean * (p.place.centerY - level)
+                (p.place.left - shift) to (p.place.right - shift)
+            }.filter { it.second > from && it.first < to }
+            val edges = (spans.flatMap { listOf(it.first, it.second) }.filter { it > from && it < to } + from + to).distinct().sorted()
+            edges.zipWithNext { a, b ->
+                val middle = (a + b) / 2
+                Cut(middle, lean, level, b - a, spans.count { it.first < middle && it.second > middle })
+            }
+        }.filter { it.width > height * 0.12 }
+        val kept = mutableListOf<Cut>()
+        for (cut in found.sortedByDescending { min(it.width / height, 2.0) - it.crossed * 3 - abs(it.lean) }) {
+            if (kept.size >= MAX_CUTS) break
+            if (kept.none { abs(it.x - cut.x) < max(it.width, cut.width) / 2 }) kept += cut
+        }
+        return kept.ifEmpty { listOf(Cut((from + to) / 2, 0.0, level, 0.0, 1)) }.sortedBy { it.x }
+    }
+
+    private companion object {
+        const val TOP_REACH = 3.5
+        const val BOTTOM_REACH = 1.7
+        const val SIDE_REACH = 8.0
+        const val MAX_CUTS = 8
+        val LEANS = listOf(0.0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3)
+    }
+}
