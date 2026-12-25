@@ -2,6 +2,7 @@ package app.aisle.core.map
 
 import app.aisle.core.trip.Categories
 import app.aisle.core.trip.Category
+import kotlin.math.abs
 
 /**
  * Turns places and loose products into the sections of the map, in walking order.
@@ -11,7 +12,8 @@ import app.aisle.core.trip.Category
  */
 internal class Sections(private val walks: Walks, private val places: Places) {
     /** Something that is certainly in one spot: a place, or one loose product. */
-    private class Spot(val isPlace: Boolean) {
+    private class Spot(val place: Int) {
+        val isPlace = place != Places.NONE
         val products = ArrayList<Int>()
         var category: Category? = null
     }
@@ -34,7 +36,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
         val spotOfPlace = HashMap<Int, Int>()
         for (p in walks.products.indices) {
             val place = places.homeOf(p)
-            val spot = if (place == Places.NONE) addSpot(false) else spotOfPlace.getOrPut(place) { addSpot(true) }
+            val spot = if (place == Places.NONE) addSpot(place) else spotOfPlace.getOrPut(place) { addSpot(place) }
             spots[spot].products += p
             spotOfProduct[p] = spot
         }
@@ -55,8 +57,8 @@ internal class Sections(private val walks: Walks, private val places: Places) {
         routes = Routes(sections.size, visits { sectionOfMoment[it] })
     }
 
-    private fun addSpot(isPlace: Boolean): Int {
-        spots += Spot(isPlace)
+    private fun addSpot(place: Int): Int {
+        spots += Spot(place)
         return spots.lastIndex
     }
 
@@ -119,8 +121,11 @@ internal class Sections(private val walks: Walks, private val places: Places) {
         }
     }
 
-    /** All spots of one category, by their position in [order]. Joins neighbours, the most alike first. */
-    private inner class Chain(private val routes: Routes, private val order: List<Int>, chain: List<Int>) {
+    /**
+     * All spots of one category, by their position in [order]. First the places that lie next to each other join, the most
+     * alike first; then each loose product picks the section that suits it best; what is left over joins its neighbours.
+     */
+    private inner class Chain(private val routes: Routes, private val order: List<Int>, private val chain: List<Int>) {
         private inner class Link(val spots: List<Int>) {
             val size = spots.sumOf { spotAt(it).products.size }
             val firstPlace = spots.firstOrNull { spotAt(it).isPlace }
@@ -128,13 +133,24 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             val kindCounts = spots.flatMap { spotAt(it).products }.mapNotNull { kinds[it] }.groupingBy { it }.eachCount()
         }
 
-        private val links = chain.mapTo(ArrayList()) { Link(listOf(it)) }
-        private val appeal = ArrayList<Double>()
-
         private fun spotAt(position: Int) = spots[order[position]]
 
         fun joined(): List<List<Int>> {
-            for (i in 0 until links.size - 1) appeal += appeal(links[i], links[i + 1])
+            val (places, loose) = chain.partition { spotAt(it).isPlace }
+            val sections = joinNeighbours(places.map { Link(listOf(it)) }).toMutableList()
+            val leftOver = ArrayList<Link>()
+            val choices = loose.map { Link(listOf(it)) }.map { link -> link to sections.maxOfOrNull { appealTo(link, it) } }
+            for ((link, _) in choices.sortedByDescending { it.second ?: NEVER }) {
+                val best = sections.indices.maxByOrNull { appealTo(link, sections[it]) }
+                if (best == null || appealTo(link, sections[best]) == NEVER) leftOver += link
+                else sections[best] = Link((sections[best].spots + link.spots).sorted())
+            }
+            return joinNeighbours((sections + leftOver).sortedBy { it.firstPlace ?: it.spots[0] }).map { it.spots }
+        }
+
+        private fun joinNeighbours(chain: List<Link>): List<Link> {
+            val links = chain.toMutableList()
+            val appeal = links.zipWithNext(::appeal).toMutableList()
             while (true) {
                 val best = appeal.indices.maxByOrNull { appeal[it] } ?: break
                 if (appeal[best] == NEVER) break
@@ -144,7 +160,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
                 if (best > 0) appeal[best - 1] = appeal(links[best - 1], links[best])
                 if (best < appeal.size) appeal[best] = appeal(links[best], links[best + 1])
             }
-            return links.map { it.spots }
+            return links
         }
 
         private fun appeal(a: Link, b: Link): Double {
@@ -152,15 +168,29 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             if (a.size + b.size > if (bothPlaces) MOST_JOINED else MOST_WITH_LOOSE) return NEVER
             val from = if (bothPlaces) a.lastPlace else a.spots.last()
             val to = if (bothPlaces) b.firstPlace else b.spots.first()
-            val enough = when {
-                bothPlaces -> 2.0
-                routes.tripsPast(order[from]) < 2 || routes.tripsPast(order[to]) < 2 -> 4.0
-                else -> 3.0
-            }
-            val between = between(from, to, enough)
+            val enough = if (bothPlaces) 2.0 else sureEnough(from, to)
+            val between = between(minOf(from, to), maxOf(from, to), enough)
             if (between >= enough || bothPlaces && isLongWalk(order[from], order[to])) return NEVER
             return alikeness(a, b) - between / 10
         }
+
+        /** What a loose product weighs: things of its own kind, having been noticed right there, and what lies between. */
+        private fun appealTo(loose: Link, section: Link): Double {
+            if (loose.size + section.size > MOST_WITH_LOOSE) return NEVER
+            val at = loose.spots[0]
+            val closest = section.spots.filter { spotAt(it).isPlace }.minBy { abs(it - at) }
+            val alikeness = alikeness(loose, section)
+            val enough = sureEnough(at, closest) * (1 + alikeness)
+            val between = between(minOf(at, closest), maxOf(at, closest), enough)
+            if (between >= enough) return NEVER
+            val beside = places.besideOf(spotAt(at).products[0])
+            val wasBeside = section.spots.any { spotAt(it).isPlace && spotAt(it).place in beside }
+            return alikeness + (if (wasBeside) 0.5 else 0.0) - 0.6 * between / enough - abs(closest - at) / 1e6
+        }
+
+        /** One tick may have come late or on the way back, so a loose product needs more to prove that it stands apart. */
+        private fun sureEnough(a: Int, b: Int): Double =
+            if (listOf(a, b).any { !spotAt(it).isPlace && routes.tripsPast(order[it]) < 2 }) 4.0 else 3.0
 
         /** Share of products that are of the kind the other link has most of. */
         private fun alikeness(a: Link, b: Link): Double {

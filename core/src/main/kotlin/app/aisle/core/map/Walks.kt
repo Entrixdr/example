@@ -15,7 +15,13 @@ internal class Moment(
 )
 
 /** All trips cleaned up, oldest first: misreadings resolved, till ticks dropped, views gathered. Trips left empty are gone. */
-internal class Walks(val products: List<ProductNames.Product>, val trips: List<List<Moment>>, val moments: List<Moment>) {
+internal class Walks(
+    val products: List<ProductNames.Product>,
+    val trips: List<List<Moment>>,
+    /** False when nothing usable was noticed on the newest trip yet. */
+    val hasNewestTrip: Boolean,
+) {
+    val moments: List<Moment> = trips.flatten()
     val timesSeen = IntArray(products.size)
     val lastSeen = LongArray(products.size)
     val lastPrice = arrayOfNulls<Long>(products.size)
@@ -25,13 +31,14 @@ internal class Walks(val products: List<ProductNames.Product>, val trips: List<L
         private const val BURST_ITEMS = 4
         private const val BURST_GAP_MILLIS = 3_000L
 
-        private class Draft(val trip: Int, val isView: Boolean) {
+        private class Draft(val isView: Boolean) {
             val sightings = ArrayList<Sighting>()
         }
 
         /** [trips] are oldest first. */
         fun of(trips: List<TripTrace>, names: ProductNames): Walks {
-            val drafts = trips.mapIndexed { t, trip -> drafts(t, trip.sightings.mapNotNull(::usable)) }.filter { it.isNotEmpty() }
+            val all = trips.map { trip -> drafts(trip.sightings.mapNotNull(::usable)) }
+            val drafts = all.filter { it.isNotEmpty() }
             val seen = drafts.flatten().flatMapIndexed { view, draft ->
                 draft.sightings.map { ProductNames.Seen(it.itemKey, it.name, view.toLong(), it.priceCents) }
             }
@@ -44,7 +51,7 @@ internal class Walks(val products: List<ProductNames.Product>, val trips: List<L
                     Moment(index++, t, draft.isView, products, times.min(), times.max(), draft.sightings[0].itemKey)
                 }
             }
-            return Walks(grouped.products, walks, walks.flatten()).also { it.count(drafts.flatten(), grouped) }
+            return Walks(grouped.products, walks, all.lastOrNull().orEmpty().isNotEmpty()).also { it.count(drafts.flatten(), grouped) }
         }
 
         private fun usable(sighting: Sighting): Sighting? {
@@ -53,14 +60,14 @@ internal class Walks(val products: List<ProductNames.Product>, val trips: List<L
             return if (key.isEmpty()) null else if (key == sighting.itemKey && name == sighting.name) sighting else sighting.copy(itemKey = key, name = name)
         }
 
-        private fun drafts(trip: Int, sightings: List<Sighting>): List<Draft> {
+        private fun drafts(sightings: List<Sighting>): List<Draft> {
             val dropped = tillTicksAndRepeats(sightings)
             val views = HashMap<Long, Draft>()
             val drafts = ArrayList<Draft>()
             for ((i, sighting) in sightings.withIndex()) {
                 if (i in dropped) continue
                 val view = sighting.viewId
-                val draft = view?.let(views::get) ?: Draft(trip, view != null).also { drafts += it }
+                val draft = view?.let(views::get) ?: Draft(view != null).also { drafts += it }
                 if (view != null) views[view] = draft
                 draft.sightings += sighting
             }

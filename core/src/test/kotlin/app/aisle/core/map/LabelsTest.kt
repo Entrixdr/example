@@ -25,6 +25,12 @@ class LabelsTest {
         assertEquals("Biscuits", label("McVities Digestives", "Jacobs Cream Crackers", "Custard Creams"))
         assertEquals("Kitchen and loo roll", label("Andrex Toilet Roll 9 Pack", "Plenty Kitchen Roll", "Kleenex Tissues"))
         assertEquals("Milk", label("milk"))
+        assertEquals("Crisps", label("Tayto Smoky Bacon", "Walkers Prawn Cocktail", "Kettle Chips Sea Salt"))
+        assertEquals("Frozen chips", label("chips"))
+        assertEquals("Juice and squash", label("squash"))
+        assertEquals("Vegetables", label("butternut squash"))
+        assertEquals("Beer and cider", label("Dry Irish Cider"))
+        assertEquals("Biscuits", label("Walkers Shortbread"))
     }
 
     @Test fun `a mixed shelf is named for its department or category`() {

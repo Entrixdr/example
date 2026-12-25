@@ -45,10 +45,7 @@ internal object Labels {
     private fun plainLabel(contents: Contents): String {
         val kind = contents.kinds.firstOrNull()
         if (kind != null && kind.value * 3 >= contents.telling * 2 && kind.value * 3 >= contents.products.size) return kind.key
-        val named = contents.kinds.sumOf { it.value }
-        if (named > 0 && named * 10 >= contents.telling * 6) {
-            Kinds.department(contents.kinds.filter { it.value * 10 >= named }.map { it.key }.toSet())?.let { return it }
-        }
+        if (kind != null) Kinds.department(contents.kinds, (contents.telling * 2 + 2) / 3)?.let { return it }
         val category = contents.categories.firstOrNull() ?: return kind?.key ?: sharedWord(contents) ?: "Other things"
         val categorised = contents.categories.sumOf { it.value }
         val second = contents.categories.getOrNull(1)

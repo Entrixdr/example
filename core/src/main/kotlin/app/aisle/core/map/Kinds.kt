@@ -61,7 +61,7 @@ internal object Kinds {
         Kind("Eggs", EGGS, "egg, free range egg"),
         Kind("Ice cream", FROZEN, "ice cream, ice lolly, lolly, magnum, cornetto, ben jerry, choc ice, viennetta, sorbet"),
         Kind("Frozen pizza", FROZEN, "pizza, pepperoni pizza, margherita"),
-        Kind("Frozen chips", FROZEN, "chip, oven chip, french fry, fry, potato waffle, waffle, hash brown, wedge, roast potato, croquette"),
+        Kind("Frozen chips", FROZEN, "chip, oven chip, mccain, french fry, fry, potato waffle, waffle, hash brown, wedge, roast potato, croquette"),
         Kind("Frozen vegetables", FROZEN, "frozen pea, garden pea, petit pois, pea, frozen vegetable, mixed vegetable"),
         Kind("Frozen fish", FROZEN, "fish finger, fish cake, battered cod, breaded cod, battered haddock, breaded haddock"),
         Kind("Soup", CANNED, "soup, tomato soup, chicken soup, cup a soup, broth"),
@@ -72,7 +72,7 @@ internal object Kinds {
         Kind("Rice", PASTA_RICE, "rice, basmati, basmati rice, long grain rice, microwave rice, risotto"),
         Kind("Noodles", PASTA_RICE, "noodle, pot noodle, egg noodle, super noodle"),
         Kind("Cooking oils", OILS_SAUCES, "oil, olive oil, sunflower oil, vegetable oil, rapeseed oil, coconut oil"),
-        Kind("Table sauces", OILS_SAUCES, "ketchup, mayonnaise, mayo, brown sauce, hp sauce, mustard, salad cream, relish, bbq sauce, vinegar, pickle"),
+        Kind("Table sauces", OILS_SAUCES, "ketchup, mayonnaise, mayo, brown sauce, hp sauce, mustard, salad cream, relish, bbq sauce, vinegar, cider vinegar, pickle"),
         Kind("Cooking sauces", OILS_SAUCES, """
             pasta sauce, curry sauce, pesto, soy sauce, dolmio, homepride, cooking sauce, bolognese sauce, korma sauce,
             tikka masala sauce, sweet sour sauce, stir fry sauce, lasagne sauce
@@ -145,11 +145,11 @@ internal object Kinds {
         Kind("Cat food", PET, "cat food, whiskas, felix, sheba, cat litter, dreamies, cat treat, gourmet perle"),
     )
 
-    /** These say what a product is wherever they stand in its name. */
-    private val brands: Set<String> = """
-        activia muller petit filou onken frube actimel danone oikos alpro babybel philadelphia dairylea cheestring
+    /** Brands, and words that mean something else here than in American English. They count wherever they stand in the name. */
+    private val certain: Set<String> = """
+        cider squash mccain activia muller petit filou onken frube actimel danone oikos alpro babybel philadelphia dairylea cheestring
         lurpak flora dairygold kerrygold stork magnum cornetto viennetta beanz dolmio homepride weetabix krave
-        cheerio shreddies frosties alpen nutella marmite tayto walkers doritos pringles quavers wotsits sensations
+        cheerio shreddies frosties alpen nutella marmite tayto doritos pringles quavers wotsits sensations
         skips mccoys hobnob bourbon oreo penguin galaxy snickers twix maltesers kitkat wispa crunchie lindt twirl
         aero haribo starburst skittles starmix tangfastics nescafe punjana nambarrie barrys tetley kenco coke pepsi
         fanta sprite 7up lucozade ribena robinsons vimto tropicana miwadi ballygowan volvic evian guinness heineken
@@ -182,19 +182,29 @@ internal object Kinds {
 
     private class Match(val kind: Kind, val isCertain: Boolean, val isLastWord: Boolean)
 
-    /** The kind named last in the product's name, since that is what it is: "milk chocolate" is chocolate. */
+    /** On its own this is the frozen kind; "Kettle Chips" and "choc chip" are not. */
+    private const val CHIPS = "chip"
+
+    /**
+     * The kind named last in the product's name, since that is what it is: "milk chocolate" is chocolate. A brand or a
+     * phrase counts for more than a single word after it, which may be a flavour: "Tayto Smoky Bacon" is crisps.
+     */
     private fun match(words: List<String>): Match? {
         val singular = words.map(Reading::singular)
+        if (singular == listOf(CHIPS)) return Match(phrases.getValue(CHIPS), true, true)
+        var possible: Match? = null
         for (end in words.size downTo 1) {
             for (length in minOf(LONGEST_PHRASE, end) downTo 1) {
                 val phrase = singular.subList(end - length, end).joinToString(" ")
                 val kind = phrases[phrase] ?: continue
-                return Match(kind, length > 1 || phrase in brands, end == words.size)
+                val match = Match(kind, length > 1 || phrase in certain, end == words.size)
+                if (match.isCertain) return match
+                possible = possible ?: match
             }
             val word = singular[end - 1]
-            if (word != words[end - 1] || words.size == 1) inPlural[word]?.let { return Match(it, false, end == words.size) }
+            if (word != words[end - 1] || words.size == 1) possible = possible ?: inPlural[word]?.let { Match(it, false, end == words.size) }
         }
-        return null
+        return possible
     }
 
     /** Null when the name says nothing, or says something its category contradicts: "hand cream" is not cream. */
@@ -220,5 +230,7 @@ internal object Kinds {
 
     private val BY_MARKER = setOf(FROZEN, CANNED, PET, BABY)
 
-    fun department(labels: Set<String>): String? = departments.firstOrNull { (_, kinds) -> kinds.containsAll(labels) }?.first
+    /** The department that [enough] of the products belong to, given how many there are of each kind. */
+    fun department(counts: List<Map.Entry<String, Int>>, enough: Int): String? =
+        departments.firstOrNull { (_, kinds) -> counts.sumOf { if (it.key in kinds) it.value else 0 } >= enough }?.first
 }

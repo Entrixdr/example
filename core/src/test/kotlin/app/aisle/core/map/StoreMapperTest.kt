@@ -105,6 +105,17 @@ class StoreMapperTest {
         assertEquals(setOf("Hovis Seeded Bread"), map.sectionOf("Hovis Seeded Bread").products.map { it.name }.toSet())
     }
 
+    @Test fun `a tick goes to the shelf with things of its kind when there is one`() {
+        val laundry = arrayOf("Persil Bio Capsules", "Ariel Washing Powder", "Comfort Fabric Softener", "Daz Washing Powder")
+        val map = build(
+            trip(2) { shelf(*FRUIT); shelf(*laundry, "Vanish Stain Remover", "Lenor Spring", "Surf Laundry Capsules", "Bold Washing Liquid") },
+            trip(2) { shelf(*FRUIT); shelf("Domestos Bleach", "Flash Cleaner", "Zoflora Linen", "Cif Lemon", "Dettol Spray", "Finish Tablets", "Fairy Washing Up Liquid", "Scourers") },
+            trip(1) { shelf(*FRUIT); shelf(*laundry); tick("toilet cleaner", after = 20 * SECOND) },
+        )
+        assertEquals(listOf("Fruit", "Cleaning", "Laundry"), map.labels().sorted().let { listOf(it[1], it[0], it[2]) })
+        assertTrue("toilet cleaner" in map.sectionOf("Domestos Bleach").products.map { it.name })
+    }
+
     @Test fun `ticks alone make a map by category, in the order they were made`() {
         val map = build(trip(1) { tick("apples", "carrots", "bread", "bagels", "milk", "butter", "mystery thing", "crisps", "shampoo") })
         assertEquals(
@@ -202,6 +213,7 @@ class StoreMapperTest {
         val past = { weeksAgo: Int -> trip(weeksAgo) { shelf(*FRUIT); shelf(*BREAD); shelf(*CRISPS); shelf(*DRINKS) } }
         val away = { weeksAgo: Int -> trip(weeksAgo) { shelf(*FRUIT); shelf(*BREAD) } }
         assertFalse(build(full(5), full(4), past(1)).sectionOf(MILK[0]).isStale)
+        assertFalse(build(full(5), full(4), past(2), full(1)).sectionOf(MILK[0]).isStale)
         val passed = build(full(6), full(5), past(4), past(3), past(2), past(1))
         assertTrue(passed.sectionOf(MILK[0]).isStale)
         assertEquals(listOf(MILK.toSet()), passed.sections.filter { it.isStale }.map { s -> s.products.map { it.name }.toSet() })
@@ -224,6 +236,7 @@ class StoreMapperTest {
         assertEquals(fresh.sectionOf(MILK[0]).id, fresh.lastHere)
         assertNull(build(old, current(3 * HOUR + MINUTE)).lastHere)
         assertNull(build(old, TripTrace(NOW - MINUTE, emptyList())).lastHere)
+        assertNull(build(current(HOUR), TripTrace(NOW - MINUTE, emptyList())).lastHere)
         assertNull(build(old).lastHere)
     }
 

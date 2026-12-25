@@ -18,8 +18,11 @@ internal class Places(private val walks: Walks) {
     private val awayTrip = IntArray(products.size) { NONE }
     private val looseTrips = IntArray(products.size)
     private val lastLooseTrip = IntArray(products.size) { NONE }
+    private val kinds = Array(products.size) { Kinds.of(products[it].readings[0]) }
+    private val noticedBeside = HashMap<Int, MutableSet<Int>>()
 
     private val members = ArrayList<MutableSet<Int>>()
+    private val categoryCounts = ArrayList<IntArray>()
     private val mergedInto = ArrayList<Int>()
     private val founders = ArrayList<String>()
     private val spot = IntArray(walks.moments.size) { NONE }
@@ -32,8 +35,8 @@ internal class Places(private val walks: Walks) {
     /** Who was there first where each product belongs: the founder of its place or, for a loose product, itself. */
     val founderOf: Array<String>
 
-    /** The moment each founder was first noticed. */
-    val foundedAt = HashMap<String, Int>()
+    /** The moment each product was first noticed. */
+    val firstSeen = IntArray(products.size) { NONE }
 
     init {
         val firstKeys = arrayOfNulls<String>(products.size)
@@ -43,12 +46,16 @@ internal class Places(private val walks: Walks) {
             for (i in trip.indices) if (!trip[i].isView) spot[trip[i].index] = placeSingle(trip, i)
             noteApart(views)
             for (moment in trip) for (p in moment.products) {
-                if (firstKeys[p] == null) firstKeys[p] = moment.firstKey
-                foundedAt.putIfAbsent(moment.firstKey, moment.index)
+                if (firstKeys[p] != null) continue
+                firstKeys[p] = moment.firstKey
+                firstSeen[p] = moment.index
             }
         }
         founderOf = Array(products.size) { p -> if (home[p] != NONE) founders[root(home[p])] else firstKeys[p] ?: products[p].key }
     }
+
+    /** Shelves of its category that a loose product was noticed right next to, though everything on them is of another kind. */
+    fun besideOf(product: Int): Set<Int> = noticedBeside[product].orEmpty().map(::root).toSet()
 
     fun homeOf(product: Int): Int = if (home[product] == NONE) NONE else root(home[product])
 
@@ -74,12 +81,12 @@ internal class Places(private val walks: Walks) {
         val best = known.entries
             .sortedWith(compareBy({ -it.value.size }, { !alike(viewCategory, categoryOf(it.key)) }, { it.key }))
             .firstOrNull { (place, there) -> isSamePlace(view, place, there) }
-        val at = best?.key ?: found(view.firstKey, view)
+        val at = best?.key ?: found(view.firstKey)
 
         val unseen = view.products.filter { home[it] == NONE }
         val wouldBe = members[at].size + unseen.size
         val overflows = best != null && wouldBe > MOST_IN_PLACE && best.value.size < unseen.size
-        val forUnseen = if (overflows) found(products[unseen[0]].key, view) else at
+        val forUnseen = if (overflows) found(products[unseen[0]].key) else at
         for (p in view.products) {
             val from = home[p]
             when {
@@ -119,12 +126,16 @@ internal class Places(private val walks: Walks) {
         }
         val near = beside.firstOrNull { alike(products[p].category, categoryOf(it)) }
         if (from == NONE) {
-            if (near != null) settle(p, near, false)
-            else if (lastLooseTrip[p] != moment.trip) {
+            if (near != null && !isOddOneOut(p, near)) {
+                settle(p, near, false)
+                return near
+            }
+            if (near != null) noticedBeside.getOrPut(p) { LinkedHashSet() } += near
+            if (lastLooseTrip[p] != moment.trip) {
                 looseTrips[p]++
                 lastLooseTrip[p] = moment.trip
             }
-            return near ?: NONE
+            return NONE
         }
         // A tick may come late, so it says little about where a product stands that has been seen on a shelf, unless that
         // very shelf was looked at on this trip and the product was still picked up somewhere else.
@@ -133,24 +144,36 @@ internal class Places(private val walks: Walks) {
         return near ?: from
     }
 
-    private fun found(key: String, view: Moment): Int {
+    /** Bleach ticked beside the washing powder: the right category, but there may be a better shelf for it. */
+    private fun isOddOneOut(product: Int, place: Int): Boolean {
+        val kind = kinds[product] ?: return false
+        val others = members[place].mapNotNull { kinds[it] }
+        return others.size >= 3 && kind !in others
+    }
+
+    private fun found(key: String): Int {
         members += LinkedHashSet<Int>()
+        categoryCounts += IntArray(Category.entries.size)
         mergedInto += members.lastIndex
         var name = key
         var copy = 2
         while (name in founders) name = "$key#${copy++}"
         founders += name
-        foundedAt.putIfAbsent(name, view.index)
         return members.lastIndex
     }
 
     private fun settle(product: Int, place: Int, fromView: Boolean) {
-        if (home[product] != NONE) members[root(home[product])] -= product
+        val category = products[product].category?.ordinal
+        if (home[product] != NONE) {
+            members[root(home[product])] -= product
+            if (category != null) categoryCounts[root(home[product])][category]--
+        }
         home[product] = place
         homeFromView[product] = fromView
         homeTrips[product] = 1
         awayAt[product] = NONE
         members[place] += product
+        if (category != null) categoryCounts[place][category]++
     }
 
     private fun confirm(product: Int, trip: Int, fromView: Boolean) {
@@ -178,6 +201,7 @@ internal class Places(private val walks: Walks) {
         val (older, newer) = pair
         members[older] += members[newer]
         members[newer].clear()
+        for (c in categoryCounts[older].indices) categoryCounts[older][c] += categoryCounts[newer][c]
         mergedInto[newer] = older
     }
 
@@ -196,7 +220,7 @@ internal class Places(private val walks: Walks) {
         }
     }
 
-    fun categoryOf(place: Int): Category? = plurality(members[place])
+    private fun categoryOf(place: Int): Category? = commonest(categoryCounts[place])
 
     private fun plurality(of: Iterable<Int>): Category? = commonest(of.map { products[it].category })
 
@@ -214,6 +238,10 @@ internal class Places(private val walks: Walks) {
         fun commonest(categories: List<Category?>): Category? {
             val counts = IntArray(Category.entries.size)
             for (category in categories) if (category != null) counts[category.ordinal]++
+            return commonest(counts)
+        }
+
+        private fun commonest(counts: IntArray): Category? {
             val most = counts.max()
             return if (most == 0 || most * 5 < counts.sum() * 2) null else Category.entries[counts.indexOf(most)]
         }

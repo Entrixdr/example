@@ -35,6 +35,8 @@ class ProductNamesTest {
         "Pink Ladies" to "Pink Lady",
         "Jacob's Cream Crackers" to "Jacobs Cream-Crackers",
         "eggs" to "egg",
+        "Glenisk Natural Yoghurt" to "Glenisk Natural Yogurt",
+        "Jam Doughnuts" to "Jam Donuts",
         "Custard Avonmore" to "Avonmore Custard",
     )
 

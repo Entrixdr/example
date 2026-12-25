@@ -17,6 +17,7 @@ internal class Routes(private val stopCount: Int, visits: List<List<Visit>>) {
 
     /** Position of every stop on every route, -1 when it was not passed. */
     private val positions: List<IntArray> = positions(routes)
+    private val weights = DoubleArray(routes.size) { 0.5.pow((routes.size - 1 - it) / HALF_LIFE_TRIPS) }
 
     /** Stops in walking order. [keyOf] gives a different item key for every stop, one that belongs to the stop's category. */
     fun order(keyOf: (Int) -> String): List<Int> {
@@ -35,7 +36,7 @@ internal class Routes(private val stopCount: Int, visits: List<List<Visit>>) {
         for (t in positions.indices) {
             val one = positions[t][a]
             val other = positions[t][b]
-            if (one >= 0 && other >= 0) lead += if (one < other) weightOf(t) else -weightOf(t)
+            if (one >= 0 && other >= 0) lead += if (one < other) weights[t] else -weights[t]
         }
         return lead
     }
@@ -43,8 +44,6 @@ internal class Routes(private val stopCount: Int, visits: List<List<Visit>>) {
     fun tripsPast(stop: Int): Int = positions.count { it[stop] >= 0 }
 
     fun wasPassed(trip: Int, stop: Int): Boolean = positions[trip][stop] >= 0
-
-    private fun weightOf(trip: Int): Double = 0.5.pow((routes.size - 1 - trip) / HALF_LIFE_TRIPS)
 
     /** Where a stop was passed more than once, the first proper look counts: people go back for what they forgot. */
     private fun oncePerStop(visits: List<Visit>): List<Visit> {

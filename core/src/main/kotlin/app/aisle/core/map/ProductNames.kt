@@ -26,11 +26,19 @@ internal class Reading(
     /** Which letters occur. One misread letter changes at most two bits, so most pairs are told apart by this alone. */
     val signature: Int = letters.fold(0) { bits, c -> bits or (1 shl (c.code % 31)) }
 
+    /** What a slip or two are likely to leave whole. Names that have none of these in common are different products. */
+    fun parts(): List<String> =
+        (shapes.filter { it.length >= 3 } + "<${letters.take(4)}" + "${letters.takeLast(4)}>").distinct().map { "$it $numbers" }
+
     companion object {
         private val LOOKALIKES = mapOf('0' to 'o', '1' to 'l', 'i' to 'l', '5' to 's')
 
         /** Only has to treat two spellings of a word alike, not produce real words. */
-        fun singular(word: String): String = when {
+        fun singular(word: String): String = withoutPlural(word).let { SPELLINGS[it] ?: it }
+
+        private val SPELLINGS = mapOf("yoghurt" to "yogurt", "hummus" to "houmous", "doughnut" to "donut", "whisky" to "whiskey", "pita" to "pitta")
+
+        private fun withoutPlural(word: String): String = when {
             word.length <= 3 || word.endsWith("ss") -> word
             word.endsWith("ies") -> word.dropLast(3) + "y"
             word.endsWith("oes") || word.endsWith("ches") || word.endsWith("shes") -> word.dropLast(2)
@@ -75,9 +83,9 @@ internal class ProductNames {
         (a.size == null || b.size == null || a.size == b.size) && sameName(a, b)
 
     private fun sameName(a: Reading, b: Reading): Boolean {
+        if (abs(a.letters.length - b.letters.length) > MOST_SLIPS || Integer.bitCount(a.signature xor b.signature) > 2 * MOST_SLIPS) return false
         if (a.key == b.key && a.key.isNotEmpty()) return true
         if (a.words.isEmpty() || b.words.isEmpty()) return false
-        if (abs(a.letters.length - b.letters.length) > MOST_SLIPS || Integer.bitCount(a.signature xor b.signature) > 2 * MOST_SLIPS) return false
         if (a.numbers != b.numbers) return false
         if (a.letters == b.letters) return true
         if (a.letters.length == b.letters.length && a.words.size == b.words.size && a.shapes.sorted() == b.shapes.sorted()) return true
@@ -89,14 +97,21 @@ internal class ProductNames {
     }
 
     private fun wordForWord(a: Reading, b: Reading): Boolean {
-        val differ = a.shapes.indices.filter { a.shapes[it] != b.shapes[it] }
-        val restIsCertain = a.shapes.indices.any { it !in differ && a.shapes[it].length >= 4 }
-        var slips = 0
-        for (i in differ) {
-            if (isKnown(a.words[i]) && isKnown(b.words[i])) return false
-            slips += slips(a.shapes[i], b.shapes[i], restIsCertain) ?: return false
+        var differ = 0
+        var restIsCertain = false
+        for (i in a.shapes.indices) {
+            val one = a.shapes[i]
+            val other = b.shapes[i]
+            if (one == other) restIsCertain = restIsCertain || one.length >= 4
+            else if (abs(one.length - other.length) > MOST_SLIPS || ++differ > MOST_SLIPS) return false
         }
-        return slips <= MOST_SLIPS
+        var slips = 0
+        for (i in a.shapes.indices) {
+            if (a.shapes[i] == b.shapes[i]) continue
+            slips += slips(a.shapes[i], b.shapes[i], restIsCertain) ?: return false
+            if (slips > MOST_SLIPS || isKnown(a.words[i]) && isKnown(b.words[i])) return false
+        }
+        return true
     }
 
     /** How many letters were misread if these are one word, or null when they are two different words. */
@@ -159,20 +174,34 @@ internal class ProductNames {
 
         fun matches(a: Tally, b: Tally) = sameName(a.reading, b.reading) && !sideBySide(a, b)
 
-        val sized = ArrayList<Group>()
-        val unsized = ArrayList<Group>()
-        for (tally in tallies.sortedWith(order)) {
-            val groups = if (tally.reading.size == null) unsized else sized
-            val group = groups.firstOrNull { it.first.reading.size == tally.reading.size && matches(it.first, tally) }
-            if (group != null) group.all += tally else groups += Group(tally)
-        }
-        val alone = ArrayList<Group>()
-        for (group in unsized) {
-            val candidates = sized.filter { matches(it.first, group.first) }
-            if (candidates.size == 1) candidates.single().all += group.all else alone += group
+        /** Groups in the order they were added, found through what a name with a slip or two still has in common with them. */
+        class Index {
+            val groups = ArrayList<Group>()
+            private val byPart = HashMap<String, MutableList<Int>>()
+
+            fun add(group: Group) {
+                for (part in group.first.reading.parts()) byPart.getOrPut(part) { ArrayList() } += groups.size
+                groups += group
+            }
+
+            fun matching(tally: Tally): Sequence<Group> = tally.reading.parts().asSequence()
+                .flatMap { byPart[it].orEmpty() }.distinct().map(groups::get).filter { matches(it.first, tally) }
         }
 
-        val products = (sized + alone).map { group ->
+        val sized = Index()
+        val unsized = Index()
+        for (tally in tallies.sortedWith(order)) {
+            val index = if (tally.reading.size == null) unsized else sized
+            val group = index.matching(tally).filter { it.first.reading.size == tally.reading.size }.minByOrNull(index.groups::indexOf)
+            if (group != null) group.all += tally else index.add(Group(tally))
+        }
+        val alone = ArrayList<Group>()
+        for (group in unsized.groups) {
+            val candidates = sized.matching(group.first).take(2).toList()
+            if (candidates.size == 1) candidates[0].all += group.all else alone += group
+        }
+
+        val products = (sized.groups + alone).map { group ->
             val best = group.all.sortedWith(order)
             Product(best[0].reading.key, best[0].reading.name, best.firstNotNullOfOrNull { Kinds.categoryOf(it.reading) }, best.map { it.reading })
         }.sortedBy { it.key }
@@ -182,7 +211,7 @@ internal class ProductNames {
     }
 
     companion object {
-        private const val MOST_SLIPS = 3
+        private const val MOST_SLIPS = 2
 
         private const val UNIT = "kg|g|ml|cl|ltr|litres?|liters?|l|pints?|pt|oz|lbs?|pks?|packs?|pcs?|s"
         private val SIZE = Regex(
