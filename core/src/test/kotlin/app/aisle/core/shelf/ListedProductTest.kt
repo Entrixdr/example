@@ -10,6 +10,7 @@ import app.aisle.core.SizeUnit.ML
 import app.aisle.core.UnitPrice
 import app.aisle.core.diet.ProductFacts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,6 +86,12 @@ class ListedProductTest {
     }
 
     // What the tag had not
+
+    @Test fun `a label is not of a product that it contradicts`() {
+        val custard = ListedProduct("Avonmore Fresh Custard", null)
+        for (name in listOf("", "Custard", "Avonmore Fresh Custard Pot", "Cstrd")) assertTrue(name, tag(name).isOf(custard))
+        for (name in listOf("Strawberry Yogurt", "Tesco Baked Beans")) assertFalse(name, tag(name).isOf(custard))
+    }
 
     @Test fun `a missing name and size are filled in`() {
         val named = tag().with(jam)

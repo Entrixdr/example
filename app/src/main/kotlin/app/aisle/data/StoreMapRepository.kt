@@ -1,5 +1,6 @@
 package app.aisle.data
 
+import app.aisle.core.map.Aisle
 import app.aisle.core.map.EverSeen
 import app.aisle.core.map.TripTrace
 import app.aisle.core.walk.WalkPoint
@@ -7,6 +8,17 @@ import app.aisle.data.db.SightingEntity
 import kotlinx.coroutines.flow.Flow
 
 data class SeenProduct(val name: String, val priceCents: Long?)
+
+/** A product in an aisle, or without one, on a walk along the shelves. */
+data class Shelved(
+    val itemKey: String,
+    val name: String,
+    val aisle: Aisle?,
+    /** The map had it there before the walk. */
+    val wasThere: Boolean,
+    /** When it was first noted down there on this walk, null if it was not. */
+    val notedAtMillis: Long?,
+)
 
 /** One unbroken stretch of step tracking on a trip. */
 data class Walk(val id: Long, val startedAtMillis: Long, val path: List<WalkPoint>)
@@ -44,9 +56,27 @@ interface StoreMapRepository {
 
     /**
      * Records one product that the user stands in front of, by its barcode or by the name they typed. Unlike [scanned], which
-     * is for checking a packet that may come from anywhere.
+     * is for checking a packet that may come from anywhere. [atMillis] is for one that was seen a while ago and only has its name now.
      */
-    suspend fun addAtShelf(product: SeenProduct, aisleId: Long? = null)
+    suspend fun addAtShelf(product: SeenProduct, aisleId: Long? = null, atMillis: Long? = null)
+
+    /**
+     * Everything that was seen at the shelves of the store, once for each aisle it was in, for a walk that began at
+     * [sinceMillis]. Newest first.
+     */
+    fun shelved(storeId: Long, sinceMillis: Long): Flow<List<Shelved>>
+
+    /**
+     * Undo for what was only just noted down in the aisle, null for without one. What was known before [sinceMillis] stays, and so
+     * does what is known from elsewhere. Null when there was nothing to take back, otherwise what [putBack] needs.
+     */
+    suspend fun takeBack(storeId: Long, itemKey: String, aisleId: Long?, sinceMillis: Long): TakenOut?
+
+    /**
+     * As [correctName], but only for what was seen in this aisle, null for without one, since then. Two labels that were read
+     * badly can have the same name, and the other one may be anywhere.
+     */
+    suspend fun correctNameIn(storeId: Long, itemKey: String, aisleId: Long?, sinceMillis: Long, name: String)
 
     suspend fun scanned(product: SeenProduct)
 
@@ -67,8 +97,11 @@ interface StoreMapRepository {
     /** The aisle each of these was last seen in, for those that were ever seen in one. */
     suspend fun lastAisles(storeId: Long, itemKeys: Collection<String>): Map<String, Long>
 
-    /** For someone who walked on without saying so: what was noted down in one aisle since then was in the other. */
-    suspend fun moveToAisle(from: Long, to: Long, sinceMillis: Long)
+    /**
+     * For someone who walked on without saying so: what was noted down in one aisle since then was in the other. Null for without
+     * an aisle, which is where things wait while nobody can tell. Not both can be.
+     */
+    suspend fun moveToAisle(from: Long?, to: Long?, sinceMillis: Long)
 
     /** Call each time tracking starts, because the origin is new. Null when there is no trip yet. */
     suspend fun startWalk(): Long?

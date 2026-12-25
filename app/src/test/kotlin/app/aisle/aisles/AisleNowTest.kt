@@ -182,6 +182,91 @@ class AisleNowTest {
     }
 
     @Test
+    fun `until the user answers, nothing is put in an aisle that is probably the wrong one`() = runBlocking {
+        mapped()
+        see("Jam", "Tea")
+        see("Coffee", "A new thing")
+        see("Oats")
+        val three = setOf("Tea", "Coffee", "Oats")
+        assertEquals("the first of them was read together with it", setOf<String>(), seen()["Aisle 4"].orEmpty())
+        assertEquals(three + "Jam" + "A new thing", seen()[null])
+        see("Biscuits", "Another new thing")
+        here.addAtShelf(SeenProduct("Typed", null))
+        assertEquals("Aisle 5", question())
+        assertEquals(three + "Jam" + "A new thing" + "Biscuits" + "Another new thing" + "Typed", seen()[null])
+        here.stillHere()
+        assertEquals(three + "Jam" + "A new thing" + "Biscuits" + "Another new thing" + "Typed", seen()["Aisle 4"])
+        assertNull(seen()[null])
+    }
+
+    @Test
+    fun `a product of the first aisle does not answer the question`() = runBlocking {
+        here.choose(four)
+        see("Jam")
+        mapped()
+        see("Tea", "Coffee", "Oats")
+        see("Jam")
+        assertEquals("Aisle 5", question())
+        here.movedOn()
+        assertEquals(setOf("Tea", "Coffee", "Oats", "Biscuits", "Cocoa", "Jam"), seen()["Aisle 5"])
+        assertEquals(setOf("Jam"), seen()["Aisle 4"])
+    }
+
+    @Test
+    fun `the question is still there after Android closed the app`() = runBlocking {
+        mapped()
+        see("Tea", "Coffee", "Oats")
+        start()
+        assertEquals("Aisle 5", question())
+        see("A new thing")
+        assertEquals(setOf("Tea", "Coffee", "Oats", "A new thing"), seen()[null])
+        here.stillHere()
+        start()
+        assertNull(question())
+        assertEquals(setOf("Tea", "Coffee", "Oats", "A new thing"), seen()["Aisle 4"])
+    }
+
+    @Test
+    fun `naming an aisle answers the question if it is one of the two, and leaves things without an aisle otherwise`() = runBlocking {
+        mapped()
+        see("Tea", "Coffee", "Oats")
+        here.choose(five)
+        assertNull(question())
+        assertNull(seen()[null])
+        here.choose(four)
+        see("Biscuits", "Cocoa", "Tea")
+        here.choose(aisles.addAisle(shop, "Aisle 6"))
+        assertNull(question())
+        assertEquals(setOf("Biscuits", "Cocoa", "Tea"), seen()[null])
+        assertNull(seen()["Aisle 4"])
+    }
+
+    @Test
+    fun `there is nothing to ask when the other aisle is gone`() = runBlocking {
+        mapped()
+        see("Tea", "Coffee", "Oats")
+        aisles.removeAisle(five)
+        assertNull(question())
+        see("Eggs")
+        assertEquals(setOf("Tea", "Coffee", "Oats", "Eggs"), seen()["Aisle 4"])
+    }
+
+    @Test
+    fun `what gets its name later goes where it was seen`() = runBlocking {
+        mapped()
+        val before = now
+        see("Tea", "Coffee", "Oats")
+        here.addSeenBefore(SeenProduct("Eggs", null), four, before)
+        here.addSeenBefore(SeenProduct("Rice", null), four, now)
+        assertEquals(setOf("Eggs"), seen()["Aisle 4"])
+        here.movedOn()
+        here.addSeenBefore(SeenProduct("Soap", null), four, before)
+        assertEquals(setOf("Eggs", "Soap"), seen()["Aisle 4"])
+        assertEquals("Aisle 5", seen().entries.single { "Rice" in it.value }.key)
+        assertEquals("Aisle 5", aisle())
+    }
+
+    @Test
     fun `it asks nothing once the aisle is forgotten`() = runBlocking {
         mapped()
         see("Tea", "Coffee", "Oats")

@@ -24,7 +24,7 @@ interface AisleNav {
     fun toCheck(barcode: String? = null)
     fun toMap()
 
-    /** The walk along the shelves that puts them on the map. */
+    /** A walk along the shelves that puts what stands there on the map. */
     fun toAddShelves()
 
     /** Where the aisles of the shop are renamed, arranged and removed. */

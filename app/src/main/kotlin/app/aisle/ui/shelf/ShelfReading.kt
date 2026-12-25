@@ -11,6 +11,7 @@ import app.aisle.core.shelf.ShelfTag
 import app.aisle.core.shelf.ShelfTagParser
 import app.aisle.core.shelf.ShelfTracker
 import app.aisle.core.shelf.withProducts
+import app.aisle.data.SeenProduct
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -106,6 +107,10 @@ fun ShelfTag.priceFor(hasCard: Boolean): Long? = when {
 
 /** What one costs this shopper. Null as well when the tag only gives the share of an offer or a price per kilo. */
 fun ShelfTag.priceOfOne(hasCard: Boolean): Long? = priceFor(hasCard)?.takeIf { isPriceOfOne || soldPer == null && it != priceCents }
+
+/** What the map notes down of it, null for one without a name. A price that is not certain is left out. */
+fun ShelfTag.seen(hasCard: Boolean): SeenProduct? =
+    if (name.isBlank()) null else SeenProduct(name, priceOfOne(hasCard).takeIf { quality == ReadQuality.GOOD })
 
 /** What a photo says. [sure] holds the tags that read the same at both sizes; the others are marked as doubtful. */
 class PhotoTags(val sure: List<ShelfTag>, val others: List<ShelfTag>) {

@@ -29,6 +29,7 @@ class AisleNavTest {
             composable<ReceiptRoute> { Text("receipt") }
             composable<MapRoute> { Text("map") }
             composable<AislesRoute> { Text("aisles") }
+            composable<AddShelvesRoute> { Text("add shelves, ${it.destination.route}") }
         }
     }
 
@@ -75,5 +76,14 @@ class AisleNavTest {
         go { toReceipt() }
         go { back(); back() }
         compose.onNodeWithText("list").assertExists()
+    }
+
+    @Test fun `adding shelves leads back to where it was opened`() {
+        start()
+        go { toShelf() }
+        go { toAddShelves(); toAddShelves() }
+        compose.onNodeWithText("add shelves, add-shelves").assertExists()
+        go { back() }
+        compose.onNodeWithText("shelf").assertExists()
     }
 }

@@ -2,7 +2,6 @@ package app.aisle.ui.shelf
 
 import app.aisle.core.itemKey
 import app.aisle.data.SeenProduct
-import app.aisle.data.StoreMapRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -10,7 +9,12 @@ import kotlinx.coroutines.sync.withLock
  * Tells the store map what stood together on a shelf. Products share a view while the phone stays where it is; the
  * view ends when all of the tags it began with were replaced by others, or when nothing was seen for [AWAY_MILLIS].
  */
-class ShelfSightings(private val map: StoreMapRepository) {
+class ShelfSightings(
+    /** Takes what was seen and the view it goes to, null for a new one, and returns that view. */
+    private val note: suspend (List<SeenProduct>, Long?) -> Long?,
+    /** How long an uncertain price may become certain. */
+    private val priceMillis: Long = PRICE_MILLIS,
+) {
     private class View(val startedAt: Long) {
         var id: Long? = null
         /** What was there at the start. Keeping everything would let one view stretch along a whole aisle. */
@@ -30,10 +34,35 @@ class ShelfSightings(private val map: StoreMapRepository) {
     private val strangers = linkedMapOf<String, SeenProduct>()
     private var strangersSince = 0L
 
+    /** What was in view when the user said that they are in another aisle. The phone may still point at the one before. */
+    private var behind = emptySet<String>()
+    private var behindSeenAt = 0L
+
     /** Forgets everything, for when another trip or shop begins. */
     fun reset() {
         views.clear()
         strangers.clear()
+        behind = emptySet()
+    }
+
+    /** What was not written yet may stand on either side, so it is left out. */
+    fun leaveAisle(atMillis: Long) {
+        val inView = views.lastOrNull()?.takeIf { atMillis - lastSeenAt < AWAY_MILLIS }
+        val left = inView?.let { it.start.keys + it.written + it.pending.keys }.orEmpty() + strangers.keys
+        reset()
+        behind = left
+        behindSeenAt = atMillis
+    }
+
+    /** Whether the phone may still point at the shelf before. */
+    fun isBehind(atMillis: Long): Boolean = behind.isNotEmpty() && atMillis - behindSeenAt < AWAY_MILLIS
+
+    /** Whether the phone still points at the shelf before, as long as anything from there is among [keys]. */
+    private fun isStillBehind(keys: Set<String>, atMillis: Long): Boolean {
+        if (atMillis - behindSeenAt >= AWAY_MILLIS) behind = emptySet()
+        if (keys.none { it in behind }) return false
+        behindSeenAt = atMillis
+        return true
     }
 
     /**
@@ -41,8 +70,9 @@ class ShelfSightings(private val map: StoreMapRepository) {
      * needs no second look to tell where the phone is.
      */
     fun saw(products: List<SeenProduct>, atMillis: Long, isWhole: Boolean = false) {
+        if (isWhole) behind = emptySet()
         val seen = products.filter { itemKey(it.name).isNotEmpty() }.associateBy { itemKey(it.name) }
-        if (seen.isEmpty()) return
+        if (seen.isEmpty() || isStillBehind(seen.keys, atMillis)) return
         val current = views.lastOrNull()?.takeIf { atMillis - lastSeenAt < AWAY_MILLIS }
         if (current == null) settleStrangers(lastSeenAt)
         lastSeenAt = atMillis
@@ -106,15 +136,45 @@ class ShelfSightings(private val map: StoreMapRepository) {
         for (view in views.toList()) {
             val isOver = isLast || view !== views.last()
             val due = view.pending.filterValues {
-                isOver || atMillis - it.since >= if (it.product.priceCents != null) NAME_MILLIS else PRICE_MILLIS
+                isOver || atMillis - it.since >= if (it.product.priceCents != null) NAME_MILLIS else priceMillis
             }
             if (due.isEmpty()) continue
             view.pending -= due.keys
             view.written += due.keys
             lastWriteAt = atMillis
-            view.id = map.sawOnShelf(due.values.map { it.product }, view.id)
+            view.write(due.values.map { it.product }) { view.pending += due }
             if (!isLast) return@withLock
         }
+    }
+
+    private suspend fun View.write(products: List<SeenProduct>, putBack: () -> Unit) {
+        var isWritten = false
+        try {
+            id = note(products, id)
+            isWritten = true
+        } finally {
+            if (!isWritten) {
+                written -= products.map { itemKey(it.name) }.toSet()
+                putBack()
+            }
+        }
+    }
+
+    /**
+     * Writes a product that needs no second look, such as one known by its barcode. It goes with the labels that are in view. When
+     * there are none, only what is scanned within [AWAY_MILLIS] shares a view.
+     */
+    suspend fun writeNow(product: SeenProduct, atMillis: Long) = writing.withLock {
+        val key = itemKey(product.name)
+        if (key.isEmpty() || isStillBehind(setOf(key), atMillis)) return@withLock
+        val view = views.lastOrNull()?.takeIf { atMillis - lastSeenAt < AWAY_MILLIS } ?: View(atMillis).also {
+            views += it
+            lastSeenAt = atMillis
+        }
+        if (!view.written.add(key)) return@withLock
+        view.start[key] = product
+        val waiting = view.pending.remove(key)
+        view.write(listOf(waiting?.product ?: product)) { if (waiting != null) view.pending[key] = waiting }
     }
 
     private fun SeenProduct.isSameTagAs(other: SeenProduct): Boolean {
@@ -130,10 +190,9 @@ class ShelfSightings(private val map: StoreMapRepository) {
         const val SETTLING_MILLIS = 2_000L
         const val REPLACED_MILLIS = 1_000L
 
-        /** How long a tag may take to get a better name from its barcode. The map cannot take a name back. */
+        /** How long a tag may take to get a better name from its barcode. */
         const val NAME_MILLIS = 1_000L
 
-        /** How long an uncertain price may become certain. */
         const val PRICE_MILLIS = 3_000L
     }
 }
