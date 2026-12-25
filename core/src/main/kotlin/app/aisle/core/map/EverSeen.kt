@@ -1,7 +1,7 @@
 package app.aisle.core.map
 
 /** Everything ever noticed in one shop, added up, so that a year of it is not much more than the shop has products. */
-class EverSeen(val lines: List<Line>, val inViews: List<InView>) {
+data class EverSeen(val lines: List<Line>, val inViews: List<InView>) {
     /** One spelling in one aisle, or where nobody said which. The price and the view are those of the last time. */
     data class Line(
         val itemKey: String,
