@@ -299,6 +299,19 @@ class ReceiptMatcherTest {
     }
 
     @Test
+    fun `an offer that was taken off once does not explain two that were missed`() {
+        val cart = listOf(
+            want("Ginger nuts", 125, quantity = 2, multiBuy = MultiBuy(2, 200)),
+            want("Tomato soup", 150, quantity = 2, multiBuy = MultiBuy(2, 250)),
+        )
+        val lines = arrayOf(line("Ginger Nuts", 250, 2), line("Tomato Soup", 300, 2), line("Multibuy saving", -50))
+        val once = ReceiptMatcher.match(cart, receipt(*lines, subtotal = 500))
+        assertEquals(listOf(50L to false), once.differences.map { it.differenceCents to it.certain })
+        val twice = ReceiptMatcher.match(cart, receipt(*lines, lines.last(), subtotal = 450))
+        assertEquals(emptyList<PriceDifference>(), twice.differences)
+    }
+
+    @Test
     fun `an offer row is never the item someone wanted`() {
         val report = match(listOf(want("Meal deal", 350)), line("Meal Deal", -120), line("Chicken Wrap", 325))
         assertEquals(emptyList<ReceiptMatch>(), report.matches)
