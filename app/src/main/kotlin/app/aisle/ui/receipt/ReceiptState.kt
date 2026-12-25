@@ -65,6 +65,8 @@ data class ReceiptCheck(
     val undercharged: List<Difference>,
     val worthChecking: List<Difference>,
     val pricesMatched: Int,
+    /** In the trolley and on the receipt, but with no price to compare. */
+    val foundWithoutPrice: List<Found>,
     val notOnReceipt: List<String>,
     /** On the receipt and on the list, but never ticked. */
     val notTicked: List<ReceiptLine>,
@@ -75,6 +77,9 @@ data class ReceiptCheck(
     val overchargedCents: Long get() = overcharged.sumOf { it.differenceCents }
     val underchargedCents: Long get() = -undercharged.sumOf { it.differenceCents }
 }
+
+@Immutable
+data class Found(val name: String, val line: ReceiptLine)
 
 @Immutable
 data class Mismatch(val linesCents: Long, val printedCents: Long)

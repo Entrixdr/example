@@ -103,6 +103,13 @@ class ReceiptContentTest {
         assertEquals(listOf("photo"), done)
     }
 
+    @Test fun `it never says nothing was found when something was`() {
+        report(check(listOf(line("BROWN BREAD", 190)), list = listOf(item("Bread", null), item("Yogurt", 230))))
+        compose.onNodeWithText("None of the lines", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("No prices to compare").assertIsDisplayed()
+        compose.onNodeWithText("Bread: £1.90 for “BROWN BREAD”").assertIsDisplayed()
+    }
+
     @Test fun `a phone without a torch gets no button for one`() {
         aim(ReceiptState(), hasTorch = false)
         compose.onNodeWithContentDescription("Torch").assertDoesNotExist()

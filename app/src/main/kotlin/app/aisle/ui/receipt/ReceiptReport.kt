@@ -65,6 +65,10 @@ fun ReceiptReport(state: ReceiptState, check: ReceiptCheck, actions: ReceiptActi
                 note = "Each may be a misread price, an offer, another product or a price that has changed.",
             ) { uncertain(it, symbol) }
             differences("Charged less", check.undercharged, actions) { certain(it, symbol) }
+            names(
+                "On the receipt, with no price in your trolley",
+                check.foundWithoutPrice.map { "${it.name}: ${formatCents(it.line.totalCents, symbol)} for \u201c${it.line.name}\u201d" },
+            )
             names("In your trolley but not on the receipt", check.notOnReceipt)
             things("On the receipt but not ticked on your list", check.notTicked)
             // With an empty trolley that would be the whole receipt twice.
@@ -96,6 +100,7 @@ private fun Headline(check: ReceiptCheck, symbol: String) = Column(
         check.undercharged.isNotEmpty() -> "Charged ${shortMoney(check.underchargedCents, symbol)} less" to
             listOfNotNull("On ${things(check.undercharged.size)}, compared with the shelf", matched).joinToString(". ") + "."
         matched != null -> matched to null
+        check.foundWithoutPrice.isNotEmpty() -> "No prices to compare" to "What was found on the receipt had no price in your trolley."
         else -> "Nothing to compare" to "None of the lines could be matched to your trolley."
     }
     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.displaySmall)

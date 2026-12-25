@@ -250,8 +250,11 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         if (atEdge && !read.verified) return null
         val smallPrint = amount.height < typicalHeight * 0.45
         val needed = if (amount.form == PriceForm.WHOLE && amount.words.any { '£' in it.text }) 1 else 2
-        val needsProof = amounts.isBritish && (amount.form == PriceForm.UNSIGNED || amount.form == PriceForm.BARE)
+        val needsProof = amount.isCutOff || amounts.isBritish && (amount.form == PriceForm.UNSIGNED || amount.form == PriceForm.BARE)
         if (amount.form in uncertainForms && !read.verified && (needsProof || read.parts < needed)) return null
+        // Pence no larger than the rest of the tag are a unit price that has lost its "per 100g".
+        val textHeight = (read.words - amount.words.toSet()).map { it.place.height }.median()
+        if (amount.form == PriceForm.CENTS && !read.verified && amount.height < min(typicalHeight * 0.75, textHeight * 1.3)) return null
         if (read.parts == 0 && (smallPrint || amount.form == PriceForm.CENTS && amount.height < typicalHeight * 0.75)) return null
         val nearEdge = amount.box.left < margin * 0.6 || amount.box.right > page.frame.width - margin * 0.6
         val good = read.certain && !read.contradicted && (read.verified || !nearEdge && !smallPrint)

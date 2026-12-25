@@ -52,6 +52,34 @@ class MisreadTagsTest {
     }
 
     @Test
+    fun `a pence unit price does not become the price when its unit cannot be read`() {
+        // The next tag's own price is hidden or beyond the edge of the photo.
+        for (unitPrice in listOf("46p", "46p p", "46p pe", "46p pei", "46p per ot")) {
+            val seen = Sheet().text("Elmlea Double Cream", 100, 200, 20).text("£2.10", 110, 226, 50)
+                .text("Clover Spread", 600, 200, 20).text("500g", 600, 222, 20).text(unitPrice, 600, 250, 20).read()
+            assertEquals(unitPrice, listOf(210L), seen.map { it.priceCents })
+        }
+        val alone = Sheet().text("Clover Spread", 600, 200, 20).text("500g", 600, 222, 20).text("46p pe", 600, 250, 20).read()
+        assertTrue(alone.toString(), alone.isEmpty())
+    }
+
+    @Test
+    fun `a pence price next to larger ones is still read`() {
+        val seen = Sheet().text("Elmlea Double Cream", 100, 200, 20).text("£2.10", 110, 226, 50)
+            .text("Clover Spread", 600, 200, 20).text("500g", 600, 222, 20).text("85p", 610, 246, 34).read()
+        assertEquals(listOf(210L, 85L), seen.map { it.priceCents })
+    }
+
+    @Test
+    fun `pounds whose pence are cut off after the point are no round price`() {
+        fun beside(price: String, unitPrice: String) = Sheet(width = 720).text("Elmlea Double Cream", 100, 200, 20).text("£2.10", 110, 226, 50)
+            .text("Clover Spread 500g", 420, 200, 20).text(unitPrice, 420, 240, 16).text(price, 630, 210, 50).read().map { it.priceCents }
+        assertEquals(listOf(210L), beside("£2.", "46p per ot"))
+        assertEquals(listOf(210L), beside("£2.", "46p per 100g"))
+        assertEquals("the unit price shows that the point was a speck", listOf(210L, 200L), beside("£2.", "40p per 100g"))
+    }
+
+    @Test
     fun `a unit price in cents whose sign was read as a digit is not a second price`() {
         val tag = Sheet().text("S SEL COND SOUP CREAM OF CHICKEN", 100, 100, 16).text("10.5 OZ", 100, 124, 18).text("199", 190, 130, 46)
             .text("25010067", 280, 124, 18).text("19.00", 290, 150, 23).read().single()

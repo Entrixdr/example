@@ -49,6 +49,9 @@ internal class Amount(
     val box: OcrBox = words.map { it.box }.reduce(OcrBox::plus)
     val height: Double = words.maxOf { it.place.height }
     val hasSign: Boolean = words.any { w -> w.text.any { it in "$€£" } }
+
+    /** "£2.": the pence are hidden or beyond the photo's edge. */
+    val isCutOff: Boolean = form == PriceForm.WHOLE && words.last().text.last() in ".,"
 }
 
 /** "3 for 2": of [quantity] only [paid] are paid for. What that costs depends on the price of one. */
@@ -164,6 +167,13 @@ internal class TagAmounts(private val page: TagPage) {
                 val amount = rawAmount(m.groupValues[1] + "P", words.take(1)) ?: continue
                 used += words
                 out += reading(amount, UnitPrice(0.0, unit.first, 100.0), words)
+            }
+            // "46p pe": the rest of "per 100g" is hidden or was not recognized.
+            for ((word, next) in line.zipWithNext()) {
+                val m = wholePence.matchEntire(word.upper) ?: continue
+                if (word in used || next in used || !brokenPer.matches(next.upper) || next.place.left - word.place.right > word.place.height) continue
+                used += listOf(word, next)
+                out += UnitReading(null, emptyList(), listOf(word, next), centsPerUnknownUnit = m.groupValues[1].toDouble())
             }
             // Only prices per unit have fractions of a cent, so "89.9¢" is one even when "per ounce" was too small to read.
             for (word in line.filter { it !in used && fractionalCents.matches(it.text) }) {
@@ -600,6 +610,8 @@ internal class TagAmounts(private val page: TagPage) {
     companion object {
         private val perPattern = Regex("(\\d[\\d.,]*[P¢]?)?[PD][EF]R(.*)")
         private val pencePattern = Regex("(\\d[\\d.,]*)[P¢][A-Z]{0,3}")
+        private val wholePence = Regex("(\\d{1,2})P")
+        private val brokenPer = Regex("P|P[EC][A-Z]?")
         private val caseCounted = Regex("(?<!\\d)(\\d{1,2}) ?1-([.\\d]+)")
         private val fractionalCents = Regex("\\d{1,2}[.,]\\d[¢ce]|\\d{3}¢")
         private val letterForOne = Regex("^[IL](?=00)")
