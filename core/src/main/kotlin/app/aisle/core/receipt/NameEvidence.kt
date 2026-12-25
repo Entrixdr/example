@@ -22,58 +22,129 @@ private class Token(val text: String, val weight: Double, val aside: Boolean) {
     val matters: Boolean get() = weight >= 1.0
 }
 
-internal fun nameEvidence(cartName: String, receiptName: String): NameEvidence {
-    val wantedWords = words(cartName)
-    val readWords = regroup(words(receiptName.replace(WEIGHT, "")), wantedWords.map { it.first })
-    val wanted = tokens(joinSplit(wantedWords, readWords.map { it.first }), forCart = true)
-    val read = tokens(readWords, forCart = false)
-    if (wanted.isEmpty() || read.isEmpty()) return NameEvidence.NONE
+/** Compares names. One instance remembers the words it has seen, which is what makes a whole cart quick. */
+internal class NameMatcher {
+    private val likenessOf = HashMap<Triple<String, String, Boolean>, Double>()
+    private val formOf = HashMap<String, Boolean>()
+    private val wordsOf = HashMap<String, List<Pair<String, Boolean>>>()
 
-    val wantedFound = DoubleArray(wanted.size)
-    val readFound = DoubleArray(read.size)
-    val pairs = wanted.indices.flatMap { i ->
-        read.indices.map { j -> Triple(i, j, likeness(wanted[i], read[j], isLast = j == read.lastIndex)) }
+    fun evidence(cartName: String, receiptName: String): NameEvidence {
+        val wantedWords = wordsOf.getOrPut(cartName) { words(cartName) }
+        val printedWords = wordsOf.getOrPut(receiptName) { words(receiptName.replace(WEIGHT, "")) }
+        val readWords = regroup(printedWords, wantedWords.map { it.first })
+        val wanted = tokens(joinSplit(wantedWords, readWords.map { it.first }), forCart = true)
+        val read = tokens(readWords, forCart = false)
+        if (wanted.isEmpty() || read.isEmpty()) return NameEvidence.NONE
+
+        val wantedFound = DoubleArray(wanted.size)
+        val readFound = DoubleArray(read.size)
+        val pairs = wanted.indices.flatMap { i ->
+            read.indices.map { j -> Triple(i, j, likeness(wanted[i], read[j], isLast = j == read.lastIndex)) }
+        }
+        for ((i, j, likeness) in pairs.filter { it.third > 0 }.sortedByDescending { it.third }) {
+            if (wantedFound[i] > 0 || readFound[j] > 0) continue
+            wantedFound[i] = likeness
+            readFound[j] = likeness
+        }
+
+        val wantedCover = cover(wanted, wantedFound)
+        val readCover = cover(read, readFound)
+        val head = wanted.indices.last { wanted[it].matters }
+        val wantedMain = wanted.indices.filter { wanted[it].matters }
+        val fullName = wantedMain.size >= 2 && wantedMain.all { wantedFound[it] >= CLEAR }
+        val lastFound = if (fullName) read.size else read.indices.lastOrNull { readFound[it] > 0 } ?: -1
+        val penalty = max(
+            if (wantedFound[head] == 0.0) formPenalty(wanted[head].text, mild = false) else 0.0,
+            read.indices.filter { readFound[it] == 0.0 && read[it].matters }
+                .maxOfOrNull { formPenalty(read[it].text, mild = it < lastFound) } ?: 0.0,
+        )
+        val score = (0.65 * max(wantedCover, readCover) + 0.35 * min(wantedCover, readCover) - penalty).coerceAtLeast(0.0)
+
+        val readMain = read.indices.filter { read[it].matters }
+        val unexplained = readMain.count { readFound[it] < CLEAR }
+        val allWanted = wantedMain.all { wantedFound[it] >= CLEAR } && wantedCover >= 0.8 &&
+            (if (wantedMain.size == 1) unexplained == 0 else readCover >= 0.4)
+        val allRead = readMain.size >= 2 && unexplained == 0 && wantedCover >= 0.6 && wantedFound[head] >= CLEAR
+        return NameEvidence(score, strong = penalty == 0.0 && (allWanted || allRead))
     }
-    for ((i, j, likeness) in pairs.filter { it.third > 0 }.sortedByDescending { it.third }) {
-        if (wantedFound[i] > 0 || readFound[j] > 0) continue
-        wantedFound[i] = likeness
-        readFound[j] = likeness
+
+    /**
+     * An unmatched word like "chips" after the ingredient makes another product. It weighs less in front, where it is
+     * often the store's category ("SALAD ARUGULA"), after a full name, where it is often a flavour ("POTATO CHIPS
+     * BUTTER"), and when it only names the kind ("CHEDDAR CHEESE").
+     */
+    private fun formPenalty(word: String, mild: Boolean): Double = when {
+        !isForm(word) -> 0.0
+        mild || word in KINDS -> RELATED_FORM
+        else -> DIFFERENT_FORM
     }
 
-    val wantedCover = cover(wanted, wantedFound)
-    val readCover = cover(read, readFound)
-    val head = wanted.indices.last { wanted[it].matters }
-    val wantedMain = wanted.indices.filter { wanted[it].matters }
-    val fullName = wantedMain.size >= 2 && wantedMain.all { wantedFound[it] >= CLEAR }
-    val lastFound = if (fullName) read.size else read.indices.lastOrNull { readFound[it] > 0 } ?: -1
-    val penalty = max(
-        if (wantedFound[head] == 0.0) formPenalty(wanted[head].text, mild = false) else 0.0,
-        read.indices.filter { readFound[it] == 0.0 && read[it].matters }
-            .maxOfOrNull { formPenalty(read[it].text, mild = it < lastFound) } ?: 0.0,
-    )
-    val score = (0.65 * max(wantedCover, readCover) + 0.35 * min(wantedCover, readCover) - penalty).coerceAtLeast(0.0)
+    private fun isForm(word: String): Boolean = formOf.getOrPut(word) {
+        word in FORMS || word.length >= 3 && word != "vine" && FORMS.any { it.length >= 4 && alike(it, word) >= CLEAR }
+    }
 
-    val readMain = read.indices.filter { read[it].matters }
-    val unexplained = readMain.count { readFound[it] < CLEAR }
-    val allWanted = wantedMain.all { wantedFound[it] >= CLEAR } && wantedCover >= 0.8 &&
-        (if (wantedMain.size == 1) unexplained == 0 else readCover >= 0.4)
-    val allRead = readMain.size >= 2 && unexplained == 0 && wantedCover >= 0.6 && wantedFound[head] >= CLEAR
-    return NameEvidence(score, strong = penalty == 0.0 && (allWanted || allRead))
+    /** The recognizer breaks words up ("Torti l l as") and runs them together ("BURRITOBREAKFAST"). */
+    private fun regroup(read: List<Pair<String, Boolean>>, wanted: List<String>): List<Pair<String, Boolean>> {
+        val result = mutableListOf<Pair<String, Boolean>>()
+        var i = 0
+        while (i < read.size) {
+            val (word, aside) = read[i]
+            val joined = (4 downTo 2).firstNotNullOfOrNull { n ->
+                if (i + n > read.size) return@firstNotNullOfOrNull null
+                val parts = read.subList(i, i + n).map { it.first }
+                val whole = singular(parts.joinToString(""))
+                (whole to n).takeIf { wanted.any { w -> sameWord(w, whole) && w !in parts } }
+            }
+            if (joined != null) {
+                result += joined.first to aside
+                i += joined.second
+                continue
+            }
+            val cut = wanted.filter { it.length >= 5 && word.length >= it.length + 2 && word.length >= 8 }.firstNotNullOfOrNull { w ->
+                when (w) {
+                    word.take(w.length) -> listOf(w, word.drop(w.length))
+                    word.takeLast(w.length) -> listOf(word.dropLast(w.length), w)
+                    else -> null
+                }
+            }?.takeUnless { parts -> parts.first() in COMPLETE }
+            result += cut?.map { it to aside } ?: listOf(word to aside)
+            i++
+        }
+        return result
+    }
+
+    /** "Sun dried" in the cart, "SUNDRIED" on the receipt. */
+    private fun joinSplit(wanted: List<Pair<String, Boolean>>, read: List<String>): List<Pair<String, Boolean>> {
+        val result = mutableListOf<Pair<String, Boolean>>()
+        var i = 0
+        while (i < wanted.size) {
+            val both = wanted.getOrNull(i + 1)?.let { singular(wanted[i].first + it.first) }
+            if (both != null && both.length >= 6 && read.any { sameWord(both, it) }) {
+                result += both to wanted[i].second
+                i += 2
+            } else {
+                result += wanted[i++]
+            }
+        }
+        return result
+    }
+
+    private fun likeness(wanted: Token, read: Token, isLast: Boolean): Double {
+        val alike = alike(wanted.text, read.text, isLast)
+        return if (read.aside && !wanted.aside) 0.4 * alike else alike
+    }
+
+    /** Two readings of one whole word, as opposed to a word and its abbreviation. */
+    private fun sameWord(a: String, b: String): Boolean =
+        min(a.length, b.length) >= 4 && abs(a.length - b.length) <= 1 && alike(a, b) >= CLEAR
+
+    private fun alike(wanted: String, read: String, isLast: Boolean = false): Double =
+        likenessOf.getOrPut(Triple(wanted, read, isLast)) { wordLikeness(wanted, read, isLast) }
 }
 
 private const val CLEAR = 0.85
 private const val DIFFERENT_FORM = 0.3
 private const val RELATED_FORM = 0.15
-
-/**
- * An unmatched word like "chips" after the ingredient makes another product. In front of it, it is often only the
- * store's category ("SALAD ARUGULA"), after a full name a flavour ("POTATO CHIPS BUTTER"), and a word like "cheese" may just name the kind ("CHEDDAR CHEESE").
- */
-private fun formPenalty(word: String, mild: Boolean): Double = when {
-    !isForm(word) -> 0.0
-    mild || word in KINDS -> RELATED_FORM
-    else -> DIFFERENT_FORM
-}
 
 private fun cover(tokens: List<Token>, found: DoubleArray): Double =
     tokens.indices.sumOf { tokens[it].weight * found[it] } / tokens.sumOf { it.weight }
@@ -121,11 +192,13 @@ private val COMPLETE = setOf(
     "beet", "crab", "cod", "black", "blue", "red", "white",
 )
 
+private val NOT_IN_WORDS = Regex("[^\\p{L}\\p{M}\\p{N}%]+")
+
 /** Words in order with whether they follow "in" or "with". */
 private fun words(name: String): List<Pair<String, Boolean>> {
     var aside = false
     val result = mutableListOf<Pair<String, Boolean>>()
-    for (raw in name.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}%]+"))) {
+    for (raw in name.lowercase().split(NOT_IN_WORDS)) {
         if (raw in CONNECTORS && result.isNotEmpty()) aside = true
         val letters = raw.count { it.isLetter() }
         if (raw.isEmpty() || raw in CONNECTORS || raw in FILLERS || (letters == 0 && '%' !in raw)) continue
@@ -157,65 +230,7 @@ internal fun singular(word: String): String = when {
     else -> word.dropLast(1)
 }
 
-private fun isForm(word: String) =
-    word in FORMS || word.length >= 3 && word != "vine" && FORMS.any { it.length >= 4 && wordLikeness(it, word, isLast = false) >= CLEAR }
-
-/** The recognizer breaks words up ("Torti l l as") and runs them together ("BURRITOBREAKFAST"). */
-private fun regroup(read: List<Pair<String, Boolean>>, wanted: List<String>): List<Pair<String, Boolean>> {
-    val result = mutableListOf<Pair<String, Boolean>>()
-    var i = 0
-    while (i < read.size) {
-        val (word, aside) = read[i]
-        val joined = (4 downTo 2).firstNotNullOfOrNull { n ->
-            if (i + n > read.size) return@firstNotNullOfOrNull null
-            val parts = read.subList(i, i + n).map { it.first }
-            val whole = singular(parts.joinToString(""))
-            (whole to n).takeIf { wanted.any { w -> sameWord(w, whole) && w !in parts } }
-        }
-        if (joined != null) {
-            result += joined.first to aside
-            i += joined.second
-            continue
-        }
-        val cut = wanted.filter { it.length >= 5 && word.length >= it.length + 2 && word.length >= 8 }.firstNotNullOfOrNull { w ->
-            when (w) {
-                word.take(w.length) -> listOf(w, word.drop(w.length))
-                word.takeLast(w.length) -> listOf(word.dropLast(w.length), w)
-                else -> null
-            }
-        }?.takeUnless { parts -> parts.first() in COMPLETE }
-        result += cut?.map { it to aside } ?: listOf(word to aside)
-        i++
-    }
-    return result
-}
-
-/** "Sun dried" in the cart, "SUNDRIED" on the receipt. */
-private fun joinSplit(wanted: List<Pair<String, Boolean>>, read: List<String>): List<Pair<String, Boolean>> {
-    val result = mutableListOf<Pair<String, Boolean>>()
-    var i = 0
-    while (i < wanted.size) {
-        val both = wanted.getOrNull(i + 1)?.let { singular(wanted[i].first + it.first) }
-        if (both != null && both.length >= 6 && read.any { sameWord(both, it) }) {
-            result += both to wanted[i].second
-            i += 2
-        } else {
-            result += wanted[i++]
-        }
-    }
-    return result
-}
-
 // Likeness of two words
-
-/** Two readings of one whole word, as opposed to a word and its abbreviation. */
-private fun sameWord(a: String, b: String): Boolean =
-    min(a.length, b.length) >= 4 && abs(a.length - b.length) <= 1 && wordLikeness(a, b, isLast = false) >= CLEAR
-
-private fun likeness(wanted: Token, read: Token, isLast: Boolean): Double {
-    val alike = wordLikeness(wanted.text, read.text, isLast)
-    return if (read.aside && !wanted.aside) 0.4 * alike else alike
-}
 
 /** [isLast] when the receipt may have cut the word off at the end of the line. */
 private fun wordLikeness(wanted: String, read: String, isLast: Boolean): Double {

@@ -20,7 +20,8 @@ object ReceiptMatcher {
      */
     fun match(cart: List<CartEntry>, receipt: Receipt): ReceiptReport {
         val lines = receipt.lines
-        val evidence = cart.map { entry -> lines.map { nameEvidence(entry.name, it.name) } }
+        val names = NameMatcher()
+        val evidence = cart.map { entry -> lines.map { names.evidence(entry.name, it.name) } }
         val worth = cart.mapIndexed { i, entry -> lines.mapIndexed { j, line -> worth(evidence[i][j], entry, line) } }
         val lineOf = bestAssignment(worth)
 
