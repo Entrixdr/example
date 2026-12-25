@@ -54,8 +54,10 @@ internal data class PricePad(
     }
 
     /** What to keep when the user goes on to the next thing without saving. An emptied pad may be a slip. */
-    fun typedResult(item: ListItem): PadResult? =
-        if (isTyped) result(item)?.takeIf { it is PadResult.Price || it is PadResult.Offer } else null
+    fun typedResult(item: ListItem): PadResult? {
+        if (isOffer && (offerTotal ?: 0) == 0L) return copy(isOffer = false).typedResult(item)
+        return if (isTyped || isPriceTyped) result(item)?.takeIf { it is PadResult.Price || it is PadResult.Offer } else null
+    }
 
     private fun typed(cents: Long?) =
         if (isOffer) copy(offerTotal = cents, isOfferTyped = true) else copy(price = cents, isPriceTyped = true)
