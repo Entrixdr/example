@@ -17,8 +17,8 @@ internal object CategoryWords {
         else -> word
     }
 
-    /** Words whose plural means something else than their singular: pepper is a spice, peppers are vegetables. */
-    val pluralOnly: Map<String, Category> = mapOf("peppers" to PRODUCE, "greens" to PRODUCE)
+    /** Words whose plural means something else than their singular: pepper is a spice, peppers are vegetables, wheats are a cereal. */
+    val pluralOnly: Map<String, Category> = mapOf("peppers" to PRODUCE, "greens" to PRODUCE, "wheats" to BREAKFAST)
 
     private val HERBS = "basil, parsley, cilantro, coriander, dill, thyme, rosemary, sage, mint, chives, tarragon"
 
