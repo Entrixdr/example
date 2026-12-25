@@ -28,8 +28,62 @@ class SwapRankerTest {
         )
     }
 
-    @Test fun `an empty profile offers nothing`() {
-        assertEquals(emptyList<ProductFacts>(), SwapRanker.rank(DietProfile(), original, listOf(candidate("1", "Plain"))))
+    private fun rated(barcode: String, name: String, grade: Char?, nova: Int? = 3, ingredients: String? = "hazelnuts, sugar, cocoa", additives: Set<String> = emptySet()) =
+        candidate(barcode, name, ingredients = ingredients).copy(nutriScore = grade, novaGroup = nova, additiveTags = additives)
+
+    @Test fun `among equally similar products the healthier come first, then the less artificial, then the unrated`() {
+        assertEquals(
+            listOf("B simple", "B processed", "B with colouring", "D", "Unrated"),
+            names(
+                rated("1", "Unrated", grade = null, nova = null),
+                rated("2", "D", 'd', nova = 1),
+                rated("3", "B with colouring", 'b', nova = 4, additives = setOf("en:e129")),
+                rated("4", "B processed", 'b', nova = 4, additives = setOf("en:e330")),
+                rated("5", "B simple", 'b', nova = 1),
+            ),
+        )
+    }
+
+    @Test fun `a closer category still goes before a better rating`() {
+        assertEquals(
+            listOf("Same shelf", "Healthy but further away"),
+            names(
+                rated("1", "Healthy but further away", 'a', nova = 1).copy(categoryTags = listOf("en:spreads")),
+                rated("2", "Same shelf", 'd'),
+            ),
+        )
+    }
+
+    private val poor = original.copy(ingredientsText = "sugar, palm oil", ingredientsLanguage = "en", nutriScore = 'e', novaGroup = 4)
+
+    @Test fun `without a diet only products with a better rating are offered`() {
+        val offered = SwapRanker.rank(
+            DietProfile(), poor,
+            listOf(
+                rated("1", "Healthier", 'c', nova = 4),
+                rated("2", "Less artificial", 'e', nova = 3),
+                rated("3", "No better", 'e', nova = 4),
+                rated("4", "Unrated", null, nova = null),
+                rated("5", "Has milk but healthier", 'b', nova = 4, ingredients = "skimmed milk, sugar"),
+            ),
+        )
+        assertEquals(listOf("Has milk but healthier", "Healthier", "Less artificial"), offered.map { it.name })
+    }
+
+    @Test fun `healthier but more artificial is a trade, not a better product`() {
+        val original = poor.copy(nutriScore = 'd', novaGroup = 3)
+        assertEquals(emptyList<ProductFacts>(), SwapRanker.rank(DietProfile(), original, listOf(rated("1", "Diet version", 'b', nova = 4))))
+    }
+
+    @Test fun `when the diet has nothing against the original, better-rated products are offered and still checked against the diet`() {
+        val candidates = listOf(
+            rated("1", "Healthier with milk", 'a', nova = 3, ingredients = "skimmed milk, sugar"),
+            rated("2", "Healthier", 'b', nova = 3),
+            rated("3", "No better", 'e', nova = 4),
+        )
+        val clear = poor.copy(ingredientsText = "sugar, palm oil, hazelnuts, cocoa.")
+        assertEquals(Verdict.NOTHING_FOUND, DietChecker.check(profile, clear).overall)
+        assertEquals(listOf("Healthier"), SwapRanker.rank(profile, clear, candidates).map { it.name })
     }
 
     @Test fun `the original and its near-duplicates are dropped`() {

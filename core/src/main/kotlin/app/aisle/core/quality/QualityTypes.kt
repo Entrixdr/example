@@ -27,7 +27,7 @@ enum class ProcessingLevel(val number: Int, val label: String) {
     HIGHLY_PROCESSED(4, "Highly processed"),
 }
 
-/** [purpose] is plain words: "artificial color", "sharpens taste", "keeps it from separating". */
+/** [purpose] is plain words: "artificial colour", "sharpens taste", "keeps it from separating". */
 data class Additive(val name: String, val purpose: String, val isArtificial: Boolean)
 
 data class ArtificialRating(
