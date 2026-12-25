@@ -12,6 +12,7 @@ import app.aisle.core.map.TripTrace
 import app.aisle.core.walk.FloorPlan
 import app.aisle.core.walk.FloorPlanner
 import app.aisle.core.walk.WalkedTrip
+import app.aisle.data.ListItem
 import app.aisle.data.RoomShoppingRepository
 import app.aisle.data.RoomStoreMapRepository
 import app.aisle.data.SeenProduct
@@ -190,6 +191,24 @@ class MapViewModelTest {
         model.add("Avonmore custard")
         val added = model.await { it.listSize > 1 }.stops.single().toGet
         assertEquals(listOf("Sherry trifle" to 1, "Avonmore custard" to 1), added.map { it.name to it.quantity })
+    }
+
+    @Test
+    fun `a double tap on add does not tick what it has just added`() {
+        shopWith()
+        look(*desserts)
+        val model = open()
+        model.await { it.stops.size == 1 }
+        model.add("Sherry trifle")
+        val added = model.await { it.listSize == 1 }.stops.single().toGet.single()
+        // It is under the thumb now, where the button was.
+        model.tick(added.id)
+        uptime += 1_000
+        model.add("Chocolate mousse")
+        assertEquals(emptyList<ListItem>(), model.await { it.listSize == 2 }.stops.single().picked)
+        uptime += 1_000
+        model.tick(added.id)
+        assertEquals(listOf(added.id), model.await { it.stops.single().picked.isNotEmpty() }.stops.single().picked.map { it.id })
     }
 
     @Test

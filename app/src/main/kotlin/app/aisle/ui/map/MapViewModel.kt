@@ -178,7 +178,8 @@ internal class MapViewModel(
 
     fun tick(id: Long) {
         // A second tap on the way out must not put it back or take the next one along.
-        if (uptime() - lastTickAt < DOUBLE_TAP_MILLIS) return
+        // The same goes for a second tap on Add: what it added comes up on the list under the thumb.
+        if (uptime() - maxOf(lastTickAt, lastAddAt) < DOUBLE_TAP_MILLIS) return
         lastTickAt = uptime()
         write { shopping.tick(id, null) }
     }
