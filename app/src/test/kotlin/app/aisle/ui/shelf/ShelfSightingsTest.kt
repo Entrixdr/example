@@ -1,0 +1,130 @@
+package app.aisle.ui.shelf
+
+import app.aisle.core.map.TripTrace
+import app.aisle.core.walk.WalkPoint
+import app.aisle.data.SeenProduct
+import app.aisle.data.StoreMapRepository
+import app.aisle.data.Walk
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Remembers each write as the view it went to and what was in it. */
+class FakeStoreMap : StoreMapRepository {
+    val writes = mutableListOf<Pair<Long, List<SeenProduct>>>()
+    private var views = 0L
+
+    val byView get() = writes.groupBy({ it.first }, { it.second }).mapValues { (_, w) -> w.flatten().map { it.name } }
+
+    override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?): Long {
+        val id = viewId ?: ++views
+        writes += id to products
+        return id
+    }
+
+    override fun traces(storeId: Long): Flow<List<TripTrace>> = emptyFlow()
+    override fun walks(storeId: Long): Flow<List<Walk>> = emptyFlow()
+    override suspend fun scanned(product: SeenProduct) = Unit
+    override suspend fun startWalk(): Long? = null
+    override suspend fun addSteps(walkId: Long, points: List<WalkPoint>) = Unit
+    override suspend fun deleteSteps() = Unit
+}
+
+class ShelfSightingsTest {
+    private val map = FakeStoreMap()
+    private val sightings = ShelfSightings(map)
+
+    private fun products(vararg names: String) = names.map { SeenProduct(it, 100L + it.length) }
+
+    /** Four frames a second from [from] until [to], in milliseconds. */
+    private suspend fun look(from: Long, to: Long, vararg names: String) {
+        for (at in from until to step 250) {
+            sightings.saw(products(*names), at)
+            sightings.write(at)
+        }
+    }
+
+    @Test fun `one shelf is one view however long the phone stays`() = runBlocking {
+        look(0, 1000, "Jam")
+        look(1000, 9000, "Jam", "Honey", "Marmalade")
+        assertEquals(mapOf(1L to listOf("Jam", "Honey", "Marmalade")), map.byView)
+    }
+
+    @Test fun `writes are at most one a second`() = runBlocking {
+        val shelf = arrayOf("Jam", "Honey", "Marmalade", "Syrup", "Treacle", "Lemon curd", "Peanut butter", "Nutella", "Tahini", "Biscoff")
+        for (i in shelf.indices) look(i * 300L, i * 300L + 300, *shelf.take(i + 1).toTypedArray())
+        assertTrue("${map.writes.size}", map.writes.size <= 4)
+        sightings.write(3000, isLast = true)
+        assertEquals(shelf.toSet(), map.byView.getValue(1).toSet())
+    }
+
+    @Test fun `a tag that drops out for a moment does not start a new view`() = runBlocking {
+        look(0, 3000, "Jam", "Honey")
+        look(3000, 3500, "Marmalade")
+        look(3500, 5000, "Honey", "Marmalade")
+        assertEquals(mapOf(1L to listOf("Jam", "Honey", "Marmalade")), map.byView)
+    }
+
+    @Test fun `another shelf is another view`() = runBlocking {
+        look(0, 3000, "Jam", "Honey")
+        look(3000, 6000, "Bleach", "Soap")
+        assertEquals(mapOf(1L to listOf("Jam", "Honey"), 2L to listOf("Bleach", "Soap")), map.byView)
+    }
+
+    @Test fun `walking along an aisle gives several views although each picture overlaps the last`() = runBlocking {
+        val aisle = listOf("Jam", "Honey", "Syrup", "Flour", "Sugar", "Yeast", "Raisins", "Almonds", "Vanilla", "Cocoa")
+        for (i in 0..7) look(i * 1500L, i * 1500L + 1500, *aisle.subList(i, i + 3).toTypedArray())
+        sightings.write(20_000, isLast = true)
+        assertTrue("${map.byView}", map.byView.size >= 2)
+        assertEquals("nothing is lost", aisle.toSet(), map.byView.values.flatten().toSet())
+        assertTrue("one view does not span the aisle", map.byView.values.none { "Jam" in it && "Raisins" in it })
+    }
+
+    @Test fun `the same shelf after a few seconds away is a new view`() = runBlocking {
+        look(0, 2000, "Jam")
+        look(9000, 11_000, "Jam")
+        assertEquals(mapOf(1L to listOf("Jam"), 2L to listOf("Jam")), map.byView)
+    }
+
+    @Test fun `a misread letter does not make it another shelf`() = runBlocking {
+        look(0, 3000, "Avonmore Custard")
+        sightings.saw(listOf(SeenProduct("Avonmre Custard", 116)), 3000)
+        sightings.saw(listOf(SeenProduct("Avonmre Custard", 116)), 4500)
+        sightings.write(5000, isLast = true)
+        assertEquals(setOf(1L), map.byView.keys)
+    }
+
+    @Test fun `an uncertain price waits for a certain one, then goes without`() = runBlocking {
+        fun uncertain(name: String) = SeenProduct(name, null)
+        sightings.saw(listOf(uncertain("Jam"), uncertain("Honey")), 0)
+        sightings.write(0)
+        sightings.saw(listOf(SeenProduct("Jam", 200), uncertain("Honey")), 1000)
+        sightings.write(1000)
+        assertEquals(listOf(listOf(SeenProduct("Jam", 200))), map.writes.map { it.second })
+        sightings.saw(listOf(uncertain("Honey")), 3500)
+        sightings.write(3500)
+        assertEquals(listOf(uncertain("Honey")), map.writes.last().second)
+    }
+
+    @Test fun `a photo of another shelf needs no second look`() = runBlocking {
+        look(0, 2000, "Jam")
+        sightings.saw(products("Bleach"), 2500, isWhole = true)
+        sightings.write(2500, isLast = true)
+        assertEquals(mapOf(1L to listOf("Jam"), 2L to listOf("Bleach")), map.byView)
+    }
+
+    @Test fun `leaving right after moving on loses nothing`() = runBlocking {
+        look(0, 2000, "Jam")
+        sightings.saw(products("Bleach"), 2100)
+        sightings.write(2200, isLast = true)
+        assertEquals(mapOf(1L to listOf("Jam"), 2L to listOf("Bleach")), map.byView)
+    }
+
+    @Test fun `tags without a name are not for the map`() = runBlocking {
+        look(0, 2000, "", " - ")
+        assertTrue(map.writes.isEmpty())
+    }
+}

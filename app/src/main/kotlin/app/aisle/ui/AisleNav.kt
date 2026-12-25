@@ -29,7 +29,8 @@ interface AisleNav {
 }
 
 internal class ControllerNav(private val controller: NavController) : AisleNav {
-    override fun toList() = tab(ListRoute)
+    /** The list is never closed, so there is nothing to restore: that would bring back the screen being left. */
+    override fun toList() = tab(ListRoute, restore = false)
     override fun toShelf() = tab(ShelfRoute)
     override fun toCheck(barcode: String?) =
         if (barcode == null) tab(CheckRoute()) else controller.navigate(CheckRoute(barcode)) { launchSingleTop = true }
@@ -45,9 +46,9 @@ internal class ControllerNav(private val controller: NavController) : AisleNav {
     private fun open(route: Any) = controller.navigate(route) { launchSingleTop = true }
 
     /** Each tab keeps its place, and Back from any of them goes to the list. */
-    private fun tab(route: Any) = controller.navigate(route) {
+    private fun tab(route: Any, restore: Boolean = true) = controller.navigate(route) {
         popUpTo(controller.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
-        restoreState = true
+        restoreState = restore
     }
 }
