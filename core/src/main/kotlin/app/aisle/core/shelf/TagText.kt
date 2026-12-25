@@ -57,6 +57,34 @@ internal class TagPage(val frame: OcrFrame) {
         Band(lines.filter { line -> line.any { it.place.centerY in top..bottom } }, phrases.filter { p -> p.words.any { it.place.centerY in top..bottom } })
     }
 
+    /** Words with nothing close before them in their line. */
+    private val starts: List<Place> by lazy {
+        lines.flatMap { line -> line.filterIndexed { i, w -> i == 0 || w.place.left - line[i - 1].place.right > w.place.height * 1.2 } }.map { it.place }
+    }
+
+    /**
+     * Where the labels of one [row] of prices begin, from left to right, if the prices stand at the right end of them, away from
+     * the name and the small print: each has print well to the left of it, and none begins over it. What is right of the last one,
+     * if anything, has to be another label: all print is then one column to each price, and the next one begins as high up.
+     */
+    fun startsLeftOf(row: List<Place>): List<Double>? {
+        val prices = row.sortedBy { it.left }
+        val columns = prices.mapIndexed { i, price ->
+            val h = price.height
+            val level = starts.filter { it.centerY in price.top - h * 1.5..price.bottom + h * 0.4 }
+            if (level.any { it.left in price.left - h..price.right - h * 0.2 && it.bottom < price.top + h * 0.2 }) return null
+            val from = prices.getOrNull(i - 1)?.let { it.right - h * 0.2 } ?: (price.left - h * 11)
+            level.filter { it.left > from && it.left < price.left - h }.sortedByDescending { it.left }.ifEmpty { return null }
+        }
+        val own = columns.mapIndexed { i, column -> column.zipWithNext().takeWhile { (a, b) -> a.left - b.left < prices[i].height * 0.6 }.map { it.second } + column.first() }
+        val last = prices.last()
+        val h = last.height
+        val beyond = starts.filter { it.left in last.right - h * 0.2..last.right + h * 3 && it.centerY in last.top - h * 1.5..last.bottom + h * 0.4 }
+        val isNextLabel = beyond.none { it.bottom > last.top } ||
+            abs(beyond.minOf { it.centerY } - columns.last().minOf { it.centerY }) < h * 0.3 && prices.indices.all { own[it].size == columns[it].size }
+        return if (isNextLabel) own.map { column -> column.minOf { it.left } } else null
+    }
+
     private fun wordsOf(line: OcrLine, number: Int): List<Word> =
         (line.words.ifEmpty { splitEvenly(line) })
             .filter { it.text.isNotBlank() && !isVertical(it) }

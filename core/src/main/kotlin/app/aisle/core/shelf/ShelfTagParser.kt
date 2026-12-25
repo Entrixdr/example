@@ -64,8 +64,28 @@ private const val SAME_TAG_GAP = 1.4
 private class TagReader(private val page: TagPage, private val amounts: TagAmounts) {
     private val names = TagNames(page)
 
+    /** Prices of one that everybody pays, as far as the words beside them tell. */
+    private val plain = amounts.prices.filter { it.multiBuy == null && !isLabelled(it, Label.MEMBER) }
+
+    /** Offers and card prices in a strip under all of a label, wherever in the strip they are printed, and the price they are for. */
+    private val strips: Map<Amount, Amount> = amounts.prices.mapNotNull { a -> priceOver(a)?.let { a to it } }.toMap()
+
     /** Prices that share a tag with a more important price of about the same size, such as a card price next to it. */
-    private val partOf: Map<Amount, Amount> = amounts.prices.mapNotNull { a -> leaderOf(a)?.let { a to it } }.toMap()
+    private val partOf: Map<Amount, Amount> = strips + amounts.prices.mapNotNull { a -> leaderOf(a)?.let { a to it } }
+
+    private fun priceOver(strip: Amount): Amount? {
+        val above = plain.filter { it !== strip && it.height > strip.height * 1.05 && strip.place.centerY - it.place.centerY in it.height * 0.6..it.height * 2.3 }
+        if (above.isEmpty()) return null
+        val line = page.phrases.firstOrNull { strip.words.first() in it.words } ?: return null
+        // Beside a price it takes some words, even if they were misread, to make it one of these.
+        if (strip.multiBuy == null && (line.words.sumOf { it.letters } < 4 || isLabelled(strip, Label.SALE) || isLabelled(strip, Label.REGULAR))) return null
+        val price = above.filter { it.place.right > line.place.left && it.place.left - line.place.right < it.height * 8 }.minByOrNull { it.place.right } ?: return null
+        if (strip.multiBuy == null && strip.cents < price.cents && !isPlausibleOffer(strip, price.cents)) return null
+        if (price.place.overlapX(line.place) > 0) return price
+        val row = plain.filter { it.height > max(price.height * 0.7, strip.height * 1.05) && abs(it.place.centerY - price.place.centerY) < price.height }.sortedBy { it.place.left }
+        val starts = page.startsLeftOf(row.map { it.place }) ?: return null
+        return price.takeIf { line.place.left > starts[row.indexOf(it)] - it.height * 0.6 }
+    }
 
     private fun leaderOf(a: Amount): Amount? = amounts.prices.firstOrNull { b ->
         val gap = max(a.place.left - b.place.right, b.place.left - a.place.right)
@@ -85,7 +105,9 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     private fun labelledTogether(a: Amount, b: Amount) = a.words.first().line == b.words.first().line &&
         (isLabelled(a, Label.REGULAR) && isLabelled(b, Label.SALE) || isLabelled(a, Label.SALE) && isLabelled(b, Label.REGULAR))
 
-    private fun cardLabelUnder(a: Amount) = amounts.labels.any { it.label == Label.MEMBER && isRightUnder(it, a) }
+    private fun cardLabelUnder(a: Amount) = amounts.labels.any { label ->
+        label.label == Label.MEMBER && isRightUnder(label, a) && amounts.prices.none { it !== a && it.words.any { w -> w in label.line } }
+    }
 
     private fun isRightUnder(label: LabelReading, a: Amount) =
         label.place.overlapX(a.place) > 0 && label.place.top - a.place.bottom in -a.height * 0.3..a.height * 1.4
@@ -116,7 +138,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val out = mutableListOf<Candidate>()
         val claimed = mutableListOf<Place>()
         var typicalHeight = 0.0
-        var waiting = amounts.prices.let { it - inLists(it) - differences(it) - besideUnreadable(it) }
+        var waiting = amounts.prices.let { it - inLists(it - strips.keys) - differences(it) - besideUnreadable(it) }
         // Smaller prices near a larger one are read as part of its tag first; those no tag claimed get their own turn.
         while (waiting.isNotEmpty()) {
             // Three prices can each lead the next; the tallest then goes first, so that every pass settles at least one.
@@ -125,7 +147,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             val anchors = leading.map { Anchor(it.place, it) }
             val done = mutableSetOf<Amount>()
             val doneWords = mutableSetOf<Word>()
-            TagRegions(page) { score(it) }.split(anchors + cutOffNumbers(anchors), claimed.toList()) { regions ->
+            TagRegions(page, { p -> p.words.none(amounts::explains) && names.isName(p) }) { score(it) }.split(anchors + cutOffNumbers(anchors), claimed.toList()) { regions ->
                 val places = mutableListOf<Place>()
                 for (region in regions) {
                     val read = interpret(region) ?: continue
@@ -145,7 +167,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             }
             taken += doneWords
             // The same price again in small print is the same tag, even when the split left it on the wrong side.
-            waiting = waiting.filter { a -> a !in settled && a !in leading && leading.none { it.cents == a.cents && leads(it, a) } }
+            waiting = waiting.filter { a -> a !in settled && a !in leading && strips[a] !in settled && leading.none { it.cents == a.cents && leads(it, a) } }
         }
         return withoutLooseOffers(out.filter { a -> out.none { b -> b !== a && isCardPriceOf(b, a.amount) } })
     }
@@ -290,12 +312,12 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     private fun interpret(region: Region): Interpretation? {
         val main = region.anchor.amount ?: return null
         val level = levels.getOrPut(region.anchor) { Level(region) }
-        val (near, far) = level.prices.filter { it !== main && it !in settled && region.has(it.words) && (partOf[it] === main || it.height <= main.height * 1.15) }
+        val (near, far) = level.prices.filter { it !== main && it !in settled && region.has(it.words) && strips.getOrDefault(it, main) === main && (partOf[it] === main || it.height <= main.height * 1.15) }
             .partition { partOf[it] === main || abs(it.place.centerX - main.place.centerX) < main.height * 3.2 }
         val sizes = level.sizes.filter { region.has(it.words) }
         val (repeats, units) = level.unitPrices.filter { region.has(it.words) }.partition { it.perItem }
         val saves = level.saves.filter { region.has(it.words) }
-        val name = names.read(region, taken, sizes)
+        val name = names.read(region, taken, sizes, units)
         // "19.00" in small print is 19.0¢ with its sign read as a digit.
         val inCents = near.filter { it.height < main.height * 0.65 && it.form == PriceForm.POINT && !it.hasSign && it.multiBuy == null && partOf[it] !== main }
             .firstNotNullOfOrNull { a -> unitPriceIn(a, main.cents, sizes) }

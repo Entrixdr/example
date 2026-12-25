@@ -82,6 +82,67 @@ class ShelfTagParserTest {
         assertEquals(MultiBuy(3, 1000), tag.multiBuy)
     }
 
+    // The price far to the right of everything else
+
+    /** Name, size and unit price below each other on the left, the price on the right, and a strip under all of it. */
+    private fun Sheet.wide(name: String, size: String, unit: String, price: String, strip: String = "", left: Int = 40, top: Int = 100, width: Int = 440) = apply {
+        text(name, left, top, 24).text(size, left, top + 34, 20).text(unit, left, top + 74, 20).text(price, left + width - price.length * 25, top + 50, 50)
+        if (strip.isNotEmpty()) text(strip, left, top + 116, 32)
+    }
+
+    @Test fun `a name far from the price is read when the small print is right under it`() {
+        for (width in listOf(440, 560, 640)) {
+            val tag = Sheet().wide("Kenco Smooth Coffee", "100g", "£4.50 per 100g", "£4.50", width = width).one()
+            assertEquals("Kenco Smooth Coffee", tag.name)
+            assertEquals(PackSize(100.0, SizeUnit.G), tag.size)
+            assertEquals(ReadQuality.GOOD, tag.quality)
+        }
+    }
+
+    @Test fun `an offer at the other end of the strip under a label is no tag of its own`() {
+        for (width in listOf(300, 440, 560)) {
+            val tag = Sheet().wide("Heinz Baked Beans", "415g", "38.6p per 100g", "£1.60", "3 for £4.00", width = width).one()
+            assertEquals(160L, tag.priceCents)
+            assertEquals(MultiBuy(3, 400), tag.multiBuy)
+            assertEquals("Heinz Baked Beans", tag.name)
+            assertEquals(ReadQuality.GOOD, tag.quality)
+        }
+    }
+
+    @Test fun `each strip goes to the label over it in a row of labels`() {
+        val tags = Sheet(1400).wide("Heinz Baked Beans", "415g", "38.6p per 100g", "£1.60", "3 for £4.00")
+            .wide("Branston Baked Beans", "410g", "24.4p per 100g", "£1.00", left = 480)
+            .wide("Kenco Smooth Coffee", "100g", "£4.50 per 100g", "£4.50", "Clubcard Price £3.60", left = 920).read()
+        assertEquals(listOf("Heinz Baked Beans", "Branston Baked Beans", "Kenco Smooth Coffee"), tags.map { it.name })
+        assertEquals(listOf(160L, 100L, 450L), tags.map { it.priceCents })
+        assertEquals(listOf(MultiBuy(3, 400), null, null), tags.map { it.multiBuy })
+        assertEquals(listOf(null, null, 360L), tags.map { it.memberPriceCents })
+    }
+
+    @Test fun `labels close above each other keep their own small print`() {
+        val tags = Sheet().wide("Heinz Baked Beans", "415g", "38.6p per 100g", "£1.60").wide("Branston Baked Beans", "410g", "24.4p per 100g", "£1.00", top = 215)
+            .wide("Kenco Smooth Coffee", "100g", "£4.50 per 100g", "£4.50", top = 330).read()
+        assertEquals(listOf(160L, 100L, 450L), tags.map { it.priceCents })
+        assertEquals(listOf(415.0, 410.0, 100.0), tags.map { it.size?.amount })
+        assertEquals(listOf(38.6, 24.4, 450.0), tags.map { it.printedUnitPrice?.cents })
+        tags.zipWithNext { a, b -> assertTrue("${a.box} ${b.box}", a.box.bottom < b.box.top) }
+    }
+
+    @Test fun `two labels above each other with an offer each are no receipt`() {
+        val tags = Sheet().text("Heinz Baked Beans", 40, 100, 24).text("415g", 40, 134, 20).text("£1.60", 355, 150, 50).text("3 for £4.00", 304, 216, 32)
+            .text("Branston Baked Beans", 40, 270, 24).text("410g", 40, 304, 20).text("£1.00", 355, 320, 50).text("3 for £2.50", 304, 386, 32).read()
+        assertEquals(listOf(160L, 100L), tags.map { it.priceCents })
+        assertEquals(listOf(MultiBuy(3, 400), MultiBuy(3, 250)), tags.map { it.multiBuy })
+    }
+
+    @Test fun `a misread price per 100 g is not the size of the pack`() {
+        for (unit in listOf("38.6p pen 100g", "38.6p pcr 100g", "38.6p Der 100g")) {
+            val tag = Sheet().text("Heinz Baked Beans", 40, 100, 24).text(unit, 40, 174, 20).text("£1.60", 355, 150, 50).one()
+            assertNull(unit, tag.size)
+            assertEquals(38.6, tag.printedUnitPrice!!.cents, 1e-9)
+        }
+    }
+
     // "3 for 2"
 
     @Test fun `three for two is the price of two, not two pounds`() {
