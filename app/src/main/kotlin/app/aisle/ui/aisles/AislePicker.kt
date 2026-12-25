@@ -42,6 +42,9 @@ data class AisleChoice(
     val isKnown: Boolean = false,
 )
 
+/** An aisle the user has left, with a null [id] for when it was not certain which one that was. */
+class LeftAisle(val id: Long?)
+
 interface AisleActions {
     fun open()
     fun close()
@@ -103,6 +106,13 @@ class AislePicker(
         if (to != from) onLeaving(from, to)
         aisleNow.choose(to)
         close()
+    }
+
+    /** For [onLeaving]: where something is that was seen before and is still being read. Null when [to] answers where that was. */
+    fun left(from: Long, to: Long?): LeftAisle? = when {
+        aisleNow.unsureSinceMillis == null -> LeftAisle(from)
+        to == state.value.question?.id -> null
+        else -> LeftAisle(null)
     }
 
     override fun movedOn() = save { aisleNow.movedOn() }

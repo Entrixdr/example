@@ -27,6 +27,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -37,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.lang.management.ManagementFactory
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -371,6 +373,32 @@ class ShelvesViewModelTest {
         until("both") { vm.finds.count { it.place == "Aisle 5" } == 2 }
     }
 
+    @Test fun `a picture that was still being read when the user went on adds nothing to the next aisle`() = rig.run {
+        val vm = inAisle4()
+        until("reading") { vm.state.value.isReading }
+        val late = listOf("Strawberry Jam 340g", "Clear Honey 454g", "Breakfast Tea 80", "Ground Coffee 200g")
+        val early = listOf("Plain Flour 1kg", "Caster Sugar 500g", "Sunflower Oil 1L", "Baked Beans 415g")
+        for (i in late.indices) {
+            repeat(i) { rig.now += 250; vm.onFrame(listOf(Label(late[i], "£1.89")).frame(), whole) }
+            val isGone = CompletableDeferred<Unit>()
+            val slow = object : OnScreen by whole {
+                override fun shows(box: OcrBox) = runBlocking { isGone.await() }.let { true }
+            }
+            rig.now += 250
+            val frame = launch { vm.onFrame(listOf(Label(late[i], "£1.89")).frame(), slow) }
+            delay(50)
+            vm.aisleActions.goTo("Place $i")
+            until("the next aisle") { vm.state.value.aisle.aisle?.name == "Place $i" }
+            isGone.complete(Unit)
+            frame.join()
+            lookAway()
+            vm.see(Label(early[i], "£2.50"))
+            until("the next product") { seenIn().containsKey(early[i].substringBeforeLast(' ')) }
+            delay(600)
+        }
+        assertEquals("${seenIn()}", emptyList<String>(), late.map { it.substringBeforeLast(' ') }.filter { it in seenIn().keys })
+    }
+
     @Test fun `someone who picked the wrong aisle can move what they just added`() = rig.run {
         val vm = inAisle4()
         rig.now += 1_000
@@ -430,6 +458,45 @@ class ShelvesViewModelTest {
         until("the name") { vm.unnamed().isEmpty() }
         assertEquals(null, seenIn().getValue("Oat biscuits"))
     }
+
+    @Test fun `what waited for an answer that never came stays without an aisle`() = rig.run {
+        val vm = walkedOn()
+        rig.now += 21 * 60_000
+        vm.nameBarcode(UNKNOWN, "Oat biscuits")
+        until("the name") { vm.unnamed().isEmpty() }
+        assertEquals(null, seenIn().getValue("Oat biscuits"))
+    }
+
+    @Test fun `nor does it get the aisle before once the user is in the next one`() = rig.run {
+        val vm = walkedOn()
+        rig.now += 21 * 60_000
+        vm.aisleActions.goTo("Freezers")
+        until("the freezers") { vm.state.value.aisle.aisle?.name == "Freezers" }
+        vm.nameBarcode(UNKNOWN, "Oat biscuits")
+        until("the name") { vm.unnamed().isEmpty() }
+        assertEquals(null, seenIn().getValue("Oat biscuits"))
+    }
+
+    @Test fun `thousands of products on the map do not hold up the camera`() = rig.run {
+        shop = rig.shopping.addStore("Corner Shop")
+        val four = rig.aisles.addAisle(shop, "Aisle 4")
+        for (some in (1..5_000).chunked(100)) rig.map.sawOnShelf(some.map { SeenProduct(named(it), null) }, aisleId = four)
+        rig.now += 60_000
+        rig.here.choose(four)
+        val vm = viewModel()
+        vm.see(jam, honey, tea)
+        vm.shows("Breakfast Tea, Aisle 4", "Clear Honey, Aisle 4", "Strawberry Jam, Aisle 4")
+        lookAway()
+        val clock = ManagementFactory.getThreadMXBean()
+        val from = clock.currentThreadCpuTime
+        vm.see(Label("Ground Coffee 200g", "£4.00"), Label("Plain Flour 1kg", "£1.10"), Label("Caster Sugar 500g", "£1.45"))
+        val millis = (clock.currentThreadCpuTime - from) / 10 / 1e6
+        println("SHELVES main thread, one frame with 5000 products on the map: $millis ms")
+        assertTrue("$millis ms", millis < 8)
+    }
+
+    private fun named(number: Int) = listOf("Tin", "Jar", "Box", "Bag", "Tub", "Pack")[number % 6] + " of " +
+        number.toString().map { "bdfglmnprt"[it - '0'] + "aeiou"[(it - '0') % 5].toString() + "sk" }.joinToString("")
 
     // --- everything that can be missing ---
 
@@ -544,6 +611,42 @@ class ShelvesViewModelTest {
         assertNull(vm.state.value.photo)
         assertEquals(setOf("Strawberry Jam", "Clear Honey", "Avonmore Fresh Custard"), seenIn().keys)
         until("live again") { vm.state.value.isReading }
+    }
+
+    @Test fun `a photo of the last shelf stays in its aisle when the user goes on before it is read`() = rig.run {
+        val vm = inAisle4()
+        until("reading") { vm.state.value.isReading }
+        vm.photoTaken(ImageBitmap(1700, 1000))
+        vm.aisleActions.goTo("Aisle 5")
+        until("the next aisle") { vm.state.value.aisle.aisle?.name == "Aisle 5" }
+        val packs = listOf(CUSTARD, UNKNOWN).mapIndexed { i, code -> SeenBarcode(code, OcrBox(100 + i * 500, 700, 400 + i * 500, 850)) }
+        vm.readPhoto({ packs }, textOf(jam, honey))
+        until("four") { vm.finds.size == 4 }
+        assertEquals(List(4) { "Aisle 4" }, vm.finds.map { it.place })
+        assertEquals("none of them is here", 0, vm.state.value.addedHere)
+        lookAway()
+        vm.see(tea)
+        until("the tea") { vm.finds.size == 5 && vm.product("Breakfast Tea").place == "Aisle 5" }
+    }
+
+    @Test fun `a photo goes to where the user says they are by then`() = rig.run {
+        val vm = walkedOn()
+        vm.photoTaken(ImageBitmap(1700, 1000))
+        vm.aisleActions.movedOn()
+        until("the answer") { vm.state.value.aisle.aisle?.name == "Aisle 5" }
+        vm.readPhoto(null, textOf(Label("Plain Flour 1kg", "£1.10")))
+        until("the flour") { vm.finds.any { it is Find.Product && it.name == "Plain Flour" } }
+        assertEquals("Aisle 5", vm.product("Plain Flour").place)
+    }
+
+    @Test fun `a photo from while nobody could tell stays without an aisle when the user is somewhere else altogether`() = rig.run {
+        val vm = walkedOn()
+        vm.photoTaken(ImageBitmap(1700, 1000))
+        vm.aisleActions.goTo("Freezers")
+        until("the freezers") { vm.state.value.aisle.aisle?.name == "Freezers" }
+        vm.readPhoto(null, textOf(Label("Plain Flour 1kg", "£1.10")))
+        until("the flour") { vm.finds.any { it is Find.Product && it.name == "Plain Flour" } }
+        assertNull(vm.product("Plain Flour").place)
     }
 
     @Test fun `a photo without anything to read says so`() = rig.run {

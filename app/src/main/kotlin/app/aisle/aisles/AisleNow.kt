@@ -109,7 +109,7 @@ class AisleNow(
     /**
      * For something that was seen in [aisleId] a while ago and only has its name now. It says nothing about where the user is.
      */
-    suspend fun addSeenBefore(product: SeenProduct, aisleId: Long?, atMillis: Long) = oneAtATime.withLock {
+    suspend fun addSeenBefore(product: SeenProduct, aisleId: Long?, atMillis: Long = clock()) = oneAtATime.withLock {
         val isUnsure = aisleId == stay.value?.aisleId && doubt.value.let { it != null && atMillis >= it.sinceMillis }
         storeMap.addAtShelf(product, aisleId.takeUnless { isUnsure }, atMillis)
     }
