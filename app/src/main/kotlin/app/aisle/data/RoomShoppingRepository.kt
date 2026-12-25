@@ -39,7 +39,7 @@ class RoomShoppingRepository(
         val clean = cleanName(name)
         return db.withTransaction {
             val id = dao.insertStore(StoreEntity(name = clean))
-            if (dao.activeTrip() == null) dao.insertTrip(TripEntity(storeId = id))
+            if (dao.activeTrip() == null) dao.insertTrip(TripEntity(storeId = id, startedAtMillis = clock()))
             id
         }
     }
@@ -51,7 +51,7 @@ class RoomShoppingRepository(
         val heir = checkNotNull(dao.lastVisitedStoreId(exceptId = id)) { "the last store cannot be deleted" }
         val trip = dao.activeTrip()
         if (trip?.storeId == id) {
-            moveTrip(trip, heir)
+            dao.updateTrip(trip.copy(storeId = heir))
             dao.deleteStore(id)
             refreshRememberedPrices()
         } else {
@@ -62,7 +62,7 @@ class RoomShoppingRepository(
     override suspend fun switchStore(id: Long) = db.withTransaction {
         val trip = dao.activeTrip()
         if (trip == null || trip.storeId == id || dao.store(id) == null) return@withTransaction
-        moveTrip(trip, id)
+        dao.updateTrip(trip.copy(storeId = id))
         refreshRememberedPrices()
     }
 
@@ -81,8 +81,7 @@ class RoomShoppingRepository(
             val trip = checkNotNull(dao.activeTrip()) { "add a store first" }
             val waiting = dao.untickedItem(trip.id, key)
             val item = if (waiting != null) {
-                waiting.copy(quantity = waiting.quantity + quantity, barcode = barcode ?: waiting.barcode)
-                    .also { dao.updateItem(it) }
+                waiting.copy(quantity = plus(waiting.quantity, quantity), barcode = barcode ?: waiting.barcode)
             } else {
                 val new = TripItemEntity(
                     tripId = trip.id, name = clean, itemKey = key, quantity = quantity,
@@ -91,7 +90,7 @@ class RoomShoppingRepository(
                 ).withRememberedPrice(trip.storeId)
                 new.copy(id = dao.insertItem(new))
             }
-            if (priceCents != null || multiBuy != null) dao.updateItem(item.confirm(trip.storeId, priceCents, multiBuy))
+            dao.updateItem(item.withPrice(trip, priceCents, multiBuy))
             item.id
         }
     }
@@ -99,11 +98,11 @@ class RoomShoppingRepository(
     override suspend fun updateItem(id: Long, name: String, quantity: Int) {
         val clean = cleanName(name)
         requireQuantity(quantity)
-        changeItem(id) { item, storeId ->
+        changeItem(id) { item, trip ->
             val renamed = item.copy(name = clean, itemKey = keyOf(clean), quantity = quantity)
             if (renamed.itemKey == item.itemKey) return@changeItem renamed
-            dao.rekeyPrices(id, renamed.itemKey)
-            if (item.hasConfirmedPrice) renamed else renamed.withRememberedPrice(storeId)
+            dao.rekeyPrices(id, trip.id, renamed.itemKey)
+            if (item.hasConfirmedPrice) renamed else renamed.withRememberedPrice(trip.storeId)
         }
     }
 
@@ -112,28 +111,27 @@ class RoomShoppingRepository(
     }
 
     override suspend fun restoreItem(item: ListItem) = db.withTransaction {
-        val trip = dao.activeTrip() ?: return@withTransaction
-        dao.insertItemIfAbsent(
-            TripItemEntity(
-                id = item.id, tripId = trip.id, name = item.name, itemKey = item.key, quantity = item.quantity,
-                priceCents = item.priceCents, multiBuyQuantity = item.multiBuy?.quantity,
-                multiBuyTotalCents = item.multiBuy?.totalCents, priceIsRemembered = item.priceIsRemembered,
-                pickedAtMillis = item.pickedAtMillis, addedAtMillis = item.addedAtMillis, barcode = item.barcode,
-            ),
-        )
+        val trip = dao.activeTrip()
+        if (trip == null || dao.itemExists(item.id)) return@withTransaction
+        val removed = item.toEntity(trip.id)
+        val pickedNow = removed.pickedAtMillis?.takeIf { it >= trip.startedAtMillis }
+        val restored = when {
+            removed.pickedAtMillis != pickedNow || (removed.hasConfirmedPrice && !dao.wasConfirmed(item.id, trip.id)) ->
+                removed.copy(pickedAtMillis = null).withoutOffer().withRememberedPrice(trip.storeId)
+            removed.priceIsRemembered -> removed.withRememberedPrice(trip.storeId)
+            else -> removed
+        }
+        val again = if (restored.pickedAtMillis == null) dao.untickedItem(trip.id, restored.itemKey) else null
+        dao.insertItem(if (again == null) restored else restored.absorb(again))
         Unit
     }
 
     override suspend fun tick(id: Long, priceCents: Long?, multiBuy: MultiBuy?) {
         requirePrice(priceCents, multiBuy)
-        changeItem(id) { item, storeId ->
-            val ticked = item.copy(pickedAtMillis = item.pickedAtMillis ?: clock())
-            when {
-                priceCents != null -> ticked.confirm(storeId, priceCents, multiBuy)
-                multiBuy == null -> ticked
-                item.priceCents == null -> ticked.confirm(storeId, null, multiBuy)
-                else -> ticked.copy(multiBuyQuantity = multiBuy.quantity, multiBuyTotalCents = multiBuy.totalCents)
-            }
+        changeItem(id) { item, trip ->
+            val pickedAt = item.pickedAtMillis
+                ?: maxOf(clock(), dao.lastPickedAt(trip.id)?.plus(1) ?: Long.MIN_VALUE)
+            item.copy(pickedAtMillis = pickedAt).withPrice(trip, priceCents, multiBuy)
         }
     }
 
@@ -141,9 +139,9 @@ class RoomShoppingRepository(
 
     override suspend fun setPrice(id: Long, priceCents: Long?, multiBuy: MultiBuy?) {
         requirePrice(priceCents, multiBuy)
-        changeItem(id) { item, storeId ->
-            if (priceCents == null && multiBuy == null) dao.deletePrice(id, storeId)
-            item.confirm(storeId, priceCents, multiBuy)
+        changeItem(id) { item, trip ->
+            if (priceCents == null && multiBuy == null) dao.deletePrices(id, trip.id)
+            item.confirm(trip, priceCents, multiBuy)
         }
     }
 
@@ -156,24 +154,30 @@ class RoomShoppingRepository(
 
     override suspend fun finishTrip(keepUnticked: Boolean) = db.withTransaction {
         val trip = dao.activeTrip() ?: return@withTransaction
+        val now = clock()
+        val next = dao.insertTrip(TripEntity(storeId = trip.storeId, startedAtMillis = now))
         val (ticked, unticked) = dao.items(trip.id).partition { it.pickedAtMillis != null }
-        dao.deleteUntickedItems(trip.id)
-        if (ticked.isEmpty()) dao.deleteTrip(trip.id) else dao.updateTrip(trip.copy(finishedAtMillis = clock()))
-        val next = dao.insertTrip(TripEntity(storeId = trip.storeId))
-        if (keepUnticked) {
-            for (item in unticked) dao.insertItem(item.copy(id = 0, tripId = next).withRememberedPrice(trip.storeId))
+        for (item in ticked.sortedBy { it.pickedAtMillis }) {
+            if (item.hasConfirmedPrice && dao.confirmedPrice(item.id, trip.id, trip.storeId) != item.singlePrice) {
+                item.recordPrice(trip)
+            }
         }
+        if (keepUnticked) {
+            for (item in unticked) {
+                dao.updateItem(item.copy(tripId = next).withoutOffer().withRememberedPrice(trip.storeId))
+            }
+        }
+        dao.deleteUntickedItems(trip.id)
+        if (ticked.isEmpty()) dao.deleteTrip(trip.id) else dao.updateTrip(trip.copy(finishedAtMillis = now))
     }
 
-    /** Runs [change] on an item of the active trip; it gets the item and the store's id. */
-    private suspend fun changeItem(id: Long, change: suspend (TripItemEntity, Long) -> TripItemEntity) =
+    /** Runs [change] on an item of the active trip. */
+    private suspend fun changeItem(id: Long, change: suspend (TripItemEntity, TripEntity) -> TripItemEntity) =
         db.withTransaction {
             val trip = dao.activeTrip() ?: return@withTransaction
             val item = dao.item(id, trip.id) ?: return@withTransaction
-            dao.updateItem(change(item, trip.storeId))
+            dao.updateItem(change(item, trip))
         }
-
-    private suspend fun moveTrip(trip: TripEntity, storeId: Long) = dao.updateTrip(trip.copy(storeId = storeId))
 
     private suspend fun refreshRememberedPrices() {
         val trip = dao.activeTrip() ?: return
@@ -182,25 +186,54 @@ class RoomShoppingRepository(
         }
     }
 
+    /** Leaves the offer alone: remembered prices never bring one, so it was seen on this trip. */
     private suspend fun TripItemEntity.withRememberedPrice(storeId: Long): TripItemEntity {
         val price = dao.rememberedPrice(itemKey, storeId)
+        return copy(priceCents = price, priceIsRemembered = price != null)
+    }
+
+    /** Takes over what [again], a line for the same thing, has, and removes that line. */
+    private suspend fun TripItemEntity.absorb(again: TripItemEntity): TripItemEntity {
+        dao.handPricesOver(from = again.id, to = id, tripId = again.tripId)
+        dao.deleteItem(again.id, again.tripId)
+        val newer = if (again.hasConfirmedPrice || again.multiBuyQuantity != null) again else this
         return copy(
-            priceCents = price, multiBuyQuantity = null, multiBuyTotalCents = null, priceIsRemembered = price != null,
+            quantity = plus(quantity, again.quantity), barcode = again.barcode ?: barcode,
+            priceCents = newer.priceCents, multiBuyQuantity = newer.multiBuyQuantity,
+            multiBuyTotalCents = newer.multiBuyTotalCents, priceIsRemembered = newer.priceIsRemembered,
         )
     }
 
-    private suspend fun TripItemEntity.confirm(storeId: Long, price: Long?, offer: MultiBuy?): TripItemEntity {
-        val single = price ?: CartMath.lineCents(1, null, offer)
-        if (single != null) dao.upsertPrice(ConfirmedPriceEntity(id, storeId, itemKey, single, clock()))
-        return copy(
+    /** Takes what is given and keeps the rest, except that another price drops the offer that came with the old one. */
+    private suspend fun TripItemEntity.withPrice(trip: TripEntity, price: Long?, offer: MultiBuy?): TripItemEntity =
+        when {
+            price != null -> confirm(trip, price, offer ?: multiBuy.takeIf { priceCents == null || priceCents == price })
+            offer == null -> this
+            priceCents == null -> confirm(trip, null, offer)
+            else -> copy(multiBuyQuantity = offer.quantity, multiBuyTotalCents = offer.totalCents)
+        }
+
+    private suspend fun TripItemEntity.confirm(trip: TripEntity, price: Long?, offer: MultiBuy?): TripItemEntity =
+        copy(
             priceCents = price, multiBuyQuantity = offer?.quantity, multiBuyTotalCents = offer?.totalCents,
             priceIsRemembered = false,
-        )
+        ).also { it.recordPrice(trip) }
+
+    /** The time is only used to find the newest price, so it always moves forward even when the clock does not. */
+    private suspend fun TripItemEntity.recordPrice(trip: TripEntity) {
+        val price = singlePrice ?: return
+        val at = maxOf(clock(), dao.lastConfirmedAt(itemKey)?.plus(1) ?: Long.MIN_VALUE)
+        dao.upsertPrice(ConfirmedPriceEntity(id, trip.id, trip.storeId, itemKey, price, at))
     }
 }
 
 private val TripItemEntity.hasPrice get() = priceCents != null || multiBuyQuantity != null
 private val TripItemEntity.hasConfirmedPrice get() = hasPrice && !priceIsRemembered
+private val TripItemEntity.multiBuy
+    get() = multiBuyQuantity?.let { quantity -> multiBuyTotalCents?.let { MultiBuy(quantity, it) } }
+private val TripItemEntity.singlePrice get() = priceCents ?: CartMath.lineCents(1, null, multiBuy)
+
+private fun TripItemEntity.withoutOffer() = copy(multiBuyQuantity = null, multiBuyTotalCents = null)
 
 private fun StoreEntity.toStore() = Store(id, name)
 
@@ -212,11 +245,13 @@ private fun TripWithItems.toActiveTrip() = ActiveTrip(
 
 private fun TripItemEntity.toListItem() = ListItem(
     id = id, name = name, key = itemKey, quantity = quantity, priceCents = priceCents,
-    multiBuy = if (multiBuyQuantity != null && multiBuyTotalCents != null) {
-        MultiBuy(multiBuyQuantity, multiBuyTotalCents)
-    } else {
-        null
-    },
+    multiBuy = multiBuy, priceIsRemembered = priceIsRemembered, pickedAtMillis = pickedAtMillis,
+    addedAtMillis = addedAtMillis, barcode = barcode,
+)
+
+private fun ListItem.toEntity(tripId: Long) = TripItemEntity(
+    id = id, tripId = tripId, name = name, itemKey = key, quantity = quantity, priceCents = priceCents,
+    multiBuyQuantity = multiBuy?.quantity, multiBuyTotalCents = multiBuy?.totalCents,
     priceIsRemembered = priceIsRemembered, pickedAtMillis = pickedAtMillis, addedAtMillis = addedAtMillis,
     barcode = barcode,
 )
@@ -224,7 +259,14 @@ private fun TripItemEntity.toListItem() = ListItem(
 /** An emoji-only name has an empty [itemKey], which would make all such items the same one. */
 private fun keyOf(name: String): String = itemKey(name).ifEmpty { name.trim().lowercase() }
 
-private fun cleanName(name: String): String = name.trim().also { require(it.isNotEmpty()) { "name must not be blank" } }
+/** Pasted text can hold characters that take no space on screen, so a name of only those counts as blank. */
+private fun cleanName(name: String): String = name.trim().also {
+    require(it.any { c -> !c.isWhitespace() && c.category !in invisible }) { "name must not be blank" }
+}
+
+private val invisible = setOf(CharCategory.FORMAT, CharCategory.CONTROL)
+
+private fun plus(a: Int, b: Int): Int = (a.toLong() + b).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 private fun requireQuantity(quantity: Int) = require(quantity >= 1) { "quantity must be at least 1" }
 

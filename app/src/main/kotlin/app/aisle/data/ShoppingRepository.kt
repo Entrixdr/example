@@ -30,8 +30,9 @@ data class Suggestion(val name: String, val lastPriceCents: Long?, val timesBoug
  * Ids that no longer exist, or that belong to a finished trip, are ignored: the screen may be a moment behind.
  * Blank names, quantities below one and negative prices throw [IllegalArgumentException].
  *
- * A remembered price is the most recent confirmed price for the item at this store, else at any store. Multi-buy
- * offers are not remembered, because they expire; an offer without a single price is remembered as its per-unit share.
+ * A remembered price is the most recent confirmed price for the item at this store, else at any store. What was paid
+ * counts for the store the trip was finished at. Multi-buy offers are not remembered, because they expire; an offer
+ * without a single price is remembered as its per-unit share.
  */
 interface ShoppingRepository {
     val stores: Flow<List<Store>>
@@ -58,7 +59,7 @@ interface ShoppingRepository {
 
     /**
      * Returns the item's id. When the same item is already on the list and unticked, adds to its quantity and takes
-     * the given price. Throws [IllegalStateException] when there is no store yet.
+     * the given price and offer as [tick] does. Throws [IllegalStateException] when there is no store yet.
      */
     suspend fun addItem(
         name: String,
@@ -72,15 +73,23 @@ interface ShoppingRepository {
 
     suspend fun removeItem(id: Long)
 
-    /** Undo for [removeItem], keeping the id. */
+    /**
+     * Undo for [removeItem], keeping the id. The result is what it would be had the item never been removed: when it
+     * was added again meanwhile the two become one line, and when its trip was finished it is back on the list
+     * unticked, at its remembered price.
+     */
     suspend fun restoreItem(item: ListItem)
 
-    /** A null price leaves the price as it is, so a remembered one stays marked as remembered. */
+    /**
+     * What is null stays as it is: a remembered price stays marked as remembered, and an offer is kept. Only a price
+     * other than the one shown drops the offer that came with the old one. Ticks are always later than the one before.
+     */
     suspend fun tick(id: Long, priceCents: Long?, multiBuy: MultiBuy? = null)
 
+    /** Keeps the price and the offer: they were seen on this trip even if the item was put back. */
     suspend fun untick(id: Long)
 
-    /** Sets exactly what is given: null for both clears the price. */
+    /** Sets exactly what is given: null for both clears the price and forgets what this trip recorded for it. */
     suspend fun setPrice(id: Long, priceCents: Long?, multiBuy: MultiBuy? = null)
 
     /**
@@ -90,8 +99,8 @@ interface ShoppingRepository {
     suspend fun suggestions(prefix: String, limit: Int = 8): List<Suggestion>
 
     /**
-     * Closes the trip and starts a new one at the same store. Unticked items carry over when [keepUnticked], with new
-     * ids. A trip with nothing ticked leaves no history entry.
+     * Closes the trip and starts a new one at the same store. Unticked items carry over when [keepUnticked], with the
+     * same ids. A trip with nothing ticked leaves no history entry.
      */
     suspend fun finishTrip(keepUnticked: Boolean)
 }

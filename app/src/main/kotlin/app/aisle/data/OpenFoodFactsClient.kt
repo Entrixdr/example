@@ -12,69 +12,44 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-internal sealed interface Fetched<out T> {
-    data class Ok<T>(val value: T) : Fetched<T>
-    data object Missing : Fetched<Nothing>
-    data class Failed(val reason: FailReason) : Fetched<Nothing>
+internal sealed interface Fetched {
+    data class Ok(val facts: ProductFacts) : Fetched
+    data object Missing : Fetched
+    data class Failed(val reason: FailReason) : Fetched
 }
 
-/** Talks to Open Food Facts. A request holds a barcode or a category and the phone's country, never the user's diet. */
+/** Asks Open Food Facts for one product at a time. A request holds a barcode and nothing about the user. */
 internal class OpenFoodFactsClient(
     private val http: OkHttpClient,
     private val baseUrl: HttpUrl,
     private val userAgent: String,
     clock: () -> Long,
-    private val locale: () -> Locale,
 ) {
-    private val lookups = Throttle(limit = 15, clock)
-    private val searches = Throttle(limit = 10, clock)
+    private val throttle = Throttle(limit = 15, clock)
 
-    suspend fun product(code: String): Fetched<ProductFacts> {
+    suspend fun product(code: String): Fetched {
+        if (!throttle.tryAcquire()) return Fetched.Failed(FailReason.BUSY)
         val url = baseUrl.newBuilder().addPathSegments("api/v2/product/$code.json")
             .addQueryParameter("fields", OpenFoodFactsJson.FIELDS).build()
-        return fetch(lookups, url, readable = setOf(200, 404)) { body ->
-            OpenFoodFactsJson.product(body, code)?.let { reply -> reply.facts?.let { Fetched.Ok(it) } ?: Fetched.Missing }
-        }
-    }
-
-    suspend fun search(category: String): Fetched<List<ProductFacts>> {
-        val url = baseUrl.newBuilder().addPathSegments("api/v2/search")
-            .addQueryParameter("categories_tags", category)
-            .apply { countryTag(locale())?.let { addQueryParameter("countries_tags", it) } }
-            .addQueryParameter("fields", OpenFoodFactsJson.FIELDS)
-            .addQueryParameter("page_size", "40")
-            .addQueryParameter("sort_by", "unique_scans_n")
-            .build()
-        return fetch(searches, url, readable = setOf(200)) { body ->
-            OpenFoodFactsJson.search(body)?.let { Fetched.Ok(it) }
-        }
-    }
-
-    private suspend fun <T> fetch(
-        throttle: Throttle,
-        url: HttpUrl,
-        readable: Set<Int>,
-        read: (String) -> Fetched<T>?,
-    ): Fetched<T> {
-        if (!throttle.tryAcquire()) return Fetched.Failed(FailReason.BUSY)
         val request = Request.Builder().url(url).header("User-Agent", userAgent).build()
-        val (code, body) = try {
+        val (status, body) = try {
+            http.newCall(request).await()
+        } catch (_: IOException) {
+            if (!throttle.tryAcquire()) return Fetched.Failed(FailReason.OFFLINE)
             try {
                 http.newCall(request).await()
             } catch (_: IOException) {
-                http.newCall(request).await()
+                return Fetched.Failed(FailReason.OFFLINE)
             }
-        } catch (_: IOException) {
-            return Fetched.Failed(FailReason.OFFLINE)
         }
-        return when (code) {
+        return when (status) {
+            200, 404 -> withContext(Dispatchers.Default) { OpenFoodFactsJson.product(body, code) }
+                ?: Fetched.Failed(FailReason.SERVER)
             429 -> Fetched.Failed(FailReason.BUSY)
-            in readable -> withContext(Dispatchers.Default) { read(body) } ?: Fetched.Failed(FailReason.SERVER)
             else -> Fetched.Failed(FailReason.SERVER)
         }
     }

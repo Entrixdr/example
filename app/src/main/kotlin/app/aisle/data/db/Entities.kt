@@ -11,7 +11,7 @@ data class StoreEntity(
     val name: String,
 )
 
-/** The active trip is the only one without [finishedAtMillis]. */
+/** The active trip is the only one without [finishedAtMillis]. Ids only grow, so they give the order of trips. */
 @Entity(
     tableName = "trips",
     foreignKeys = [
@@ -22,6 +22,7 @@ data class StoreEntity(
 data class TripEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val storeId: Long,
+    val startedAtMillis: Long,
     val finishedAtMillis: Long? = null,
 )
 
@@ -49,11 +50,11 @@ data class TripItemEntity(
 
 /**
  * What an item cost where, as confirmed by the user. Kept apart from trip_items so a price outlives an item that was
- * removed or never bought; for the same reason [itemId] is not a foreign key.
+ * removed or never bought; for the same reason [itemId] and [tripId] are not foreign keys.
  */
 @Entity(
     tableName = "confirmed_prices",
-    primaryKeys = ["itemId", "storeId"],
+    primaryKeys = ["itemId", "tripId", "storeId"],
     foreignKeys = [
         ForeignKey(StoreEntity::class, parentColumns = ["id"], childColumns = ["storeId"], onDelete = ForeignKey.CASCADE),
     ],
@@ -61,17 +62,18 @@ data class TripItemEntity(
 )
 data class ConfirmedPriceEntity(
     val itemId: Long,
+    val tripId: Long,
     val storeId: Long,
     val itemKey: String,
     val priceCents: Long,
     val confirmedAtMillis: Long,
 )
 
-/** [barcode] is the same for every form of a product's number; [scannedCode] is the form it was looked up by. */
+/** [barcode] is the same for every form of a product's number; [listedCode] is the form it was looked up by. */
 @Entity(tableName = "products")
 data class ProductEntity(
     @PrimaryKey val barcode: String,
-    val scannedCode: String,
+    val listedCode: String,
     val name: String,
     val brand: String?,
     val quantityText: String?,

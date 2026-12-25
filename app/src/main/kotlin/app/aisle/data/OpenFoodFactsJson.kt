@@ -16,26 +16,17 @@ internal object OpenFoodFactsJson {
 
     private val json = Json { isLenient = true }
 
-    /** [facts] is null when the server says it does not know the product. */
-    class ProductReply(val facts: ProductFacts?)
-
     /** Null when [body] is not a product reply at all. */
-    fun product(body: String, barcode: String): ProductReply? {
+    fun product(body: String, barcode: String): Fetched? {
         val root = parse(body) ?: return null
         val product = root["product"] as? JsonObject
         val status = root.text("status")
         return when {
-            status != "0" && !product.isNullOrEmpty() -> ProductReply(facts(product, barcode))
-            status != null -> ProductReply(null)
+            status != "0" && !product.isNullOrEmpty() -> Fetched.Ok(facts(product, barcode))
+            status != null -> Fetched.Missing
             else -> null
         }
     }
-
-    /** Null when [body] is not a search reply at all. Products without a code are left out. */
-    fun search(body: String): List<ProductFacts>? =
-        (parse(body)?.get("products") as? JsonArray)
-            ?.filterIsInstance<JsonObject>()
-            ?.mapNotNull { p -> p.text("code")?.let { facts(p, it) } }
 
     private fun parse(body: String): JsonObject? = try {
         json.parseToJsonElement(body) as? JsonObject
@@ -73,7 +64,11 @@ internal object OpenFoodFactsJson {
     private fun withoutAllergenMarks(text: String): String =
         text.replace(Regex("(?<=[\\p{L}\\p{N}])_+(?=[\\p{L}\\p{N}])"), " ").replace("_", "")
 
-    private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }
+    /** Half a surrogate pair or a zero character would come back from the database as other text. */
+    private val unstorable = Regex("[\\p{Cs}\\x00]")
+
+    private fun JsonElement?.string(): String? =
+        (this as? JsonPrimitive)?.contentOrNull?.replace(unstorable, "")?.trim()?.ifEmpty { null }
 
     private fun JsonObject.text(key: String): String? = when (val v = this[key]) {
         is JsonArray -> v.mapNotNull { it.string() }.joinToString(", ").ifEmpty { null }

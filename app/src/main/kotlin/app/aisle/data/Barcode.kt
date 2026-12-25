@@ -1,29 +1,30 @@
 package app.aisle.data
 
-/** A retail barcode with a valid check digit. UPC-E is held expanded to UPC-A. */
+/** One reading of a scanned retail barcode whose check digit is valid. */
 internal class Barcode private constructor(val code: String) {
-    /** The same for every way of writing one product number: UPC-A is EAN-13 with a leading zero. */
+    /** The same for UPC-A, EAN-13 and GTIN-14 forms of one number: they differ only in leading zeros. */
     val cacheKey: String = if (code.length == 8) code else code.trimStart('0').padStart(13, '0')
 
     companion object {
-        fun parse(raw: String): Barcode? {
+        /** What [raw] can stand for, most likely first. Empty when it is not a barcode. */
+        fun readings(raw: String): List<Barcode> {
             val s = raw.trim()
-            if (s.any { it !in '0'..'9' } || s.all { it == '0' }) return null
+            if (s.any { it !in '0'..'9' } || s.all { it == '0' }) return emptyList()
             return when (s.length) {
                 8 -> eightDigits(s)
-                12, 13, 14 -> s.takeIf(::checkDigitIsValid)
-                else -> null
-            }?.let(::Barcode)
+                12, 13, 14 -> listOf(s).filter(::checkDigitIsValid)
+                else -> emptyList()
+            }.map(::Barcode)
         }
 
         /**
-         * EAN-8 and UPC-E are both eight digits, and one in ten codes is valid as both. EAN-8 numbers starting with 0
-         * are only used inside single stores, so there UPC-E wins.
+         * EAN-8 and UPC-E are both eight digits. For UPC-E ending in 5 to 9 before the check digit the two check
+         * digits always agree, so the digits alone cannot tell: many store brands, such as Trader Joe's, use EAN-8
+         * numbers starting with 0. Open Food Facts also lists many UPC-E products only under the eight printed digits.
          */
-        private fun eightDigits(s: String): String? {
-            val ean8 = s.takeIf(::checkDigitIsValid)
-            val upcA = s.takeIf { it[0] == '0' || it[0] == '1' }?.let(::expandUpcE)?.takeIf(::checkDigitIsValid)
-            return if (s[0] == '0') upcA ?: ean8 else ean8 ?: upcA
+        private fun eightDigits(s: String): List<String> {
+            val full = s.takeIf { it[0] == '0' || it[0] == '1' }?.let(::expandUpcE)?.takeIf(::checkDigitIsValid)
+            return if (checkDigitIsValid(s)) listOfNotNull(s, full) else listOfNotNull(full, s.takeIf { full != null })
         }
 
         private fun expandUpcE(s: String): String {
