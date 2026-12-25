@@ -130,6 +130,11 @@ class MapScreenshots {
         shootWith("map_shape_dark", "A sketch from your footsteps")
     }
 
+    @Test fun `shape, with tracking off`() {
+        show(shaped().let { it.copy(shape = it.shape.copy(here = null, tracking = Tracking.OFF)) })
+        shootWith("map_shape_off", "Step tracking is off")
+    }
+
     @Test fun `shape, closer`() {
         show(shaped())
         compose.onNodeWithContentDescription("Zoom in").performClick()

@@ -105,6 +105,17 @@ class MapWordsTest {
     }
 
     @Test
+    fun `a name with something on the list lies over a quiet block before it is left out`() {
+        val around = listOf(-1.0 to 0.0, 1.0 to 0.0, 0.0 to 1.0, 0.0 to -1.0, -1.0 to 1.0, 1.0 to 1.0, -1.0 to -1.0, 1.0 to -1.0)
+        fun placed(isWanted: Boolean, areOthersWanted: Boolean) = PlanLabels(
+            listOf(PlanName(0.0, 0.0, Size(40f, 16f), null, isWanted)) + around.map { (x, y) -> PlanName(x, y, Size(500f, 16f), null, areOthersWanted) }, 2f,
+        ).at(34f, block, Rect(-5f, -5f, 5f, 5f)).first()
+        assertNull(placed(isWanted = false, areOthersWanted = false))
+        assertNotNull(placed(isWanted = true, areOthersWanted = false))
+        assertNull("not over another one that is wanted", placed(isWanted = true, areOthersWanted = true))
+    }
+
+    @Test
     fun `names do not run off the edge`() {
         val names = listOf(PlanName(0.0, 0.0, Size(90f, 30f), null), PlanName(9.0, 0.0, Size(90f, 30f), null))
         val placed = PlanLabels(names, 2f).at(20f, block, reach = Rect(-1f, -5f, 15f, 5f))

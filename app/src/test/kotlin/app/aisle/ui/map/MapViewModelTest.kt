@@ -2,6 +2,7 @@ package app.aisle.ui.map
 
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.core.walk.FloorPlan
@@ -18,9 +19,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -49,6 +51,7 @@ class MapViewModelTest {
     private val settings = FakeSettings()
     private val sensors = FakeSensors()
     private val watching = CoroutineScope(Dispatchers.Unconfined + Job())
+    private val models = mutableListOf<MapViewModel>()
     private var isAllowed = false
     private var now = MadeUpShop.NOW
     private var uptime = 1_000L
@@ -64,14 +67,18 @@ class MapViewModelTest {
 
     @After
     fun tearDown() {
-        watching.cancel()
+        // Whatever still reads when the storage closes would fail, and be blamed on the next test.
+        runBlocking { for (scope in models.map { it.viewModelScope } + watching) scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         Dispatchers.resetMain()
     }
 
     private fun open(saved: SavedStateHandle = SavedStateHandle()) =
         MapViewModel(shopping, storeMap, settings, walk, saved, clock = { now }, uptime = { uptime })
-            .also { model -> watching.launch { model.state.collect {} } }
+            .also { model ->
+                models += model
+                watching.launch { model.state.collect {} }
+            }
 
     private fun MapViewModel.await(what: (MapState.Ready) -> Boolean): MapState.Ready = runBlocking {
         try {

@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -276,7 +275,7 @@ private fun StopCell(stop: Stop, of: Int, isHere: Boolean, isShown: Boolean, onO
 }
 
 private val StopLabel = TextStyle(fontFamily = TagFont, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 22.sp)
-private val StopItems = TextStyle(fontFamily = TagFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 19.sp)
+internal val StopItems = TextStyle(fontFamily = TagFont, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 19.sp)
 
 /** A stop on the line. Its ring says how sure the map is, and the number in it how much of the list is here. */
 @Composable

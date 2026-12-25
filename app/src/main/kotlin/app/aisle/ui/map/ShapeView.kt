@@ -48,12 +48,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.aisle.core.map.Certainty
 import app.aisle.core.walk.FloorPlan
 import app.aisle.core.walk.SectionSpot
@@ -335,7 +338,11 @@ private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: Pla
     val colours = routeColours()
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 0)
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(textAlign = TextAlign.Center)
+    val glow = remember(scheme) {
+        val ink = scheme.primary
+        Brush.radialGradient(0.3f to ink.copy(alpha = 0.26f), 0.65f to ink.copy(alpha = 0.12f), 1f to ink.copy(alpha = 0f), center = Offset.Zero, radius = 1f)
+    }
+    val labelStyle = StopItems.copy(textAlign = TextAlign.Center, lineHeight = 17.sp)
     val countStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
     val here = ready.shape.here
     // The dot says more than the last shelf that was scanned, so there is only one of them.
@@ -345,7 +352,7 @@ private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: Pla
             val spot = plan.spots.find { it.sectionId == stop.id } ?: return@mapNotNull null
             measurer.block(stop, spot, stop.id == lastHere, density) { isStrong ->
                 labelStyle.copy(
-                    fontWeight = if (isStrong) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = if (isStrong) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (isStrong) scheme.onSurface else scheme.onSurfaceVariant,
                 ) to countStyle.copy(color = scheme.onPrimary, fontSize = with(density) { 17.dp.toSp() })
             }
@@ -353,7 +360,7 @@ private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: Pla
     }
     val names = remember(blocks) {
         PlanLabels(
-            blocks.map { PlanName(it.spot.xMetres, it.spot.yMetres, it.whole.size.asSize(), it.short?.size?.asSize()) },
+            blocks.map { PlanName(it.spot.xMetres, it.spot.yMetres, it.whole.size.asSize(), it.short?.size?.asSize(), it.stop.toGet.isNotEmpty()) },
             gap = with(density) { 2.dp.toPx() },
         )
     }
@@ -395,7 +402,7 @@ private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: Pla
             if (camera.screen.width == 0) return@Canvas
             val scale = camera.scale
             val size = blockSize(scale)
-            for (block in blocks) drawSoftEdge(block, camera, size, scheme)
+            for (block in blocks) drawSoftEdge(block, camera, size, glow)
             val at = if (here != null && dot.value != Offset.Unspecified) camera.toScreen(dot.value.x.toDouble(), dot.value.y.toDouble()) else null
             val covered = blocks.filterTo(ArrayList()) { it.count != null && at != null && isNear(camera, it, size, at) }
             for (block in blocks) drawBlock(block, camera, size, colours, scheme, isShown = block.stop.id == shown, hasCount = block !in covered)
@@ -466,21 +473,15 @@ private fun Density.blockSize(pixelsPerMetre: Float): Size {
     return Size(width, width * 0.74f)
 }
 
-/** The less the trips agree on where something is, the wider its edge runs out. */
-private fun DrawScope.drawSoftEdge(block: Block, camera: PlanCamera, size: Size, scheme: ColorScheme) {
+/** The less the trips agree on where something is, the wider its edge runs out. [glow] is a circle of one pixel at the origin. */
+private fun DrawScope.drawSoftEdge(block: Block, camera: PlanCamera, size: Size, glow: Brush) {
     val middle = camera.toScreen(block.spot.xMetres, block.spot.yMetres)
-    val spread = (block.spot.spreadMetres.coerceIn(0.3, 4.0) * camera.scale).toFloat()
-    for (ring in EDGE downTo 1) {
-        val out = spread * ring / EDGE
-        val outer = Size(size.width + 2 * out, size.height + 2 * out)
-        drawRoundRect(
-            scheme.primary.copy(alpha = 0.022f), middle - Offset(outer.width / 2, outer.height / 2), outer,
-            CornerRadius(size.height * 0.36f + out),
-        )
-    }
+    val spread = (block.spot.spreadMetres.coerceIn(0.4, 4.0) * camera.scale).toFloat()
+    withTransform({
+        translate(middle.x, middle.y)
+        scale(size.width * 0.6f + spread, size.height * 0.6f + spread, pivot = Offset.Zero)
+    }) { drawCircle(glow, radius = 1f, center = Offset.Zero) }
 }
-
-private const val EDGE = 10
 
 private fun DrawScope.drawBlock(block: Block, camera: PlanCamera, size: Size, colours: RouteColours, scheme: ColorScheme, isShown: Boolean, hasCount: Boolean) {
     val middle = camera.toScreen(block.spot.xMetres, block.spot.yMetres)
