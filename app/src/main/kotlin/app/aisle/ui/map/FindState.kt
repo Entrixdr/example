@@ -5,6 +5,7 @@ import app.aisle.core.map.Aisle
 import app.aisle.core.map.Answers
 import app.aisle.core.map.Found
 import app.aisle.core.map.SeenPlace
+import app.aisle.data.ListItem
 import app.aisle.data.TakenOut
 
 /**
@@ -25,6 +26,8 @@ internal data class FindState(
     val answered: Answered? = null,
     /** The answer that was tapped last. */
     val chosen: Chosen? = null,
+    /** The answer that was tapped as it stands on the list, which it can without being on the map. */
+    val listed: List<ListItem> = emptyList(),
     /** What is about to be put on the map by hand. */
     val adding: String? = null,
     /** The names of the sections on the map by their ids. */

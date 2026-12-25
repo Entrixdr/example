@@ -48,8 +48,10 @@ class FindWordsTest {
     }
 
     @Test
-    fun `without an aisle the neighbours have to do, and without either it says that too`() {
-        assertEquals("Cornflour 250g. Next to Plain flour. Seen today.", spoken(found(place(null, "Plain flour")), now, belfast))
+    fun `without an aisle it says so, and the neighbours and the map have to do`() {
+        assertEquals("Cornflour 250g. No aisle given, next to Plain flour. Seen today.", spoken(found(place(null, "Plain flour")), now, belfast))
+        assertEquals("Cornflour 250g. No aisle given. On the map under Baking. Seen today.", spoken(found(place(null)), now, belfast, under = "Baking"))
+        assertEquals("the aisle says it better", "Cornflour 250g. Aisle 3. Seen today.", spoken(found(place()), now, belfast, under = "Baking"))
         assertEquals("Cornflour 250g. No aisle given. Seen today.", spoken(found(place(null)), now, belfast))
         assertNull(place().nextTo())
     }

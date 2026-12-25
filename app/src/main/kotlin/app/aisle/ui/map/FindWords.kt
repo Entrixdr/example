@@ -42,12 +42,12 @@ private val DAY_AND_YEAR = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.UK)
 /** "Aisle 3", "was in Aisle 3" for one that may have moved, null when nobody said which. */
 private fun SeenPlace.aisleInWords(): String? = aisle?.let { if (mayHaveMoved) "was in ${it.name}" else it.name }
 
-/** The answer as someone would say it. */
-internal fun spoken(found: Found, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-    val where = listOfNotNull(found.place.aisleInWords(), found.place.nextTo()?.replaceFirstChar(Char::lowercase)).joinToString(", ")
+/** The answer as someone would say it. [under] is the section on the map, for something without an aisle. */
+internal fun spoken(found: Found, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault(), under: String? = null): String {
+    val where = listOfNotNull(found.place.aisleInWords() ?: "no aisle given", found.place.nextTo()?.replaceFirstChar(Char::lowercase)).joinToString(", ")
     return listOfNotNull(
-        "Close match".takeIf { found.isOnlyClose }, found.name, where.ifEmpty { "no aisle given" }.replaceFirstChar(Char::uppercase),
-        found.place.seenInWords(nowMillis, zone), *found.otherPlaces.map { it.alsoInWords(nowMillis, zone) }.toTypedArray(),
+        "Close match".takeIf { found.isOnlyClose }, found.name, where.replaceFirstChar(Char::uppercase),
+        under?.takeIf { found.place.aisle == null }?.let { "On the map under $it" }, found.place.seenInWords(nowMillis, zone), *found.otherPlaces.map { it.alsoInWords(nowMillis, zone) }.toTypedArray(),
     ).joinToString(". ") + "."
 }
 

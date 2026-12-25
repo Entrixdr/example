@@ -9,6 +9,7 @@ import app.aisle.core.map.EverSeen
 import app.aisle.core.map.ProductSearch
 import app.aisle.core.map.StoreMap
 import app.aisle.core.map.StoreMapper
+import app.aisle.data.ListItem
 import app.aisle.data.RoomAisleRepository
 import app.aisle.data.RoomShoppingRepository
 import app.aisle.data.RoomStoreMapRepository
@@ -97,6 +98,7 @@ class FindViewModelTest {
     }
 
     private fun FindViewModel.ask(query: String): FindState {
+        open()
         type(query)
         return await { it.answered?.query == query && it.shelves == Shelves.THERE }
     }
@@ -175,6 +177,7 @@ class FindViewModelTest {
     fun `a fault in the search is not taken for finding nothing`() {
         baking()
         val model = open(read = { error("a fault in the search") })
+        model.open()
         model.type("cornflour")
         val state = model.await { it.shelves == Shelves.FAILED }
         assertNull(state.answered)
@@ -208,12 +211,23 @@ class FindViewModelTest {
         assertNull(model.await { !it.isOpen && it.answered == null }.chosen)
         assertEquals("", model.query)
         assertFalse(model.isKeyboardWanted)
-        model.type("cornfl")
+        model.ask("cornfl")
         model.openAnew()
         assertEquals("", model.query)
         assertTrue(model.isKeyboardWanted)
         model.keyboardShown()
         assertFalse(model.isKeyboardWanted)
+    }
+
+    @Test
+    fun `the field says once more what was in it as it goes away, and that is not typed`() {
+        baking()
+        val model = open()
+        model.ask("cornfl")
+        model.close()
+        model.type("cornfl")
+        assertEquals("", model.query)
+        assertNull(model.await { !it.isOpen && it.answered == null }.answered)
     }
 
     @Test
@@ -259,6 +273,38 @@ class FindViewModelTest {
     }
 
     @Test
+    fun `what was tapped is known to be on the list, also when it is there under a name it was read by`() {
+        baking()
+        val model = open()
+        model.choose(model.ask("cornflour").answered!!.answers!!.found.single().itemKeys)
+        assertEquals(emptyList<ListItem>(), model.await { it.chosen != null }.listed)
+        runBlocking { shopping.addItem("cornflour 250g") }
+        assertEquals("cornflour 250g", model.await { it.listed.isNotEmpty() }.listed.single().name)
+        model.clear()
+        model.await { it.chosen == null && it.listed.isEmpty() }
+    }
+
+    @Test
+    fun `an answer comes at once in a shop with thousands of products`() {
+        val names = listOf("Red", "Green", "Large", "Smooth", "Crunchy", "Fresh", "Salted", "Whole", "Dark", "Light").flatMap { a ->
+            listOf("beans", "soup", "crisps", "bread", "cheese", "rice", "juice", "biscuits", "yogurt", "sauce").flatMap { b -> (1..30).map { "$a $b ${it * 50}g" } }
+        }
+        runBlocking { names.chunked(12).forEachIndexed { i, shelf -> storeMap.sawOnShelf(shelf.map { SeenProduct(it, 150) }, aisleId = if (i % 2 == 0) three else offers) } }
+        var started = System.nanoTime()
+        fun millis() = (System.nanoTime() - started) / 1_000_000
+        val model = open()
+        model.await { it.shelves == Shelves.THERE }
+        val ready = millis()
+        val asked = listOf("cr", "crunchy", "crunchy ri", "crunchy rice", "crunhcy rice").map { query ->
+            started = System.nanoTime()
+            assertEquals(query, 20, model.ask(query).names.size)
+            millis()
+        }
+        println("${names.size} products: ready to ask after $ready ms, answers after $asked ms")
+        assertTrue("$ready $asked", ready < 10_000 && asked.all { it < 2_000 })
+    }
+
+    @Test
     fun `a name that was put right stays on the sheet and is what the search finds`() {
         look(three, "Cornflcur 250g", "Plain flour")
         val model = open()
@@ -268,6 +314,7 @@ class FindViewModelTest {
         model.rename(found, " Cornflour 250g ")
         val chosen = model.await { it.chosen?.name == "Cornflour 250g" }.chosen!!
         assertEquals("Aisle 3", chosen.places.single().aisle!!.name)
+        model.open()
         model.type("cornflour")
         model.await { it.answered?.query == "cornflour" && it.names == listOf("Cornflour 250g") }
     }

@@ -133,10 +133,11 @@ internal class FindViewModel(
         return drawn + if (rest.isEmpty()) emptyList() else listOf(null to rest)
     }
 
-    val state: StateFlow<FindState> = combine(storeId, overview, answered, opened, notSaved) { store, overview, answered, opened, isNotSaved ->
+    val state: StateFlow<FindState> = combine(shopping.activeTrip, overview, answered, opened, notSaved) { trip, overview, answered, opened, isNotSaved ->
+        val keys = opened.chosen?.found?.itemKeys.orEmpty()
         FindState(
-            store != null, opened.open.isOpen, overview.shelves, overview.aisles, opened.aisle, answered, opened.chosen, opened.open.adding,
-            overview.sections, clock(), isNotSaved,
+            trip != null, opened.open.isOpen, overview.shelves, overview.aisles, opened.aisle, answered, opened.chosen,
+            trip?.items.orEmpty().filter { it.key in keys }, opened.open.adding, overview.sections, clock(), isNotSaved,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FindState(isOpen = open.value.isOpen))
 
@@ -148,7 +149,7 @@ internal class FindViewModel(
 
     /** For the next customer. */
     fun openAnew() {
-        type("")
+        ask("")
         open()
     }
 
@@ -157,17 +158,22 @@ internal class FindViewModel(
     }
 
     fun close() {
-        type("")
+        ask("")
         isKeyboardWanted = false
         setOpen { it.copy(isOpen = false, aisle = null) }
     }
 
     fun clear() {
-        type("")
+        ask("")
         setOpen { it.copy(aisle = null, chosen = emptySet()) }
     }
 
+    /** A text field says once more what is in it when it goes away, which would bring back the last customer’s words. */
     fun type(text: String) {
+        if (open.value.isOpen) ask(text)
+    }
+
+    private fun ask(text: String) {
         query = text
         typed.value = text
         saved[QUERY] = text
@@ -215,7 +221,7 @@ internal class FindViewModel(
     /** The user says where it is, not where they are, so this does not go through the aisle they are in. */
     private suspend fun put(name: String, aisleId: Long?) {
         storeMap.addAtShelf(SeenProduct(name.trim(), null), aisleId)
-        type(name.trim())
+        ask(name.trim())
         startAdding(null)
     }
 
