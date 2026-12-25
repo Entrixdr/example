@@ -69,6 +69,14 @@ class PricePadTest {
     }
 
     @Test
+    fun `a single price typed before the offer is saved with it, but not one that was only filled in`() {
+        assertEquals(PadResult.Offer(MultiBuy(2, 300), 175), PricePad.of(item()).type("175").toggleOffer().type("300").result(item()))
+        assertEquals(PadResult.Offer(MultiBuy(2, 300), null), PricePad.of(item()).type("0").toggleOffer().type("300").result(item()))
+        val filledIn = PricePad.of(item(price = 175)).toggleOffer().type("300")
+        assertEquals(PadResult.Offer(MultiBuy(2, 300), null), filledIn.result(item(price = 175)))
+    }
+
+    @Test
     fun `going back to one price keeps what was typed for the offer`() {
         val pad = PricePad.of(item(price = 175)).toggleOffer().type("300").toggleOffer()
         assertEquals(175L, pad.amount)
@@ -90,6 +98,20 @@ class PricePadTest {
         assertNull(PricePad.of(item(price = 175)).typedResult(item(price = 175)))
         assertNull(PricePad.of(item(price = 175)).erase().typedResult(item(price = 175)))
         assertEquals(PadResult.Price(320), PricePad.of(item(price = 175)).type("320").typedResult(item(price = 175)))
-        assertNull(PricePad.of(item(price = 175)).type("320").toggleOffer().typedResult(item(price = 175)))
+    }
+
+    @Test
+    fun `a price that was typed is kept when the user looks at the offer and moves on`() {
+        val typed = PricePad.of(item(price = 175)).type("320").toggleOffer()
+        assertEquals(PadResult.Price(320), typed.typedResult(item(price = 175)))
+        assertEquals(PadResult.Price(320), typed.type("5").erase().typedResult(item(price = 175)))
+        assertEquals(PadResult.Offer(MultiBuy(2, 500), 320), typed.type("500").typedResult(item(price = 175)))
+        assertNull("nothing was typed", PricePad.of(item(price = 175)).toggleOffer().typedResult(item(price = 175)))
+        val withOffer = item(price = 175, offer = MultiBuy(2, 300))
+        assertEquals(
+            "the offer stays", PadResult.Offer(MultiBuy(2, 300), 180),
+            PricePad.of(withOffer).toggleOffer().type("180").toggleOffer().typedResult(withOffer),
+        )
+        assertNull(PricePad.of(withOffer).toggleOffer().toggleOffer().typedResult(withOffer))
     }
 }

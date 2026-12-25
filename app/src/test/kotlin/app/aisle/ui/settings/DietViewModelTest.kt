@@ -24,6 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DietViewModelTest {
@@ -79,24 +80,47 @@ class DietViewModelTest {
     @Test
     fun `the first choice brings the notice, until it was acknowledged once`() = test { model ->
         assertFalse(model.state.value!!.mustSeeNotice)
+        assertTrue(model.state.value!!.isNoticeToCome)
         model.set(Allergen.MILK, true)
         advanceUntilIdle()
         assertTrue(model.state.value!!.mustSeeNotice)
         model.noticeSeen()
         advanceUntilIdle()
         assertFalse(model.state.value!!.mustSeeNotice)
+        model.set(Allergen.MILK, false)
+        advanceUntilIdle()
+        assertFalse(model.state.value!!.isNoticeToCome)
         model.set(Allergen.EGGS, true)
         advanceUntilIdle()
         assertFalse(model.state.value!!.mustSeeNotice)
     }
 
+    @Test
+    fun `a full phone is said instead of closing the app, and the next choice counts again`() = test { model ->
+        settings.isFull = true
+        model.set(Allergen.MILK, true)
+        advanceUntilIdle()
+        assertTrue(model.state.value!!.isNotSaved)
+        assertEquals(emptySet<Allergen>(), model.state.value!!.allergens)
+        model.notSavedSeen()
+        advanceUntilIdle()
+        assertFalse(model.state.value!!.isNotSaved)
+        settings.isFull = false
+        model.set(Allergen.MILK, true)
+        advanceUntilIdle()
+        assertEquals(setOf(Allergen.MILK), model.state.value!!.allergens)
+        assertFalse(model.state.value!!.isNotSaved)
+    }
+
     /** Takes a moment to store, like the real one. */
     private class SlowSettings : SettingsRepository {
         val state = MutableStateFlow(Settings())
+        var isFull = false
         override val settings = state
 
         override suspend fun setProfile(p: DietProfile) {
             delay(50)
+            if (isFull) throw IOException("No space left on device")
             state.update { it.copy(profile = p) }
         }
 

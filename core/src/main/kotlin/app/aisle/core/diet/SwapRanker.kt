@@ -12,8 +12,9 @@ object SwapRanker {
     fun rank(profile: DietProfile, original: ProductFacts, candidates: List<ProductFacts>, limit: Int = 5): List<ProductFacts> {
         val categories = original.categoryTags.map { it.lowercase() }
         val shelf = categories.filter { it !in WIDE_CATEGORIES }.ifEmpty { categories }
-        val isAboutDiet = !profile.isEmpty && DietChecker.check(profile, original).overall != Verdict.NOTHING_FOUND
-        val originalRating = ProductRater.rate(original)
+        // Lazy, because the search for swaps asks about hundreds of products one by one, and most fail the diet.
+        val isAboutDiet by lazy { !profile.isEmpty && DietChecker.check(profile, original).overall != Verdict.NOTHING_FOUND }
+        val originalRating by lazy { ProductRater.rate(original) }
         val seenBarcodes = hashSetOf(original.barcodeKey())
         val seenNames = hashSetOf(original.nameKey())
         return candidates

@@ -13,6 +13,17 @@ internal object ItemEntry {
     /** The piece being typed right now, for suggestions. Its name is empty between two items. */
     fun current(text: String): Entry = entry(pieces(text).last())
 
+    /** [name] in place of the piece being typed right now, with the quantity that was typed unless the name has it too. */
+    fun completed(text: String, name: String): Entry {
+        val (typed, quantity) = current(text)
+        val hasNoTimes = NUMBER_BEFORE.matchEntire(pieces(text).last())?.groupValues?.get(2) == typed
+        return when {
+            name.startsWith("$quantity ") -> Entry(name, 1)
+            hasNoTimes && !name.first().isDigit() && isPack(quantity, name) -> Entry("$quantity $name", 1)
+            else -> Entry(name, quantity)
+        }
+    }
+
     /** Everything before the piece being typed right now. */
     fun beforeCurrent(text: String): List<Entry> = read(pieces(text).dropLast(1).joinToString("\n"))
 
@@ -24,12 +35,12 @@ internal object ItemEntry {
         }
         TIMES_BEFORE.matchEntire(piece)?.destructured?.let { (count, name) -> return Entry(name, count.toInt()) }
         NUMBER_BEFORE.matchEntire(piece)?.destructured?.let { (count, name) ->
-            val words = name.lowercase().split(' ')
-            val isBoxOfEggs = count.toInt() >= SMALLEST_EGG_BOX && "eggs" in words
-            if (words.first() !in PART_OF_NAME && !isBoxOfEggs) return Entry(name, count.toInt())
+            if (name.lowercase().substringBefore(' ') !in PART_OF_NAME && !isPack(count.toInt(), name)) return Entry(name, count.toInt())
         }
         return Entry(piece, 1)
     }
+
+    private fun isPack(count: Int, name: String) = count > MOST_LOOSE || count >= SMALLEST_PACK && PACKED.containsMatchIn(name)
 
     private fun isVisible(c: Char) = !c.isWhitespace() && c.category != CharCategory.FORMAT && c.category != CharCategory.CONTROL
 
@@ -45,7 +56,10 @@ internal object ItemEntry {
     private val TIMES_BEFORE = Regex("""$COUNT\s*[xX×]\s+(\D.*)""")
     private val NUMBER_BEFORE = Regex("""$COUNT\s+(\p{L}.*)""")
 
-    private const val SMALLEST_EGG_BOX = 6
+    /** "80 tea bags" and "9 toilet rolls" are one thing to buy; "6 bags of crisps" and "6 boxes of eggs" are six. */
+    private val PACKED = Regex("""^(?!.*\bof\b).*\b(?:eggs|bags|rolls|fingers|wipes|nappies)\b""", RegexOption.IGNORE_CASE)
+    private const val SMALLEST_PACK = 6
+    private const val MOST_LOOSE = 12
 
     /** After a number these make it a size or a name: "6 x 330ml", "2 pints milk", "4 pack crisps", "7 up". */
     private val PART_OF_NAME = (

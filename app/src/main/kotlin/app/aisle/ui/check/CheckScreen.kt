@@ -101,6 +101,7 @@ private fun Notices(notice: CheckNotice?, host: SnackbarHostState, actions: Chec
             is CheckNotice.Added -> notice.text to "Undo"
             is CheckNotice.Removed -> (notice.products.singleOrNull()?.let { "${it.facts.title} removed" } ?: "${notice.products.size} products removed") to "Undo"
             CheckNotice.NoShop -> "Add a shop first, on the list" to "Open list"
+            CheckNotice.NotSaved -> "That was not saved. Your phone may be full." to null
         }
         val answer = host.showSnackbar(text, action, duration = SnackbarDuration.Long)
         when {

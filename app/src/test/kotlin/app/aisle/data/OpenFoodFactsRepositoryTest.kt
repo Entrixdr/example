@@ -3,8 +3,13 @@ package app.aisle.data
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.aisle.core.diet.Allergen
+import app.aisle.core.diet.DietChecker
+import app.aisle.core.diet.DietProfile
 import app.aisle.core.diet.Nutrition
 import app.aisle.core.diet.ProductFacts
+import app.aisle.core.diet.SwapRanker
+import app.aisle.core.diet.Verdict
 import app.aisle.data.builtin.BuiltInProducts
 import app.aisle.data.builtin.packProducts
 import app.aisle.data.db.AisleDatabase
@@ -31,6 +36,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -368,6 +374,18 @@ class OpenFoodFactsRepositoryTest {
     }
 
     @Test
+    fun `without a network lookups never run out, and they work as soon as there is one`() = runBlocking {
+        val port = server.port
+        server.close()
+        repeat(20) { assertEquals("try $it", ProductResult.Failed(FailReason.OFFLINE), repo.lookup(NUTELLA)) }
+        MockWebServer().use { back ->
+            back.enqueue(MockResponse.Builder().body(product(NUTELLA)).build())
+            back.start(port)
+            assertEquals("Thing", found(repo.lookup(NUTELLA)).facts.name)
+        }
+    }
+
+    @Test
     fun `a server that never answers is offline`() = runBlocking {
         repeat(2) { server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build()) }
         val impatient = repository(http.newBuilder().readTimeout(200, TimeUnit.MILLISECONDS).build())
@@ -566,6 +584,65 @@ class OpenFoodFactsRepositoryTest {
             cache("$body$check", "en:sodas")
         }
         assertEquals(40, candidates(repo.swapCandidates(facts(NUTELLA, "en:sodas"))).toSet().size)
+    }
+
+    /** Products of one kind, the most scanned first. */
+    private fun crisps(count: Int) = (0 until count).map { n -> facts("${5_060_042_641_000L + n}", "en:crisps").copy(name = "Crisps $n") }
+
+    @Test
+    fun `when few of the most scanned products suit, the search goes further down the list`() = runBlocking {
+        ship(*crisps(200).toTypedArray())
+        val asked = mutableListOf<String>()
+        val swaps = repo.swapCandidates(facts(NUTELLA, "en:crisps")) { asked += it.name; it.name in setOf("Crisps 90", "Crisps 150") }
+        assertEquals(listOf("Crisps 90", "Crisps 150"), swaps.map { it.name })
+        assertEquals("each is only looked at once", asked.distinct(), asked)
+    }
+
+    @Test
+    fun `the search stops at the first forty when enough of them suit, and at three hundred when none does`() = runBlocking {
+        ship(*crisps(400).toTypedArray())
+        var looked = 0
+        assertEquals(40, repo.swapCandidates(facts(NUTELLA, "en:crisps")) { looked++; true }.size)
+        assertEquals(40, looked)
+        looked = 0
+        assertEquals(emptyList<ProductFacts>(), repo.swapCandidates(facts(NUTELLA, "en:crisps")) { looked++; false })
+        assertEquals(300, looked)
+    }
+
+    @Test
+    fun `a common loaf has a gluten free swap in the list that ships`() = runBlocking {
+        val open = { ApplicationProvider.getApplicationContext<Application>().assets.open("products.bin") }
+        val client = OpenFoodFactsClient(http, server.url("/"), "Aisle/1.2.3 (Android)") { now }
+        val shipped = OpenFoodFactsRepository(db.products(), client, BuiltInProducts(folder.newFolder(), 1, open = open)) { now }
+        val loaf = found(shipped.lookup("5010044000251")).facts
+        val gluten = DietProfile(setOf(Allergen.GLUTEN))
+        val swaps = shipped.swapCandidates(loaf) { DietChecker.check(gluten, it).overall == Verdict.NOTHING_FOUND }
+        assertTrue(SwapRanker.rank(gluten, loaf, swaps).isNotEmpty())
+    }
+
+    // A full phone
+
+    private val noRoom = { throw IOException("No space left on device") }
+
+    @Test
+    fun `without room for the built-in list a product is still looked up online, or says there is no signal`() = runBlocking {
+        val client = OpenFoodFactsClient(http, server.url("/"), "Aisle/1.2.3 (Android)") { now }
+        val full = OpenFoodFactsRepository(db.products(), client, BuiltInProducts(folder.newFolder(), 1, open = noRoom)) { now }
+        cache("3017620425035", "en:spreads")
+        assertNull(full.find(NUTELLA))
+        assertEquals("the cache still has some", listOf("3017620425035"), candidates(full.swapCandidates(facts(NUTELLA, "en:spreads"))))
+        reply(product(NUTELLA))
+        assertEquals("Thing", found(full.lookup(NUTELLA)).facts.name)
+        server.close()
+        assertEquals(ProductResult.Failed(FailReason.OFFLINE), full.lookup("96385074"))
+    }
+
+    @Test
+    fun `a product that cannot be kept for later is still shown`() = runBlocking {
+        db.openHelper.writableDatabase.query("PRAGMA max_page_count = 1").use { it.moveToFirst() }
+        val long = "sugar, ".repeat(20_000) + "salt"
+        assertEquals(long, read(""""product_name":"Thing","ingredients_text":"$long"""").ingredientsText)
+        assertNull(onPhone.find(NUTELLA))
     }
 
     // Ratings

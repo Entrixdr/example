@@ -303,6 +303,7 @@ class CheckContentTest {
             Trouble.PACKED_IN_SHOP to "This was packed in the shop, so its barcode means nothing elsewhere.",
             Trouble.BUSY to "Wait a minute and try again",
             Trouble.SERVER to "not on your phone",
+            Trouble.PHONE_FULL to "Make some space on your phone",
         )) {
             state = CheckState(CheckView.NoResult("5000168198491", why))
             compose.onNodeWithText(words, substring = true).assertIsDisplayed()

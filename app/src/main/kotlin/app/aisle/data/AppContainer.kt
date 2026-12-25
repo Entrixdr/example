@@ -1,6 +1,7 @@
 package app.aisle.data
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import app.aisle.BuildConfig
@@ -28,7 +29,8 @@ class AppContainer(context: Context, private val clock: () -> Long = System::cur
             http = OpenFoodFactsClient.httpClient(),
             baseUrl = OpenFoodFactsClient.BASE_URL,
             userAgent = "Aisle/${BuildConfig.VERSION_NAME} (Android)",
-            clock = clock,
+            // Unlike the time of day, this one is never set back.
+            clock = SystemClock::elapsedRealtime,
         )
         OpenFoodFactsRepository(database.products(), client, BuiltInProducts(app, BuildConfig.VERSION_CODE), clock)
     }

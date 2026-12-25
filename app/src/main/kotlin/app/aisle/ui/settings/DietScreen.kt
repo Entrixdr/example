@@ -1,5 +1,7 @@
 package app.aisle.ui.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.aisle.core.diet.Allergen
@@ -38,7 +42,7 @@ import app.aisle.ui.components.SideButton
 fun DietScreen(container: AppContainer, nav: AisleNav) {
     val model = viewModel { DietViewModel(container.settings) }
     val state by model.state.collectAsStateWithLifecycle()
-    DietContent(state, nav::back, model::set, model::set, model::addWords, model::removeWord, model::noticeSeen)
+    DietContent(state, nav::back, model::set, model::set, model::addWords, model::removeWord, model::noticeSeen, model::notSavedSeen)
 }
 
 @Composable
@@ -50,8 +54,26 @@ internal fun DietContent(
     onAddWords: (String) -> Unit,
     onRemoveWord: (String) -> Unit,
     onNoticeSeen: () -> Unit,
+    onNotSavedSeen: () -> Unit,
 ) {
-    Page("Allergens and diet", onBack) {
+    var typed by rememberSaveable { mutableStateOf("") }
+    fun add() {
+        onAddWords(typed)
+        typed = ""
+    }
+
+    // Everything else here is saved at once, so a word that is left in the field would seem to be too.
+    val isWord = wordsFrom(typed).isNotEmpty()
+    fun leave() {
+        if (isWord) add()
+        val willSeeNotice = isWord && state?.isNoticeToCome == true
+        if (!willSeeNotice) onBack()
+    }
+    BackHandler(isWord, ::leave)
+    // From another app the user may never come back to this page. Turning the phone stops it too, but only for a moment.
+    val activity = LocalActivity.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (isWord && activity?.isChangingConfigurations != true) add() }
+    Page("Allergens and diet", ::leave) {
         if (state == null) return@Page
         Paragraph(
             "Choose what to look out for. Aisle can miss things, so always read the label on the packet.",
@@ -69,9 +91,19 @@ internal fun DietContent(
         SwitchRow("Vegetarian", null, Diet.VEGETARIAN in state.diets, { onDiet(Diet.VEGETARIAN, it) })
         Section("Words to avoid", "Aisle looks for these in the ingredients, spelled as you type them. For example: palm oil")
         for (word in state.avoidWords) WordRow(word) { onRemoveWord(word) }
-        NewWord(onAddWords)
+        NewWord(typed, { typed = it }, isWord, ::add)
     }
-    if (state?.mustSeeNotice == true) Notice(onNoticeSeen)
+    if (state?.isNotSaved == true) NotSaved(onNotSavedSeen) else if (state?.mustSeeNotice == true) Notice(onNoticeSeen)
+}
+
+@Composable
+private fun NotSaved(onSeen: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onSeen,
+        title = { Text("That was not saved", style = MaterialTheme.typography.headlineSmall) },
+        text = { Text("Your phone may be full. Make some space, and then try again.", style = MaterialTheme.typography.bodyLarge) },
+        confirmButton = { DialogButton("OK", onSeen) },
+    )
 }
 
 @Composable
@@ -83,14 +115,7 @@ private fun WordRow(word: String, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun NewWord(onAdd: (String) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val isWord = wordsFrom(text).isNotEmpty()
-    fun add() {
-        if (!isWord) return
-        onAdd(text)
-        text = ""
-    }
+private fun NewWord(text: String, onType: (String) -> Unit, isWord: Boolean, onAdd: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -98,16 +123,16 @@ private fun NewWord(onAdd: (String) -> Unit) {
     ) {
         OutlinedTextField(
             text,
-            { text = it },
+            onType,
             Modifier.weight(1f),
             label = { Text("Word to avoid") },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge,
             shape = MaterialTheme.shapes.medium,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions { add() },
+            keyboardActions = KeyboardActions { if (isWord) onAdd() },
         )
-        if (isWord) SideButton("Add", ::add)
+        if (isWord) SideButton("Add", onAdd)
     }
 }
 

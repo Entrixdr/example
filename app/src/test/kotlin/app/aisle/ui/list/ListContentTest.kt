@@ -81,6 +81,8 @@ class ListContentTest {
         renameShop = { id, name -> heard += "rename $id $name" },
         deleteShop = { heard += "delete shop $it" },
         switchShop = { heard += "switch $it" },
+        moveOn = { heard += "move on $it" },
+        correctShop = { heard += "correct $it" },
         finishTrip = { heard += "finish $it" },
         checkReceipt = { heard += "receipt" },
         openSettings = { heard += "settings" },
@@ -257,6 +259,12 @@ class ListContentTest {
     }
 
     @Test
+    fun `it says so when something could not be saved`() {
+        show(ready().copy(notice = Notice.NotSaved))
+        compose.onNodeWithText("That was not saved. Your phone may be full.").assertIsDisplayed()
+    }
+
+    @Test
     fun `the menu leads to the receipt, settings and the end of the trip`() {
         show(ready())
         for (choice in listOf("Check receipt", "Settings", "Finish trip")) {
@@ -277,6 +285,16 @@ class ListContentTest {
         tap("Rename")
         tap("Add a shop")
         assertHeard("open Shops", "switch 2", "open RenameShop(id=2)", "open AddShop")
+    }
+
+    @Test
+    fun `another shop in the middle of a trip gets one question with two answers and a way out`() {
+        show(ready().copy(sheet = ListSheet.ChangeShop(2)))
+        compose.onNodeWithText("Moving on to Big Barn?").assertIsDisplayed()
+        tap("Yes, moving on")
+        tap("No, I was at Big Barn all along")
+        tap("Stay at Corner Shop")
+        assertHeard("move on 2", "correct 2", "open null")
     }
 
     @Test

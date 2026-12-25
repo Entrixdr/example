@@ -6,6 +6,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.core.MultiBuy
+import app.aisle.core.map.MapSection
+import app.aisle.core.map.StoreMap
+import app.aisle.core.map.StoreMapper
+import app.aisle.core.map.TripTrace
 import app.aisle.core.diet.DietProfile
 import app.aisle.data.RoomShoppingRepository
 import app.aisle.data.RoomStoreMapRepository
@@ -43,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.util.Collections
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -75,12 +80,16 @@ class ListViewModelTest {
     }
 
     /** Patient, so that a slow machine still has the map in time. */
-    private fun open(saved: SavedStateHandle = SavedStateHandle(), storeMap: StoreMapRepository = shelves, patienceMillis: Long = 3_000) =
-        ListViewModel(repo, storeMap, settings, saved, clock = { now }, uptime = { uptime }, patienceMillis = patienceMillis)
-            .also { model ->
-                models += model
-                watching.launch { model.state.collect {} }
-            }
+    private fun open(
+        saved: SavedStateHandle = SavedStateHandle(),
+        storeMap: StoreMapRepository = shelves,
+        patienceMillis: Long = 3_000,
+        buildMap: (List<TripTrace>, Long) -> StoreMap = StoreMapper::build,
+    ) = ListViewModel(repo, storeMap, settings, saved, clock = { now }, uptime = { uptime }, patienceMillis = patienceMillis, buildMap = buildMap)
+        .also { model ->
+            models += model
+            watching.launch { model.state.collect {} }
+        }
 
     private fun ListViewModel.await(what: (ListState.Ready) -> Boolean): ListState.Ready = runBlocking {
         try {
@@ -122,7 +131,11 @@ class ListViewModelTest {
         withTimeout(5_000) { model.state.first { it == ListState.NoShop } }
         model.addFirstShop("  ")
         model.addFirstShop("Corner Shop")
+        model.addFirstShop("Corner Shop")
         assertEquals("Corner Shop", model.await { it.isEmpty }.shop.name)
+        model.type("milk")
+        model.add()
+        assertEquals("a double tap does not make it twice", 1, model.await { it.toGet.size == 1 }.shops.size)
     }
 
     @Test
@@ -157,6 +170,18 @@ class ListViewModelTest {
         assertEquals(setOf("Rice" to 1, "Milk" to 2), ready.toGet.map { it.name to it.quantity }.toSet())
         assertEquals("", model.draft)
         assertEquals(setOf("Mince", "Bread"), model.await { it.suggestions.size == 2 && "Milk" !in it.suggestions }.suggestions.toSet())
+    }
+
+    @Test
+    fun `a suggestion that starts with the number that was typed is one thing`() {
+        shopWith()
+        walk("12 eggs" to 260)
+        val model = open()
+        model.await { it.suggestions.size == 1 }
+        model.type("12 e")
+        assertEquals(listOf("12 eggs"), model.await { it.suggestions.isNotEmpty() }.suggestions)
+        model.addSuggestion("12 eggs")
+        assertEquals("12 eggs" to 1, model.await { it.toGet.size == 1 }.toGet.single().let { it.name to it.quantity })
     }
 
     @Test
@@ -224,6 +249,62 @@ class ListViewModelTest {
         assertEquals(MultiBuy(2, 300), ready.trolley.single().multiBuy)
         assertTrue(ready.trolley.single().priceIsRemembered)
         assertEquals(300L, ready.totals.inCartCents)
+    }
+
+    @Test
+    fun `a single price typed before the offer is kept for the odd ones`() {
+        shopWith("Milk")
+        val model = open()
+        model.tickNamed("Milk")
+        model.changePad { it.digit(2).digit(0).digit(0).toggleOffer().moreForOffer().digit(5).digit(0).digit(0) }
+        model.savePad()
+        val milk = model.await { it.trolley.single().multiBuy != null }.trolley.single()
+        assertEquals(MultiBuy(3, 500) to 200L, milk.multiBuy to milk.priceCents)
+        assertEquals(false, milk.priceIsRemembered)
+    }
+
+    @Test
+    fun `saving one price for something on offer ends the offer`() {
+        shopWith()
+        runBlocking { repo.addItem("Milk", 2, 175, MultiBuy(2, 300)) }
+        val model = open()
+        model.tickNamed("Milk")
+        assertEquals(300L, model.await { it.pad != null }.totals.inCartCents)
+        model.changePad { it.toggleOffer() }
+        model.savePad()
+        val ready = model.await { it.trolley.single().multiBuy == null }
+        assertEquals(175L, ready.trolley.single().priceCents)
+        assertEquals(350L, ready.totals.inCartCents)
+    }
+
+    @Test
+    fun `removing an offer leaves last time's price`() {
+        shopWith()
+        walk("Milk" to 175)
+        addAll("Milk")
+        val model = open()
+        model.tickNamed("Milk")
+        model.changePad { it.toggleOffer().digit(3).digit(0).digit(0) }
+        model.savePad()
+        val milk = model.await { it.trolley.single().multiBuy != null }.trolley.single()
+        model.openPad(milk.id)
+        model.changePad { it.erase() }
+        model.savePad()
+        val after = model.await { it.trolley.single().multiBuy == null }.trolley.single()
+        assertEquals(175L to true, after.priceCents to after.priceIsRemembered)
+    }
+
+    @Test
+    fun `a typed price is kept when the receipt is checked, and the pad is closed`() {
+        shopWith("Milk")
+        val model = open()
+        model.tickNamed("Milk")
+        model.changePad { it.digit(1).digit(3).digit(5) }
+        model.open(ListSheet.FinishTrip)
+        model.checkReceipt()
+        val ready = model.await { it.trolley.single().priceCents == 135L }
+        assertNull(ready.pad)
+        assertNull(ready.sheet)
     }
 
     @Test
@@ -342,6 +423,33 @@ class ListViewModelTest {
     }
 
     @Test
+    fun `a map that cannot be drawn leaves the list in its ordinary order and is logged without names`() {
+        walkPastKrave()
+        addAll("Ice cream", "Krave", "Bananas")
+        ShadowLog.clear()
+        val model = open(buildMap = { _, _ -> throw NoSuchElementException("Krave is nowhere") })
+        assertEquals(listOf("Bananas", "Ice cream", "Krave"), model.await { it.toGet.size == 3 }.names)
+        model.tickNamed("Bananas")
+        addAll("Milk")
+        assertEquals("it goes on after that", listOf("Milk", "Ice cream", "Krave"), model.await { it.toGet.size == 3 && "Milk" in it.names }.names)
+        val logged = ShadowLog.getLogsForTag("Aisle")
+        assertTrue(logged.any { "NoSuchElementException" in it.msg })
+        assertTrue(logged.none { "Krave" in it.msg || it.throwable != null })
+    }
+
+    @Test
+    fun `a map that cannot be used to sort by leaves the list in its ordinary order`() {
+        walkPastKrave()
+        addAll("Ice cream", "Krave", "Bananas")
+        val torn = object : AbstractList<MapSection>() {
+            override val size get() = 1
+            override fun get(index: Int) = error("torn")
+        }
+        val model = open(buildMap = { _, _ -> StoreMap(torn, null, 1) })
+        assertEquals(listOf("Bananas", "Ice cream", "Krave"), model.await { it.toGet.size == 3 }.names)
+    }
+
+    @Test
     fun `each shop has its own map`() {
         walkPastKrave()
         addAll("Ice cream", "Krave", "Bananas")
@@ -435,6 +543,58 @@ class ListViewModelTest {
     }
 
     @Test
+    fun `another shop in the middle of a trip asks first, and moving on ends the trip here`() {
+        shopWith("Milk", "Bread")
+        val (corner, barn) = runBlocking { repo.activeTrip.first()!!.store.id to repo.addStore("Big Barn") }
+        val model = open()
+        model.tickNamed("Milk")
+        model.changePad { it.digit(1).digit(2).digit(0) }
+        model.switchShop(corner)
+        assertNull("this is where they are", model.await { it.sheet == null }.sheet)
+        model.switchShop(barn)
+        assertEquals("Corner Shop", model.await { it.sheet == ListSheet.ChangeShop(barn) }.shop.name)
+        model.moveOn(barn)
+        val there = model.await { it.shop.id == barn && it.notice != null }
+        assertEquals(listOf("Bread"), there.names)
+        assertEquals(Notice.Finished(1, 120), there.notice)
+        assertNull(there.sheet)
+        assertNull(there.pad)
+        assertTrue(there.trolley.isEmpty())
+        assertEquals(listOf("milk"), runBlocking { repo.history(corner).first() }.single().ticks.map { it.itemKey })
+    }
+
+    @Test
+    fun `when the shop was wrong the whole trip goes to the right one`() {
+        shopWith("Milk", "Bread")
+        val (corner, barn) = runBlocking { repo.activeTrip.first()!!.store.id to repo.addStore("Big Barn") }
+        scan("Custard")
+        val model = open()
+        model.await { it.toGet.size == 2 }
+        model.switchShop(barn)
+        model.await { it.sheet == ListSheet.ChangeShop(barn) }
+        model.correctShop(barn)
+        val there = model.await { it.shop.id == barn && it.sheet == null }
+        assertEquals(setOf("Milk", "Bread"), there.names.toSet())
+        assertEquals(0 to 1, runBlocking { shelves.traces(corner).first().size to shelves.traces(barn).first().size })
+    }
+
+    @Test
+    fun `a shop added in the middle of a trip asks the same and stays when the answer is neither`() {
+        shopWith("Milk", "Bread")
+        val model = open()
+        model.tickNamed("Milk")
+        model.addShop("Big Barn")
+        val asked = model.await { it.sheet is ListSheet.ChangeShop }
+        assertEquals("Corner Shop", asked.shop.name)
+        assertEquals(asked.shops.last().id, (asked.sheet as ListSheet.ChangeShop).id)
+        model.open(null)
+        val after = model.await { it.sheet == null }
+        assertEquals("Corner Shop", after.shop.name)
+        assertEquals(listOf("Corner Shop", "Big Barn"), after.shops.map { it.name })
+        assertEquals(listOf("Milk"), after.trolley.map { it.name })
+    }
+
+    @Test
     fun `a half typed item, price and open sheet survive the app being closed`() {
         shopWith("Milk", "Bread")
         val saved = SavedStateHandle()
@@ -452,6 +612,23 @@ class ListViewModelTest {
         first.closePad()
         first.open(ListSheet.FinishTrip)
         assertEquals(ListSheet.FinishTrip, open(saved).await { it.sheet != null }.sheet)
+    }
+
+    private fun mostPages(count: Int) = db.openHelper.writableDatabase.query("PRAGMA max_page_count = $count").use { it.moveToFirst() }
+
+    @Test
+    fun `a full phone is said when something cannot be saved, and the list goes on`() {
+        shopWith("Milk")
+        val model = open()
+        model.await { it.toGet.size == 1 }
+        mostPages(1)
+        model.type("bread " + "x".repeat(50_000))
+        model.add()
+        assertEquals(Notice.NotSaved, model.await { it.notice != null }.notice)
+        mostPages(100_000)
+        model.type("eggs")
+        model.add()
+        assertEquals(setOf("Milk", "Eggs"), model.await { it.toGet.size == 2 }.names.toSet())
     }
 
     @Test

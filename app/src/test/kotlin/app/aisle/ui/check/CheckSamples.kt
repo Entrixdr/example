@@ -161,7 +161,7 @@ internal class FakeProducts : ProductRepository {
         return listed[barcode] ?: ProductResult.NotFound
     }
 
-    override suspend fun swapCandidates(facts: ProductFacts): List<ProductFacts> = alike
+    override suspend fun swapCandidates(facts: ProductFacts, suits: (ProductFacts) -> Boolean): List<ProductFacts> = alike.filter(suits)
 }
 
 internal class FakeSettings(profile: DietProfile = DietProfile()) : SettingsRepository {

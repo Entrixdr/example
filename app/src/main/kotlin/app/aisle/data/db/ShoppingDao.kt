@@ -102,11 +102,9 @@ interface ShoppingDao {
     @Query("SELECT priceCents FROM confirmed_prices WHERE itemId = :itemId AND tripId = :tripId AND storeId = :storeId")
     suspend fun confirmedPrice(itemId: Long, tripId: Long, storeId: Long): Long?
 
-    @Query("SELECT EXISTS (SELECT 1 FROM confirmed_prices WHERE itemId = :itemId AND tripId = :tripId)")
-    suspend fun wasConfirmed(itemId: Long, tripId: Long): Boolean
-
-    @Query("SELECT MAX(confirmedAtMillis) FROM confirmed_prices WHERE itemKey = :key")
-    suspend fun lastConfirmedAt(key: String): Long?
+    /** Of all prices, because a corrected name can move one to another item. */
+    @Query("SELECT MAX(confirmedAtMillis) FROM confirmed_prices")
+    suspend fun lastConfirmedAt(): Long?
 
     @Query("DELETE FROM confirmed_prices WHERE itemId = :itemId AND tripId = :tripId")
     suspend fun deletePrices(itemId: Long, tripId: Long)

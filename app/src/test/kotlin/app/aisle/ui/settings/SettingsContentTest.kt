@@ -1,6 +1,11 @@
 package app.aisle.ui.settings
 
+import android.app.Activity
 import android.app.Application
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +29,10 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.core.diet.Allergen
@@ -60,14 +69,27 @@ class SettingsContentTest {
         compose.setContent { AisleTheme(dark = false) { SettingsContent(settings, actions) } }
     }
 
+    private lateinit var phonesOwnBack: OnBackPressedDispatcher
+    private val page = object : LifecycleOwner {
+        override val lifecycle = LifecycleRegistry(this)
+    }
+    private var isPhoneTurning = false
+
     private fun showDiet(state: DietState) {
         diet = state
+        compose.runOnUiThread { page.lifecycle.currentState = Lifecycle.State.RESUMED }
         compose.setContent {
-            AisleTheme(dark = false) {
-                DietContent(
-                    diet, { heard += "back" }, { allergen, on -> heard += "$allergen $on" }, { diet, on -> heard += "$diet $on" },
-                    { heard += "words $it" }, { heard += "remove $it" }, { heard += "seen" },
-                )
+            phonesOwnBack = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            val activity = object : Activity() {
+                override fun isChangingConfigurations() = isPhoneTurning
+            }
+            CompositionLocalProvider(LocalLifecycleOwner provides page, LocalActivity provides activity) {
+                AisleTheme(dark = false) {
+                    DietContent(
+                        diet, { heard += "back" }, { allergen, on -> heard += "$allergen $on" }, { diet, on -> heard += "$diet $on" },
+                        { heard += "words $it" }, { heard += "remove $it" }, { heard += "seen" }, { heard += "not saved" },
+                    )
+                }
             }
         }
     }
@@ -187,6 +209,62 @@ class SettingsContentTest {
         compose.onNode(hasSetTextAction()).performTextInput("msg")
         compose.onNode(hasSetTextAction()).performImeAction()
         assertHeard("remove palm oil", "words aspartame", "words msg")
+    }
+
+    @Test
+    fun `a word that is still in the field is added when the page is left`() {
+        showDiet(DietState())
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("palm oil")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("msg")
+        compose.runOnIdle { phonesOwnBack.onBackPressed() }
+        compose.waitForIdle()
+        assertHeard("words palm oil", "back", "words msg", "back")
+        compose.onNode(hasSetTextAction()).performTextInput(" , ")
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertHeard("words palm oil", "back", "words msg", "back", "back")
+    }
+
+    private fun leaveAndReturn() {
+        compose.runOnUiThread { page.lifecycle.currentState = Lifecycle.State.CREATED }
+        compose.runOnUiThread { page.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `a word that is still in the field is added when the user goes to another app, not when the phone is turned`() {
+        showDiet(DietState())
+        leaveAndReturn()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("palm oil")
+        isPhoneTurning = true
+        leaveAndReturn()
+        compose.onNodeWithText("palm oil").assertExists()
+        isPhoneTurning = false
+        assertHeard()
+        leaveAndReturn()
+        leaveAndReturn()
+        compose.onNodeWithText("palm oil").assertDoesNotExist()
+        assertHeard("words palm oil")
+    }
+
+    @Test
+    fun `a choice that could not be stored is said`() {
+        showDiet(DietState(isNotSaved = true))
+        compose.onNodeWithText("That was not saved").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        assertHeard("not saved")
+    }
+
+    @Test
+    fun `the first word of all does not leave the page before the notice was seen`() {
+        showDiet(DietState(isNoticeToCome = true))
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("palm oil")
+        compose.onNodeWithContentDescription("Back").performClick()
+        diet = DietState(avoidWords = listOf("palm oil"), mustSeeNotice = true)
+        tap("I understand")
+        diet = DietState(avoidWords = listOf("palm oil"))
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertHeard("words palm oil", "seen", "back")
     }
 
     @Test

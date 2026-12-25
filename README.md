@@ -32,8 +32,8 @@ UK allergens, UK price tags and receipts, £ and €.
 
 About 95,000 UK and Irish products are built in, and text and barcodes are read on the phone. So the app works without signal.
 
-- **Goes over the internet:** the barcode of a product that is neither built in nor looked up before. It is sent to
-  [Open Food Facts](https://world.openfoodfacts.org), at most 15 times a minute. Nothing about you goes with it.
+- **Goes over the internet:** the barcode of a product that is not built in, unless it was found in the last 30 days. It is
+  sent to [Open Food Facts](https://world.openfoodfacts.org), at most 15 times a minute. Nothing about you goes with it.
 - **Stays on the phone:** your list, prices, diet, trips, maps and steps. Pictures are read and then dropped, never saved
   or sent. There are no accounts, no adverts and no usage reports. The app never asks for your location.
 
@@ -45,6 +45,7 @@ About 95,000 UK and Irish products are built in, and text and barcodes are read 
 - Handwritten tags, glare and small print often do not read. You can always type the price.
 - The map is a sketch, not a floor plan. Its shape appears only when separate trips agree with each other. So far it has only been tested
   with simulated walks.
+- The built-in products need about 60 MB of free space. On a phone with less, every barcode you check is looked up over the internet.
 - There is no backup. If you uninstall the app, your data is gone.
 
 ## Build
@@ -72,13 +73,15 @@ Say where the key is with environment variables, or with Gradle properties of th
     export AISLE_KEYSTORE_PASSWORD=...
     export AISLE_KEY_ALIAS=aisle
     export AISLE_KEY_PASSWORD=...
-    ./gradlew :app:assembleRelease -PaisleAbis=arm64-v8a
+    ./gradlew :app:assembleRelease -PaisleAbis=arm64-v8a,armeabi-v7a
 
-The result is `app/build/outputs/apk/release/app-arm64-v8a-release.apk`. It fits phones sold since about 2017, with Android 8
-or later. Use `-PaisleAbis=arm64-v8a,x86_64` to also get one for the emulator, or leave it out for one large file that fits every
-phone. Without a key the build still works, but the result is unsigned and cannot be installed.
+The result is one file, `app/build/outputs/apk/release/app-release.apk`. It fits 32-bit and 64-bit ARM phones, which is nearly
+all of them, with Android 8 or later. With `arm64-v8a` alone it is smaller, but a phone that runs 32-bit Android refuses it. Add
+`x86_64` for the emulator. Without a key the build still works, but the result is unsigned and cannot be installed.
 
 For every new version, raise `versionCode` in `app/build.gradle.kts`. That is also what makes the phone unpack a new product list.
+When a table in `data/db/Entities.kt` changes, also raise the version in `AisleDatabase` and write a migration, or the app cannot
+open the list that is already on the phone.
 
 ## Credits and licences
 

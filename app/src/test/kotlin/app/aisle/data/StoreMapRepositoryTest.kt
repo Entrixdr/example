@@ -114,6 +114,24 @@ class StoreMapRepositoryTest {
     }
 
     @Test
+    fun `what was seen stays with the first store when the user moves on to another`() = runBlocking {
+        val market = shopping.addStore("Market")
+        val corner = shopping.addStore("Corner shop")
+        assertEquals(false, shopping.isTripUnderway())
+        map.sawOnShelf(listOf(SeenProduct("Custard", 200)))
+        assertEquals("a scan is enough", true, shopping.isTripUnderway())
+        map.addSteps(map.startWalk()!!, listOf(point(1)))
+        now += 1_000
+        shopping.moveOn(corner)
+        assertEquals(false, shopping.isTripUnderway())
+        map.scanned(SeenProduct("Crisps", null))
+        assertEquals(listOf(listOf("Custard")), names(market))
+        assertEquals(1, map.walks(market).first().size)
+        assertEquals(listOf(listOf("Crisps")), names(corner))
+        assertEquals(emptyList<Any>(), map.walks(corner).first())
+    }
+
+    @Test
     fun `deleting a store deletes its map even in the middle of a trip there`() = runBlocking {
         val market = shopping.addStore("Market")
         val corner = shopping.addStore("Corner shop")
