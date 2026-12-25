@@ -77,25 +77,19 @@ internal class PlanSolver(private val trips: List<TripEvidence>, private val sec
      */
     private fun settle(trip: TripEvidence, known: BooleanArray): Double {
         trip.useOnly(known)
-        val aligned = onGrid && trip.onGrid
-        val ways = (0 until if (aligned) 4 else 8).map { n ->
-            val from = n * if (aligned) TripEvidence.QUARTER else PI / 4
-            trip.angle = from
-            trip.scale = 1.0
-            trip.fit(x, y, if (aligned) from else null, 4) to trip.state
-        }.sortedBy { it.first }
-        val (least, best) = ways.first()
-        var runnerUp = ways.filter { TripEvidence.apart(it.second.angle, best.angle) > PI / 4 }.minOfOrNull { it.first }
-            ?: Double.MAX_VALUE
-        if (!aligned) {
+        val ways = trip.waysToFit(x, y, onGrid)
+        val best = ways.first()
+        var runnerUp = ways.drop(1).filter { TripEvidence.apart(it.state.angle, best.state.angle) > PI / 4 }
+            .minOfOrNull { it.misfit } ?: Double.MAX_VALUE
+        if (!onGrid || !trip.onGrid) {
             for (turn in listOf(-1, 1, 2)) {
-                trip.state = best
+                trip.state = best.state
                 trip.angle += turn * PI / 3
                 runnerUp = minOf(runnerUp, trip.fit(x, y, null, 0))
             }
         }
-        trip.state = best
-        return runnerUp - least
+        trip.state = best.state
+        return runnerUp - best.misfit
     }
 
     private fun refine(trips: List<TripEvidence>, rounds: Int) {
@@ -151,7 +145,9 @@ internal class PlanSolver(private val trips: List<TripEvidence>, private val sec
             wholeY.copyInto(y)
             place(rest)
             if (rest.size in 2 until FEW) refine(rest, 3)
+            trip.mayTurnGuesses = false
             val margin = settle(trip, known)
+            trip.mayTurnGuesses = true
             val state = trip.state
             val at = trip.laidOver(x, y)
             val found = trip.sections.indices.filter { known[trip.sections[it]] }

@@ -12,11 +12,15 @@ import kotlin.math.sin
  * axes run along the aisles and the slow turning of the motion sensors is taken out.
  */
 internal class TripLine private constructor(
+    val startedAtMillis: Long,
     val stops: List<Stop>,
     val onGrid: Boolean,
     /** From the last stop to the end of the path. */
     val since: Leg,
 ) {
+    /** The same for two copies of one trip, whatever order they are told in. */
+    val key: String by lazy { stops.joinToString(prefix = "$startedAtMillis ") { "${it.sectionId} ${it.x} ${it.y}" } }
+
     class Stop(val sectionId: String, val x: Double, val y: Double, /** To the stop before. */ val leg: Leg)
 
     /**
@@ -51,8 +55,8 @@ internal class TripLine private constructor(
         fun of(trip: WalkedTrip): TripLine? {
             val path = trip.path
                 .filter { abs(it.x) < FARTHEST_METRES && abs(it.y) < FARTHEST_METRES }
-                .sortedBy { it.atMillis }
-            if (path.isEmpty()) return null
+                .sortedWith(compareBy({ it.atMillis }, { it.driftMetres }, { it.x }, { it.y }))
+            if (path.size < 2) return null
             val track = Track(path)
 
             val stops = mutableListOf<Stop>()
@@ -71,7 +75,7 @@ internal class TripLine private constructor(
             }
             val newest = visits.lastOrNull { v -> stops.lastOrNull()?.sectionId == v.sectionId }
             val end = newest?.let { max(from, track.indexAt(it.atMillis)) } ?: from
-            return TripLine(stops, track.onGrid, track.leg(end, path.lastIndex))
+            return TripLine(trip.startedAtMillis, stops, track.onGrid, track.leg(end, path.lastIndex))
         }
     }
 
@@ -122,7 +126,7 @@ internal class TripLine private constructor(
             }
         }
 
-        private fun square(drift: Double) = if (drift.isFinite()) drift * drift else 0.0
+        private fun square(drift: Double) = if (abs(drift) < FARTHEST_METRES) drift * drift else 0.0
 
         /** The last point at or before a time. Between two steps people stand where the first one took them. */
         fun indexAt(millis: Long): Int {

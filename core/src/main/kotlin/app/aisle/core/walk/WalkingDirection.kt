@@ -10,7 +10,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** An angle folded into -180 to 180 degrees, in radians. */
-internal fun foldAngle(angle: Double): Double = atan2(sin(angle), cos(angle))
+internal fun foldAngle(angle: Double): Double = angle - 2 * PI * Math.rint(angle / (2 * PI))
 
 /**
  * Finds which way someone walks from how their phone is turned.

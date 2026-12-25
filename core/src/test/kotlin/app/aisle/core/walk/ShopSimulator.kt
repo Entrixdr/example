@@ -373,6 +373,7 @@ internal class Match(plan: Map<String, Place>, truth: Map<String, Place>) {
     private val straight = errors(plan, truth, 1)
     private val mirrored = errors(plan, truth, -1)
     val errors: List<Double> get() = straight.values.sorted()
+    fun of(id: String) = straight.getValue(id)
     val median = straight.values.sorted().middle()
 
     /** Only a plan that fits much better in a mirror is mirrored; a few sections in one aisle fit both ways. */

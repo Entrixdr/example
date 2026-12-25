@@ -170,8 +170,8 @@ internal object GridPull {
     private const val RATE_STEP = 0.2 * PI / 180
     private const val RATE_STEPS = 35
 
-    private const val CLEAR = 0.5
-    private const val CLEAR_OF_CHANCE = 2.3
+    private const val CLEAR = 0.45
+    private const val CLEAR_OF_CHANCE = 2.0
 
     private const val SMOOTH_MINUTES = 1.5
     private const val HOLD_METRES = 4.0
