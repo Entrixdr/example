@@ -21,7 +21,7 @@ internal class OpenFoodFactsRepository(
     override suspend fun lookup(barcode: String): ProductResult {
         val readings = Barcode.readings(barcode)
         if (readings.any { it.isPrintedInShop }) return ProductResult.PackedInShop
-        val cached = readings.firstNotNullOfOrNull { dao.product(it.cacheKey) }
+        val cached = readings.firstNotNullOfOrNull { stored(it.cacheKey) }
         if (cached != null && cached.isFresh()) return cached.toResult()
         readings.firstNotNullOfOrNull { shipped(it.cacheKey) }?.let {
             return ProductResult.Found(it, BuiltInProducts.AS_OF_MILLIS, fromCache = true)
@@ -30,10 +30,10 @@ internal class OpenFoodFactsRepository(
             when (val fetched = client.product(reading.code)) {
                 is Fetched.Ok -> {
                     val now = clock()
-                    unlessFull { dao.save(fetched.facts.toEntity(reading.cacheKey, now)) }
+                    unlessItFails { dao.save(fetched.facts.toEntity(reading.cacheKey, now)) }
                     return ProductResult.Found(fetched.facts, now, fromCache = false)
                 }
-                Fetched.Missing -> unlessFull { dao.delete(reading.cacheKey) }
+                Fetched.Missing -> unlessItFails { dao.delete(reading.cacheKey) }
                 is Fetched.Failed -> return cached?.toResult() ?: ProductResult.Failed(fetched.reason)
             }
         }
@@ -43,20 +43,22 @@ internal class OpenFoodFactsRepository(
     override suspend fun find(barcode: String): ProductFacts? {
         val readings = Barcode.readings(barcode)
         if (readings.any { it.isPrintedInShop }) return null
-        val cached = readings.firstNotNullOfOrNull { dao.product(it.cacheKey) }
+        val cached = readings.firstNotNullOfOrNull { stored(it.cacheKey) }
         if (cached != null && cached.isFresh()) return cached.toFacts()
         return readings.firstNotNullOfOrNull { shipped(it.cacheKey) } ?: cached?.toFacts()
     }
 
-    private suspend fun shipped(cacheKey: String): ProductFacts? = unlessFull { builtIn.find(cacheKey) }
+    private suspend fun stored(cacheKey: String): ProductEntity? = unlessItFails { dao.product(cacheKey) }
+
+    private suspend fun shipped(cacheKey: String): ProductFacts? = unlessItFails { builtIn.find(cacheKey) }
 
     private fun ProductEntity.isFresh() = clock() - fetchedAtMillis in 0 until FRESH_MILLIS
 
     override suspend fun swapCandidates(facts: ProductFacts, suits: (ProductFacts) -> Boolean): List<ProductFacts> {
         val tags = usefulCategories(facts.categoryTags)
         val self = facts.barcode?.let(Barcode::readings).orEmpty().map { it.cacheKey }
-        val cached = dao.sharing(tags, except = self, limit = MAX_SWAPS).map { it.toFacts() }
-        val shipped = unlessFull { builtIn.similarTo(facts.copy(categoryTags = tags), MOST_LOOKED_AT) }.orEmpty()
+        val cached = unlessItFails { dao.sharing(tags, except = self, limit = MAX_SWAPS) }.orEmpty().map { it.toFacts() }
+        val shipped = unlessItFails { builtIn.similarTo(facts.copy(categoryTags = tags), MOST_LOOKED_AT) }.orEmpty()
         return withContext(Dispatchers.Default) {
             val found = mutableListOf<ProductFacts>()
             (cached + shipped)
@@ -79,8 +81,8 @@ internal class OpenFoodFactsRepository(
     }
 }
 
-/** A full phone can neither unpack the built-in list nor keep what was looked up. The answer does not have to wait for that. */
-private suspend fun <T : Any> unlessFull(work: suspend () -> T?): T? = try {
+/** On a full phone, or when what it stored is damaged, there can still be an answer from somewhere else. */
+private suspend fun <T : Any> unlessItFails(work: suspend () -> T?): T? = try {
     work()
 } catch (e: IOException) {
     null.also { Log.w("Aisle", "The products on the phone could not be used", e) }

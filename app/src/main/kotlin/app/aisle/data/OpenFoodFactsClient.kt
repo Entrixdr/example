@@ -8,6 +8,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -27,30 +28,28 @@ internal sealed interface Fetched {
 
 /** Asks Open Food Facts for one product at a time. A request holds a barcode and nothing about the user. */
 internal class OpenFoodFactsClient(
-    private val http: OkHttpClient,
+    http: OkHttpClient,
     private val baseUrl: HttpUrl,
     private val userAgent: String,
     clock: () -> Long,
 ) {
     private val throttle = Throttle(limit = 15, clock)
+    private val http = http.newBuilder().addNetworkInterceptor(throttle).build()
 
     suspend fun product(code: String): Fetched {
-        var permit = throttle.acquire() ?: return Fetched.Failed(FailReason.BUSY)
+        if (throttle.isFull) return Fetched.Failed(FailReason.BUSY)
         val url = baseUrl.newBuilder().addPathSegments("api/v2/product/$code.json")
             .addQueryParameter("fields", OpenFoodFactsJson.FIELDS).build()
         val request = Request.Builder().url(url).header("User-Agent", userAgent).build()
         val (status, body) = try {
             http.newCall(request).await()
+        } catch (_: LimitReached) {
+            return Fetched.Failed(FailReason.BUSY)
         } catch (first: IOException) {
-            if (first.isNoConnection) {
-                throttle.giveBack(permit)
-                return Fetched.Failed(FailReason.OFFLINE)
-            }
-            permit = throttle.acquire() ?: return Fetched.Failed(FailReason.OFFLINE)
+            if (first.isNoConnection || throttle.isFull) return Fetched.Failed(FailReason.OFFLINE)
             try {
                 http.newCall(request).await()
-            } catch (second: IOException) {
-                if (second.isNoConnection) throttle.giveBack(permit)
+            } catch (_: IOException) {
                 return Fetched.Failed(FailReason.OFFLINE)
             }
         }
@@ -74,7 +73,7 @@ internal class OpenFoodFactsClient(
     }
 }
 
-/** Without a connection nothing is asked, so it does not count towards the limit and trying again at once is no use. */
+/** Trying again at once is no use then. */
 private val IOException.isNoConnection: Boolean
     get() = this is UnknownHostException || this is ConnectException || this is NoRouteToHostException
 
@@ -98,23 +97,36 @@ private suspend fun Call.await(): Pair<Int, String> = suspendCancellableCoroutin
     )
 }
 
-/** Allows [limit] calls in any minute. */
-internal class Throttle(private val limit: Int, private val clock: () -> Long) {
-    private val calls = ArrayDeque<Long>()
+private class LimitReached : IOException()
 
-    /** A permit for one call, or null when there is none left. */
-    @Synchronized
-    fun acquire(): Long? {
-        val now = clock()
-        calls.removeAll { now - it !in 0 until 60_000 }
-        if (calls.size >= limit) return null
-        calls.addLast(now)
-        return now
+/**
+ * Lets [limit] requests reach the server in any minute. As a network interceptor it sees exactly what goes over a
+ * connection: what OkHttp sends again or sends on counts again, and what found no connection does not count.
+ */
+private class Throttle(private val limit: Int, private val clock: () -> Long) : Interceptor {
+    private class Sent(var answeredAt: Long? = null)
+
+    private val sent = ArrayDeque<Sent>()
+
+    /** The server need not even be bothered with a connection then. */
+    @get:Synchronized
+    val isFull: Boolean
+        get() {
+            val now = clock()
+            sent.removeAll { request -> request.answeredAt?.let { now - it !in 0 until 60_000 } ?: false }
+            return sent.size >= limit
+        }
+
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = take() ?: throw LimitReached()
+        try {
+            return chain.proceed(chain.request())
+        } finally {
+            // Only now is it certain that the request is there. On a slow connection that can be seconds after it was sent.
+            synchronized(this) { request.answeredAt = clock() }
+        }
     }
 
-    /** For a call that was not made after all. */
     @Synchronized
-    fun giveBack(permit: Long) {
-        calls.remove(permit)
-    }
+    private fun take(): Sent? = if (isFull) null else Sent().also(sent::addLast)
 }

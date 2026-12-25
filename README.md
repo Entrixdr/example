@@ -45,6 +45,7 @@ About 95,000 UK and Irish products are built in, and text and barcodes are read 
 - Handwritten tags, glare and small print often do not read. You can always type the price.
 - The map is a sketch, not a floor plan. Its shape appears only when separate trips agree with each other. So far it has only been tested
   with simulated walks.
+- The built-in products need about 60 MB of free space. On a phone with less, every barcode you check is looked up over the internet.
 - There is no backup. If you uninstall the app, your data is gone.
 
 ## Build

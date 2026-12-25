@@ -3,9 +3,11 @@ package app.aisle.data.builtin
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.util.Log
 import app.aisle.core.diet.FactsSource
 import app.aisle.core.diet.Nutrition
 import app.aisle.core.diet.ProductFacts
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +33,7 @@ class BuiltInProducts(
 
     private val mutex = Mutex()
     private var database: SQLiteDatabase? = null
+    private val target = File(directory, "products-$version.db")
 
     suspend fun find(barcode: String): ProductFacts? {
         val code = barcode.toLongOrNull() ?: return null
@@ -56,17 +59,35 @@ class BuiltInProducts(
         return found.values.toList()
     }
 
+    /** When the unpacked list turns out to be damaged, it is unpacked again. */
     private suspend fun <T> query(sql: String, args: Array<String>, read: (Cursor) -> T): List<T> =
         withContext(Dispatchers.IO) {
-            database().rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
+            fun ask(list: SQLiteDatabase) = list.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
+            var list: SQLiteDatabase? = null
+            try {
+                ask(database().also { list = it })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                Log.w("Aisle", "The product list is unpacked again", e)
+                discard(list)
+                ask(database())
+            }
         }
 
     private suspend fun database(): SQLiteDatabase = mutex.withLock {
         database ?: SQLiteDatabase.openDatabase(unpacked().path, null, SQLiteDatabase.OPEN_READONLY).also { database = it }
     }
 
+    private suspend fun discard(damaged: SQLiteDatabase?) = mutex.withLock {
+        // Another search may have done it already.
+        if (database !== damaged) return@withLock
+        database?.close()
+        database = null
+        target.delete()
+    }
+
     private fun unpacked(): File {
-        val target = File(directory, "products-$version.db")
         if (target.exists()) return target
         directory.mkdirs()
         directory.listFiles { f -> f.name.startsWith("products-") }?.forEach { it.delete() }
