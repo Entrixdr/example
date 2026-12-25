@@ -5,6 +5,7 @@ import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
 import app.aisle.core.PackSize
+import app.aisle.core.SizeUnit
 import app.aisle.core.UnitPrice
 import kotlin.math.abs
 import kotlin.math.max
@@ -43,7 +44,11 @@ private class Candidate(val tag: ShelfTag, val amount: Amount, val read: Interpr
     val place get() = amount.place
 }
 
-private val uncertainForms = setOf(PriceForm.BARE, PriceForm.WHOLE)
+private val uncertainForms = setOf(PriceForm.BARE, PriceForm.WHOLE, PriceForm.UNSIGNED)
+
+/** Print this much smaller than the price is not another price, unless a word says so. */
+private const val SMALL_PRINT = 0.55
+private val cutOffNumber = Regex("[$€£S]?[\\d.,]{2,5}")
 
 private fun onOneLevel(a: Amount, b: Amount) = abs(a.place.centerY - b.place.centerY) < max(a.height, b.height) * 0.6
 
@@ -89,38 +94,69 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
 
     private fun isPlausibleOffer(offer: Amount, full: Long) = offer.cents < full && offer.cents * 3 >= full
 
-    /** Prices that already belong to a tag. */
+    /** Prices that already belong to a tag, and all words of those tags. */
     private val settled = mutableSetOf<Amount>()
+    private val taken = mutableSetOf<Word>()
+
+    private fun Region.has(words: List<Word>) = words.all { it !in taken && holds(it.place) }
 
     fun read(): List<ShelfTag> {
         val out = mutableListOf<Candidate>()
         val claimed = mutableListOf<Place>()
         var typicalHeight = 0.0
-        var waiting = amounts.prices.let { it - inLists(it) - differences(it) }
+        var waiting = amounts.prices.let { it - inLists(it) - differences(it) - besideUnreadable(it) }
         // Smaller prices near a larger one are read as part of its tag first; those no tag claimed get their own turn.
         while (waiting.isNotEmpty()) {
             // Three prices can each lead the next; the tallest then goes first, so that every pass settles at least one.
             val leading = waiting.filter { a -> waiting.none { b -> leads(b, a) } }.ifEmpty { listOf(waiting.maxBy { it.height }) }
             if (typicalHeight == 0.0) typicalHeight = leading.filter { it.form !in uncertainForms }.map { it.height }.median()
             val anchors = leading.map { Anchor(it.place, it) }
-            val taken = mutableSetOf<Amount>()
+            val done = mutableSetOf<Amount>()
+            val doneWords = mutableSetOf<Word>()
             TagRegions(page) { score(it) }.split(anchors + cutOffNumbers(anchors), claimed.toList()) { regions ->
                 val places = mutableListOf<Place>()
                 for (region in regions) {
                     val read = interpret(region) ?: continue
                     places += read.words.map { it.place }
-                    taken += waiting.filter { a -> a.words.any { it in read.words } }
-                    toTag(region, read, typicalHeight)?.let { out += Candidate(it, region.anchor.amount!!, read) }
+                    done += waiting.filter { a -> a.words.any { it in read.words } }
+                    val tag = toTag(region, read, typicalHeight)
+                    done += waiting.filter { a -> isSmallPrintUnder(a, region.anchor.amount!!) }
+                    if (tag == null) done += waiting.filter { a -> isLeftover(a, region) }
+                    else {
+                        out += Candidate(tag, region.anchor.amount!!, read)
+                        doneWords += read.words
+                    }
                 }
                 claimed += places
-                settled += taken
+                settled += done
                 places
             }
+            taken += doneWords
             // The same price again in small print is the same tag, even when the split left it on the wrong side.
             waiting = waiting.filter { a -> a !in settled && a !in leading && leading.none { it.cents == a.cents && leads(it, a) } }
         }
         return withoutLooseOffers(out)
     }
+
+    /** A much smaller number right under the price is a unit price or a saving whose words could not be read. */
+    private fun isSmallPrintUnder(a: Amount, main: Amount) = a.height < main.height * 0.7 && a.place.overlapX(main.place) > 0 &&
+        a.place.top - main.place.bottom in -main.height * 0.3..main.height * 0.8
+
+    /** With the large price unreadable, "$1.43" below it is a unit price or a saving and must not take its place. */
+    private fun isLeftover(a: Amount, refused: Region): Boolean {
+        val main = refused.anchor.amount!!
+        return a !== main && a.height < main.height * 0.8 && refused.holds(a.words) &&
+            (main.hasSign || main.form == PriceForm.UNSIGNED || a.form in uncertainForms || a.form == PriceForm.SIGNED)
+    }
+
+    /** The same for a price that is not even a number any more, such as "$7.4g0". */
+    private fun besideUnreadable(prices: List<Amount>): Set<Amount> = prices.filter { a ->
+        amounts.unreadable.any { w ->
+            val h = w.place.height
+            h >= a.height * 1.05 && abs(w.place.centerX - a.place.centerX) < 1.5 * h + w.place.width / 2 &&
+                a.place.centerY - w.place.centerY in -1.5 * h..1.6 * h
+        }
+    }.toSet()
 
     /**
      * A lower price with no words of its own right beside another price is an offer on that same item, usually one that
@@ -179,16 +215,15 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
 
     /** Large numbers that lost digits to the photo's edge or a neighbour: no price, but proof of another tag. */
     private fun cutOffNumbers(anchors: List<Anchor>): List<Anchor> {
-        val taken = amounts.prices.flatMap { it.words }.toSet()
         return page.words.filter { w ->
-            w !in taken && w.digits >= 1 && Regex("[$€£S]?[\\d.,]{2,5}").matches(w.upper) && anchors.any {
+            !amounts.explains(w) && w.digits >= 1 && cutOffNumber.matches(w.upper) && anchors.any {
                 w.place.height > it.height * 0.75 && abs(w.place.centerY - it.place.centerY) < it.height
             }
         }.map { Anchor(it.place, null) }
     }
 
     private fun score(region: Region): Double {
-        val read = interpret(region) ?: return names.read(region).let { if (it.text.isEmpty()) 0.0 else 1.5 }
+        val read = interpret(region) ?: return names.read(region, taken).let { if (it.text.isEmpty()) 0.0 else 1.5 }
         val leftOut = partOf.count { (part, leader) -> leader === region.anchor.amount && !region.holds(part.words) }
         return -5.0 * leftOut + (if (read.verified) 6.0 else 0.0) - (if (read.contradicted) 1.0 else 0.0) + read.parts - 4.0 * read.rivals
     }
@@ -201,8 +236,9 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         if (atEdge && !read.verified) return null
         val smallPrint = amount.height < typicalHeight * 0.45
         val needed = if (amount.form == PriceForm.WHOLE && amount.words.any { '£' in it.text }) 1 else 2
-        if (amount.form in uncertainForms && !read.verified && read.parts < needed) return null
-        if (read.parts == 0 && smallPrint) return null
+        val needsProof = amounts.isBritish && (amount.form == PriceForm.UNSIGNED || amount.form == PriceForm.BARE)
+        if (amount.form in uncertainForms && !read.verified && (needsProof || read.parts < needed)) return null
+        if (read.parts == 0 && (smallPrint || amount.form == PriceForm.CENTS && amount.height < typicalHeight * 0.75)) return null
         val nearEdge = amount.box.left < margin * 0.6 || amount.box.right > page.frame.width - margin * 0.6
         val good = read.certain && !read.contradicted && (read.verified || !nearEdge && !smallPrint)
         return ShelfTag(
@@ -217,15 +253,32 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         )
     }
 
+    /** What stands level with one price. The splits of a row differ only in where the tag begins and ends sideways. */
+    private inner class Level(region: Region) {
+        private fun <T> List<T>.level(region: Region, words: (T) -> List<Word>) = filter { item -> words(item).all { it.place.centerY in region.top..region.bottom } }
+        val prices = amounts.prices.level(region) { it.words }
+        val sizes = amounts.sizes.level(region) { it.words }
+        val unitPrices = amounts.unitPrices.level(region) { it.words }
+        val saves = amounts.saves.level(region) { it.words }
+    }
+
+    private val levels = HashMap<Anchor, Level>()
+
     private fun interpret(region: Region): Interpretation? {
         val main = region.anchor.amount ?: return null
-        val (others, far) = amounts.prices.filter { it !== main && it !in settled && region.holds(it.words) && (partOf[it] === main || it.height <= main.height * 1.15) }
+        val level = levels.getOrPut(region.anchor) { Level(region) }
+        val (near, far) = level.prices.filter { it !== main && it !in settled && region.has(it.words) && (partOf[it] === main || it.height <= main.height * 1.15) }
             .partition { partOf[it] === main || abs(it.place.centerX - main.place.centerX) < main.height * 3.2 }
-        val sizes = amounts.sizes.filter { region.holds(it.words) }
-        val units = amounts.unitPrices.filter { region.holds(it.words) }
-        val saves = amounts.saves.filter { region.holds(it.words) }
+        val sizes = level.sizes.filter { region.has(it.words) }
+        val (repeats, units) = level.unitPrices.filter { region.has(it.words) }.partition { it.perItem }
+        val saves = level.saves.filter { region.has(it.words) }
+        val name = names.read(region, taken, sizes)
+        // "19.00" in small print is 19.0¢ with its sign read as a digit.
+        val inCents = near.filter { it.height < main.height * 0.65 && it.form == PriceForm.POINT && !it.hasSign && partOf[it] !== main }
+            .firstNotNullOfOrNull { a -> unitPriceIn(a, main.cents, sizes) }
+        val unreadable = near.filter { it.form == PriceForm.UNSIGNED && amounts.isBritish }
+        val others = near - unreadable.toSet() - setOfNotNull(inCents?.unlabelled)
         val labels = labelled(region, others + main)
-        val name = names.read(region, sizes)
 
         val all = listOf(main) + others.filter { it.form != PriceForm.LOOSE }
         val singles = all.filter { it.multiBuy == null }
@@ -239,17 +292,20 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val confirmed = listOfNotNull(roles.price, roles.member, roles.regular)
         val sizeCheck = if (main.form == PriceForm.LOOSE) amounts.unitPrices.first { u -> main.words.any { it in u.words } }.printed!!
             .let { SizeCheck(PackSize(1.0, it.unit), it, agrees = true, contradicts = false) }
-        else check(confirmed.map { it.cents }, sizes + listOfNotNull(name.size), units, others)
+        else inCents ?: check(confirmed.map { it.cents }, sizes + listOfNotNull(name.size), units, others)
+        // An unexplained number under the price is most likely its unit price. If the size does not fit it, the size is wrong.
+        val size = sizeCheck.size.takeIf { sizeCheck.agrees || units.isNotEmpty() || others.none { labels.isEmpty() && isSmallPrintUnder(it, main) } }
         val saveCheck = roles.regular != null && saves.any { roles.regular.cents - it.cents == (roles.member ?: roles.price).cents }
 
-        val verified = sizeCheck.agrees || saveCheck
-        val parts = listOf(name.text.isNotEmpty(), sizeCheck.size != null, units.isNotEmpty() || sizeCheck.unitPrice != null).count { it } +
+        val repeated = repeats.mapNotNull { it.printed?.cents?.toLong() }
+        val verified = sizeCheck.agrees || saveCheck || confirmed.any { it.cents in repeated }
+        val parts = listOf(name.text.isNotEmpty(), size != null, units.isNotEmpty() || sizeCheck.unitPrice != null).count { it } +
             (if (labels.values.any { it != null } || saves.isNotEmpty() || others.any { it.cents == main.cents }) 1 else 0)
         val formOk = confirmed.all { amount ->
             when (amount.form) {
                 PriceForm.POINT, PriceForm.CENTS -> parts >= 1
                 PriceForm.RAISED, PriceForm.SIGNED -> parts >= 2
-                PriceForm.WHOLE, PriceForm.BARE, PriceForm.LOOSE -> false
+                PriceForm.WHOLE, PriceForm.BARE, PriceForm.UNSIGNED, PriceForm.LOOSE -> false
             }
         }
         val used = (listOf(main) + listOfNotNull(roles.price, roles.member, roles.regular, offered, sizeCheck.unlabelled)).flatMap { it.words } + name.words +
@@ -258,12 +314,12 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             priceCents = roles.price.cents,
             memberCents = roles.member?.cents,
             multiBuy = multiBuy,
-            size = sizeCheck.size,
+            size = size,
             unitPrice = sizeCheck.unitPrice,
             name = name.text,
             verified = verified,
-            contradicted = sizeCheck.contradicts && !saveCheck,
-            certain = roles.clear && main.form != PriceForm.LOOSE && (verified || formOk) && (offered == null || needsCard || multiBuy != null),
+            contradicted = sizeCheck.contradicts && !saveCheck || repeated.isNotEmpty() && confirmed.none { it.cents in repeated },
+            certain = roles.clear && unreadable.isEmpty() && main.form != PriceForm.LOOSE && (verified || formOk) && (offered == null || needsCard || multiBuy != null),
             parts = parts,
             rivals = rivalSizes(sizes) + rivals(units.map { it.place }) + far.size + (if (hasColumnBeyond(region)) 1 else 0),
             loneMember = roles.price === roles.member,
@@ -279,7 +335,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     /** Four or more left-aligned lines that start right of the price are the next tag, even if its own price is hidden. */
     private fun hasColumnBeyond(region: Region): Boolean {
         val h = region.anchor.height
-        val starts = page.phrases.filter { it.place.left > region.anchor.place.right && region.holds(it.words.first().place) }.map { it.place.left }
+        val starts = page.band(region.top, region.bottom).phrases.filter { it.place.left > region.anchor.place.right && region.holds(it.words.first().place) }.map { it.place.left }
         return starts.any { a -> starts.count { b -> abs(a - b) < h * 0.2 } >= 4 }
     }
 
@@ -300,7 +356,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     )
 
     private fun labelled(region: Region, prices: List<Amount>): Map<LabelReading, Amount?> =
-        amounts.labels.filter { region.holds(it.words) || it.line.any { w -> prices.any { p -> w in p.words } } }.associateWith { label ->
+        amounts.labels.filter { region.has(it.words) || it.line.any { w -> prices.any { p -> w in p.words } } }.associateWith { label ->
             prices.firstOrNull { p -> p.words.any { it in label.line } } ?: prices.minByOrNull { p ->
                 val beside = p.place.overlapY(label.place) > 0 && label.place.right <= p.place.left + p.height * 0.3
                 val above = label.place.centerY < p.place.centerY
@@ -319,7 +375,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val sale = with(Label.SALE)
         val regular = with(Label.REGULAR)
         val plain = others.filter { it !== member && it !== sale && it !== regular && it.cents != main.cents && it.cents > main.cents }
-            .filter { it.form != PriceForm.WHOLE }.maxByOrNull { it.height }
+            .filter { it.form != PriceForm.WHOLE && (it.height > main.height * SMALL_PRINT || labels.isNotEmpty() || saves.isNotEmpty()) }.maxByOrNull { it.height }
         if (member != null) {
             val anyone = sale?.takeIf { it !== member } ?: plain ?: regular?.takeIf { it !== member } ?: main.takeIf { it !== member }
                 ?: return Roles(member, member, null, clear = false)
@@ -344,6 +400,13 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val unlabelled: Amount? = null,
     )
 
+    private fun unitPriceIn(small: Amount, cents: Long, sizes: List<SizeReading>): SizeCheck? {
+        val size = sizes.firstNotNullOfOrNull { it.printed } ?: return null
+        val implied = UnitPrice(small.cents / 10 / 10.0, size.unit)
+        return SizeCheck(size, implied, agrees = true, contradicts = false, unlabelled = small)
+            .takeIf { agrees(cents, size, implied, tolerance = 0.012, slackCents = 0.1) }
+    }
+
     private fun check(prices: List<Long>, sizes: List<SizeReading>, units: List<UnitReading>, others: List<Amount>): SizeCheck {
         for (cents in prices) for (unit in units) for (size in sizes) {
             val s = size.printed ?: continue
@@ -351,14 +414,17 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             if (agrees(cents, s, u)) return SizeCheck(matchDimension(s, u), u, agrees = true, contradicts = false)
         }
         // A reading with a restored point or a dropped case count needs a much closer match to count.
-        fun close(cents: Long, s: PackSize, u: UnitPrice) = agrees(cents, s, u, tolerance = 0.006, slackCents = 0.0)
         for (cents in prices) for (unit in units) for (size in sizes) {
-            val plainSizes = listOfNotNull(size.printed, size.afterDash)
-            val pairs = plainSizes.flatMap { s -> (listOfNotNull(unit.printed) + unit.shifted).map { s to it } } +
-                size.shifted.flatMap { s -> listOfNotNull(unit.printed).map { s to it } }
-            pairs.firstOrNull { (s, u) -> close(cents, s, u) }?.let { (s, u) ->
-                return SizeCheck(matchDimension(s, u), u, agrees = true, contradicts = false)
-            }
+            val sizeReadings = listOfNotNull(size.printed, size.afterDash).map { it to 0 } + size.shifted.map { it to 1 }
+            val unitReadings = listOfNotNull(unit.printed).map { it to 0 } + unit.shifted.map { it to if (it in unit.usual) 1 else 3 }
+            val fitting = sizeReadings.flatMap { s -> unitReadings.map { u -> Triple(s.first, u.first, s.second + u.second) } }
+                .filter { (s, u) -> agrees(cents, s, u, tolerance = 0.006, slackCents = 0.0) }
+            val fewest = fitting.minOfOrNull { it.third } ?: continue
+            val likely = fitting.filter { it.third == fewest }
+            val amounts = likely.map { it.first.baseAmount }
+            // "85 OZ" at "9.00" may be 85 oz at 9.0¢ or .85 oz at $9.00. The price is right either way, the size is anyone's guess.
+            if (fewest >= 3 || amounts.max() > amounts.min() * 1.01) return SizeCheck(null, null, agrees = true, contradicts = false)
+            return likely.first().let { (s, u) -> SizeCheck(matchDimension(s, u), u, agrees = true, contradicts = false) }
         }
         val size = sizes.firstOrNull { s -> s.printed != null && units.any { u -> u.printed != null && matchDimension(s.printed, u.printed) != null } }?.printed
             ?: sizes.mapNotNull { it.printed }.let { all -> all.firstOrNull { it.dimension != Dimension.COUNT } ?: all.firstOrNull() }
@@ -373,8 +439,9 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             }
         }
         if (size != null && unit == null) {
+            val per = if (size.unit == SizeUnit.G || size.unit == SizeUnit.ML) 100.0 else 1.0
             for (cents in prices) for (perUnit in units.mapNotNull { it.centsPerUnknownUnit }) {
-                val implied = UnitPrice(perUnit, size.unit)
+                val implied = UnitPrice(perUnit, size.unit, per)
                 if (agrees(cents, size, implied)) return SizeCheck(size, implied, agrees = true, contradicts = false)
             }
         }

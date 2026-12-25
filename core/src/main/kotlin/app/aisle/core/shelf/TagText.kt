@@ -46,6 +46,15 @@ internal class TagPage(val frame: OcrFrame) {
     val words: List<Word> = lines.flatten()
     val phrases: List<Phrase> = lines.flatMap(::phrasesOf)
 
+    /** What stands level with a row of prices. */
+    class Band(val lines: List<List<Word>>, val phrases: List<Phrase>)
+
+    private val bands = HashMap<Pair<Double, Double>, Band>()
+
+    fun band(top: Double, bottom: Double): Band = bands.getOrPut(top to bottom) {
+        Band(lines.filter { line -> line.any { it.place.centerY in top..bottom } }, phrases.filter { p -> p.words.any { it.place.centerY in top..bottom } })
+    }
+
     private fun wordsOf(line: OcrLine, number: Int): List<Word> =
         (line.words.ifEmpty { splitEvenly(line) })
             .filter { it.text.isNotBlank() && !isVertical(it) }
@@ -63,7 +72,7 @@ internal class TagPage(val frame: OcrFrame) {
 
     private fun splitEvenly(line: OcrLine): List<OcrWord> {
         val perChar = line.box.width.toDouble() / max(1, line.text.length)
-        return Regex("\\S+").findAll(line.text).map { m ->
+        return wordPattern.findAll(line.text).map { m ->
             val left = line.box.left + (m.range.first * perChar).toInt()
             val right = line.box.left + ((m.range.last + 1) * perChar).toInt()
             OcrWord(m.value, OcrBox(left, line.box.top, right, line.box.bottom))
@@ -83,16 +92,22 @@ internal class TagPage(val frame: OcrFrame) {
     }
 
     private companion object {
+        private val wordPattern = Regex("\\S+")
         fun shelfSlope(lines: List<OcrLine>): Double {
             val slopes = lines.mapNotNull { line ->
                 val first = line.words.minByOrNull { it.box.left }?.box ?: return@mapNotNull null
                 val last = line.words.maxByOrNull { it.box.left }?.box ?: return@mapNotNull null
-                val run = last.centerX - first.centerX
-                if (run < 3 * line.words.map { it.box.height.toDouble() }.median()) return@mapNotNull null
-                // Baselines: word heights differ within a line, bottoms mostly do not.
-                (last.bottom - first.bottom).toDouble() / run
-            }
-            return slopes.median().coerceIn(-0.25, 0.25)
+                if (last.centerX - first.centerX < 3 * line.words.map { it.box.height.toDouble() }.median()) return@mapNotNull null
+                // Baselines: word heights differ within a line, bottoms mostly do not. The box around a tilted word
+                // reaches lowest at the word's lower end.
+                val run = if (last.bottom > first.bottom) last.right - first.right else last.left - first.left
+                if (run <= 0) null else Slope((last.bottom - first.bottom).toDouble() / run, run)
+            }.sortedBy { it.value }
+            // Long lines count for more: a pixel of rounding matters less on them.
+            var left = slopes.sumOf { it.run } / 2
+            return (slopes.firstOrNull { left -= it.run; left < 0 }?.value ?: 0.0).coerceIn(-0.25, 0.25)
         }
+
+        class Slope(val value: Double, val run: Int)
     }
 }

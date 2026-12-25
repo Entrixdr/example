@@ -20,5 +20,9 @@ The photos were contributed to Open Prices:
 - `counted`: false for tags that are cut off, unreadable to a person, or not listed in Open Prices.
   Missing those is not an error. Reading one wrongly still is.
 
-Photos with `_uk` in the name were taken in the UK. `tag_uk63756_0` is part of a till receipt with
+Photos with `_uk` in the name were taken in the UK, as were `tag_12376_0` and `tag_12710_0`. `tag_uk63756_0` is part of a till receipt with
 nothing but product lines, kept to check that a receipt gives no shelf tags.
+
+`tags/other/` holds the same kind of file for some of the same photos, read by a different recognizer
+that makes other mistakes (words run together, signs read as digits). Prices there are often unreadable;
+the point is that nothing wrong is ever reported as certain.

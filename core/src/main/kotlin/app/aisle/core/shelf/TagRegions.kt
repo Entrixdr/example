@@ -35,8 +35,21 @@ internal class TagRegions(private val page: TagPage, private val score: (Region)
         val claimed = walls.toMutableList()
         val rows = rowsOf(anchors).sortedByDescending { row -> row.map { it.height }.median() }
         for (row in rows) {
-            claimed += onRow(splitRow(row, claimed + rows.filter { it !== row }.flatten().map { it.place }))
+            val walled = claimed + rows.filter { it !== row }.flatten().map { it.place }
+            for (part in betweenWalls(row, walled)) claimed += onRow(splitRow(part, walled))
         }
+    }
+
+    /** Neighbours with another tag between them do not share a gap. */
+    private fun betweenWalls(row: List<Anchor>, walls: List<Place>): List<List<Anchor>> {
+        val parts = mutableListOf(mutableListOf(row.first()))
+        for ((a, b) in row.zipWithNext()) {
+            val h = max(a.height, b.height)
+            val level = min(a.place.centerY, b.place.centerY) - h..max(a.place.centerY, b.place.centerY) + h
+            if (walls.any { it.centerY in level && it.left >= a.place.right && it.right <= b.place.left }) parts += mutableListOf<Anchor>()
+            parts.last() += b
+        }
+        return parts
     }
 
     private fun rowsOf(anchors: List<Anchor>): List<List<Anchor>> {
@@ -105,11 +118,11 @@ internal class TagRegions(private val page: TagPage, private val score: (Region)
                 (p.place.left - shift) to (p.place.right - shift)
             }.filter { it.second > from && it.first < to }
             val edges = (spans.flatMap { listOf(it.first, it.second) }.filter { it > from && it < to } + from + to).distinct().sorted()
-            edges.zipWithNext { a, b ->
+            edges.zipWithNext().filter { (a, b) -> b - a > height * 0.12 }.map { (a, b) ->
                 val middle = (a + b) / 2
                 Cut(middle, lean, level, b - a, spans.count { it.first < middle && it.second > middle })
             }
-        }.filter { it.width > height * 0.12 }
+        }
         val kept = mutableListOf<Cut>()
         for (cut in found.sortedByDescending { min(it.width / height, 2.0) - it.crossed * 3 - abs(it.lean) }) {
             if (kept.size >= MAX_CUTS) break
