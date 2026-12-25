@@ -230,6 +230,11 @@ class ShelfContentTest {
         ShelfState(ShelfMode.PHOTO, help = null, photo = ShelfPhoto(ImageBitmap(1200, 1000), PhotoStatus.FAILED)), "photo", hasContentDescription("Photo of the shelf"),
     )
 
+    @Test fun `labels that cannot be read are said on the picture too`() {
+        show(live().copy(resultsAreOld = true, outlines = emptyList(), help = ShelfHelp.TRY_PHOTO))
+        compose.onNodeWithText("Can’t read these labels. Try a photo").assertIsDisplayed()
+    }
+
     @Test fun `nothing read yet says what helps`() {
         show(ShelfState())
         compose.onNodeWithText("Move closer, about 30 cm from the labels", substring = true).assertIsDisplayed()

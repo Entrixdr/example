@@ -160,7 +160,7 @@ private fun Picture(state: ShelfState, actions: ShelfActions, camera: CameraCont
 
 private val ShelfHelp.inShort get() = when (this) {
     ShelfHelp.MOVE_CLOSER -> "Move closer, about 30 cm from the labels"
-    ShelfHelp.TRY_PHOTO -> "Can't read these labels. Try a photo"
+    ShelfHelp.TRY_PHOTO -> "Can’t read these labels. Try a photo"
     ShelfHelp.PHOTO_FAILED -> "The photo did not work. Try again"
 }
 

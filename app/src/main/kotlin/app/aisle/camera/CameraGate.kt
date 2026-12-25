@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,7 +51,7 @@ fun CameraGate(
     val context = LocalContext.current
     val activity = LocalActivity.current
     fun isAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-    var allowed by rememberSaveable { mutableStateOf(isAllowed()) }
+    var allowed by remember { mutableStateOf(isAllowed()) }
     var mustUseSettings by rememberSaveable { mutableStateOf(false) }
     // Android only says that it will not ask again. That is also so before the first answer, and closing the question is none.
     var couldAskAgain by rememberSaveable { mutableStateOf(false) }
@@ -108,7 +109,7 @@ internal fun CameraNeeded(
         Text(purpose, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
             if (mustUseSettings) {
-                "The camera is turned off for Aisle. You can allow it under Permissions in the phone's settings."
+                "The camera is turned off for Aisle. You can allow it under Permissions in the phone’s settings."
             } else {
                 "Aisle needs the camera for this. Pictures are read on your phone, and never saved or sent."
             },
