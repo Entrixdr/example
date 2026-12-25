@@ -24,6 +24,8 @@ internal data class DietState(
     val avoidWords: List<String> = emptyList(),
     /** Whether the user still has to be told that the packet is what counts. */
     val mustSeeNotice: Boolean = false,
+    /** Whether the first choice will bring that up. */
+    val isNoticeToCome: Boolean = false,
 )
 
 internal class DietViewModel(private val settings: SettingsRepository) : ViewModel() {
@@ -34,7 +36,7 @@ internal class DietViewModel(private val settings: SettingsRepository) : ViewMod
         .map { (profile, _, _, noticeSeen) ->
             DietState(
                 profile.allergens, profile.diets, profile.avoidWords.sortedBy(String::lowercase),
-                mustSeeNotice = !profile.isEmpty && !noticeSeen,
+                mustSeeNotice = !profile.isEmpty && !noticeSeen, isNoticeToCome = profile.isEmpty && !noticeSeen,
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

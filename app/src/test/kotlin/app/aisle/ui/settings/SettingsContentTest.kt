@@ -1,6 +1,8 @@
 package app.aisle.ui.settings
 
 import android.app.Application
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -60,9 +62,12 @@ class SettingsContentTest {
         compose.setContent { AisleTheme(dark = false) { SettingsContent(settings, actions) } }
     }
 
+    private lateinit var phonesOwnBack: OnBackPressedDispatcher
+
     private fun showDiet(state: DietState) {
         diet = state
         compose.setContent {
+            phonesOwnBack = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             AisleTheme(dark = false) {
                 DietContent(
                     diet, { heard += "back" }, { allergen, on -> heard += "$allergen $on" }, { diet, on -> heard += "$diet $on" },
@@ -171,6 +176,32 @@ class SettingsContentTest {
         compose.onNode(hasSetTextAction()).performTextInput("msg")
         compose.onNode(hasSetTextAction()).performImeAction()
         assertHeard("remove palm oil", "words aspartame", "words msg")
+    }
+
+    @Test
+    fun `a word that is still in the field is added when the page is left`() {
+        showDiet(DietState())
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("palm oil")
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("msg")
+        compose.runOnIdle { phonesOwnBack.onBackPressed() }
+        compose.waitForIdle()
+        assertHeard("words palm oil", "back", "words msg", "back")
+        compose.onNode(hasSetTextAction()).performTextInput(" , ")
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertHeard("words palm oil", "back", "words msg", "back", "back")
+    }
+
+    @Test
+    fun `the first word of all does not leave the page before the notice was seen`() {
+        showDiet(DietState(isNoticeToCome = true))
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("palm oil")
+        compose.onNodeWithContentDescription("Back").performClick()
+        diet = DietState(avoidWords = listOf("palm oil"), mustSeeNotice = true)
+        tap("I understand")
+        diet = DietState(avoidWords = listOf("palm oil"))
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertHeard("words palm oil", "seen", "back")
     }
 
     @Test

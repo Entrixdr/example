@@ -79,12 +79,16 @@ class DietViewModelTest {
     @Test
     fun `the first choice brings the notice, until it was acknowledged once`() = test { model ->
         assertFalse(model.state.value!!.mustSeeNotice)
+        assertTrue(model.state.value!!.isNoticeToCome)
         model.set(Allergen.MILK, true)
         advanceUntilIdle()
         assertTrue(model.state.value!!.mustSeeNotice)
         model.noticeSeen()
         advanceUntilIdle()
         assertFalse(model.state.value!!.mustSeeNotice)
+        model.set(Allergen.MILK, false)
+        advanceUntilIdle()
+        assertFalse(model.state.value!!.isNoticeToCome)
         model.set(Allergen.EGGS, true)
         advanceUntilIdle()
         assertFalse(model.state.value!!.mustSeeNotice)
