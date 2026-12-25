@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+/** From a Gradle property or an environment variable of the same name. Never from a file in the repository. */
+fun secret(name: String) = providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull
+
+/** `-PaisleAbis=arm64-v8a,x86_64` builds one small APK for each. Without it there is one APK for every phone. */
+val abis = providers.gradleProperty("aisleAbis").orNull?.split(',').orEmpty()
+
 android {
     namespace = "app.aisle"
     compileSdk {
@@ -17,9 +23,40 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    val ownKey = secret("AISLE_KEYSTORE")?.let { keystore ->
+        signingConfigs.create("release") {
+            storeFile = file(keystore)
+            storePassword = secret("AISLE_KEYSTORE_PASSWORD")
+            keyAlias = secret("AISLE_KEY_ALIAS")
+            keyPassword = secret("AISLE_KEY_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = ownKey
+            vcsInfo.include = false
+        }
+    }
+
+    splits.abi {
+        isEnable = abis.isNotEmpty()
+        reset()
+        include(*abis.toTypedArray())
+    }
+
+    // Already compressed.
+    androidResources.noCompress += "products.bin"
+
+    // An encrypted list of libraries that only Google Play can read.
+    dependenciesInfo.includeInApk = false
 
     buildFeatures {
         compose = true
