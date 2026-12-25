@@ -108,7 +108,7 @@ class SettingsContentTest {
     fun `step tracking is only turned off here`() {
         showSettings(SettingsState())
         compose.onNodeWithText("Step tracking").performScrollTo().assertIsOff().assertIsNotEnabled()
-        compose.onNodeWithText("You can only turn this on from the map", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Turn this on from the map, under Shape.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open the map").performScrollTo().performClick()
         settings = SettingsState(isTrackingSteps = true)
         compose.onNodeWithText("Step tracking").performScrollTo().assertIsOn().performClick()
@@ -116,12 +116,25 @@ class SettingsContentTest {
     }
 
     @Test
+    fun `a phone that cannot count steps is not sent to the map`() {
+        showSettings(SettingsState(canCountSteps = false))
+        compose.onNodeWithText("Step tracking").performScrollTo().assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithText("This phone cannot count steps.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Open the map").assertDoesNotExist()
+        compose.onNodeWithText("Delete my step data").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `deleting step data asks first`() {
         showSettings(SettingsState())
         compose.onNodeWithText("Delete my step data").performScrollTo().performClick()
+        compose.onNodeWithText("about 5 more trips there", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("tracking stops", substring = true).assertDoesNotExist()
         tap("Keep it")
         assertHeard()
+        settings = SettingsState(isTrackingSteps = true, isWalking = true)
         compose.onNodeWithText("Delete my step data").performScrollTo().performClick()
+        compose.onNodeWithText("tracking stops for this trip", substring = true).assertIsDisplayed()
         tap("Delete")
         assertHeard("delete steps")
         settings = SettingsState(areStepsDeleted = true)
@@ -131,6 +144,9 @@ class SettingsContentTest {
     @Test
     fun `about gives the credits it must`() {
         showSettings(SettingsState())
+        compose.onNodeWithText("Only the barcode of a product that is not built in is looked up online", substring = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("in the last 30 days", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Open Food Facts, Open Database Licence", substring = true).performScrollTo().assertIsDisplayed()
         val licences = mapOf(
             "Product data" to "made available here under the Open Database License",

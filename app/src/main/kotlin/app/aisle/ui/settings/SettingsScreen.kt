@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.aisle.BuildConfig
@@ -51,8 +52,12 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(container: AppContainer, nav: AisleNav) {
-    val model = viewModel { SettingsViewModel(container.settings, container.shopping, container.storeMap) }
+    val model = viewModel { SettingsViewModel(container.settings, container.shopping, container.storeMap, container.walk) }
     val state by model.state.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(model) {
+        model.lookAtPermission()
+        onPauseOrDispose {}
+    }
     val actions = remember(model, nav) {
         SettingsActions(
             back = nav::back,
@@ -104,16 +109,16 @@ internal fun SettingsContent(state: SettingsState?, actions: SettingsActions) {
         Section("Map")
         SwitchRow(
             "Step tracking",
-            if (state.isTrackingSteps) {
-                "Counts your steps during a trip to draw the shop’s shape."
-            } else {
-                "You can only turn this on from the map, because the phone asks for permission there."
+            when {
+                !state.canCountSteps -> "This phone cannot count steps."
+                state.isTrackingSteps -> "Counts your steps during a trip to draw the shop’s shape."
+                else -> "Turn this on from the map, under Shape. The phone asks for permission there."
             },
             state.isTrackingSteps,
             { actions.stopTracking() },
             enabled = state.isTrackingSteps,
         )
-        if (!state.isTrackingSteps) OpenRow("Open the map", null, actions.openMap)
+        if (state.canCountSteps && !state.isTrackingSteps) OpenRow("Open the map", null, actions.openMap)
         OpenRow("Delete my step data", if (state.areStepsDeleted) "Deleted" else "The rest of the map stays.") {
             dialog = SettingsDialog.DELETE_STEPS
         }
@@ -129,7 +134,7 @@ internal fun SettingsContent(state: SettingsState?, actions: SettingsActions) {
                 close()
             }
         }
-        SettingsDialog.DELETE_STEPS -> DeleteStepsDialog(actions.deleteSteps, close)
+        SettingsDialog.DELETE_STEPS -> DeleteStepsDialog(state?.isWalking == true, actions.deleteSteps, close)
         SettingsDialog.DATA_LICENCE -> Licence("Product data", "OpenFoodFacts.txt", close)
         SettingsDialog.FONT_LICENCE -> Licence("Font licence", "BarlowCondensed-OFL.txt", close)
         SettingsDialog.SOFTWARE_LICENCES -> Licence("Software licences", "Software.txt", close)
@@ -158,7 +163,10 @@ private fun About(open: (SettingsDialog) -> Unit) {
     Section("About Aisle")
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(12.dp)) {
         Paragraph("Your list, prices, trips, maps and diet stay on this phone. Camera pictures are read here, and never saved or sent.")
-        Paragraph("Only a barcode the app does not know is looked up online, at Open Food Facts. Nothing else is sent.")
+        Paragraph(
+            "Only the barcode of a product that is not built in is looked up online, at Open Food Facts, unless it was found there " +
+                "in the last 30 days. Nothing else is sent.",
+        )
     }
     OpenRow("Product data", "Open Food Facts, Open Database Licence") { open(SettingsDialog.DATA_LICENCE) }
     OpenRow("Font licence", "Barlow Condensed, SIL Open Font Licence") { open(SettingsDialog.FONT_LICENCE) }
@@ -200,14 +208,14 @@ private fun ColumnScope.Limit(cents: Long?, symbol: String, onSet: (Long?) -> Un
 }
 
 @Composable
-private fun DeleteStepsDialog(onDelete: () -> Unit, onClose: () -> Unit) {
+private fun DeleteStepsDialog(isWalking: Boolean, onDelete: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onClose,
         title = { Text("Delete your step data?", style = MaterialTheme.typography.headlineSmall) },
         text = {
             Text(
-                "The paths you walked are deleted for every shop, and maps lose their shape until you walk there again. " +
-                    "This cannot be undone.",
+                "The paths you walked are deleted for every shop" + (if (isWalking) ", and tracking stops for this trip. " else ". ") +
+                    "Drawing a shop’s shape again takes about 5 more trips there. This cannot be undone.",
                 style = MaterialTheme.typography.bodyLarge,
             )
         },

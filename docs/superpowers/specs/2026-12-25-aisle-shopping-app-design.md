@@ -232,28 +232,29 @@ Two views of the same map:
   separate trips agree with each other; until then the screen says how many more tracked trips it is likely to need.
 
 - **What feeds it:** every product read on a shelf scan (not only the ones added to the list), every tick, and every product
-  scan. Products read together in one view are at the same place: the strongest evidence there is. Nothing extra to do.
+  scan within half an hour of one of those on the same trip: a packet can be checked at home as well. Products read together
+  in one view are at the same place: the strongest evidence there is. Nothing extra to do.
 - **What is stored:** product name, price, time and which view it was in. Never the photo. Deleting a shop deletes its map.
 - **Sections:** products that sit together become a section ("Yogurts and desserts", "Butcher") named from what is in it.
   Sections follow the walking order from the door.
 - **Certainty:** a section seen once is drawn as a sketch (dashed), and firms up as later trips agree. A section not passed
   in a long time fades. When products turn up somewhere new, the map moves them after two trips agree.
-- **Use in the shop:** shows where the things on the list are, which section was seen last ("you were last here"), and what is
-  between. Tapping a section lists its products with the last price seen and when.
+- **Use in the shop:** shows where the things on the list are, which section was seen last on this trip ("you were last here"),
+  and what is between. Tapping a section lists its products with the last price seen and when.
 - **Items never seen:** shown beside the map as "not found here yet", with a likely section when the category gives one.
-- **Step tracking** is off until the user turns it on from the map, with one sentence on what it does. It needs the "physical
-  activity" permission; refusing it leaves Route working.
+- **Step tracking** is off until the user turns it on from the map, with a few words on what it does and the notification it
+  shows. It needs the "physical activity" permission; refusing it leaves Route working.
   - Distance comes from the phone's step detector and turns from its motion sensors. The compass is not used: steel
     shelving and fridge motors bend it. GPS and location permission are never used.
-  - It runs only during a trip, from the first scan or tick to "Finish trip", with a notification that can stop it. It ends by
-    itself after 45 minutes without a scan or tick, and never runs in the background otherwise. It keeps going when the
-    phone is in a pocket.
+  - It runs only during a trip, from the first shelf scan or tick to "Finish trip", with a notification that can stop it. The
+    map has a Stop button too, for when the phone shows no notification. It ends by itself after 45 minutes without a
+    scan or tick, and never runs in the background otherwise. It keeps going when the phone is in a pocket.
   - Errors grow with every step. They are held down by assuming aisles run at right angles, and by lining trips up
     on shelves that were scanned before.
   - Between scans a dot shows roughly where the user is, with a circle that grows as certainty drops. After a scan it
     snaps to that section.
   - Stored: the path as metres walked from the first shelf of the trip. No position in the world, only on the phone, deleted with
-    the shop, and "Delete my step data" removes all of it.
+    the shop, and "Delete my step data" removes all of it and ends tracking for the current trip.
 - **Empty at first:** says what will make it appear, and appears from the first scan.
 - Shelf readings are noisy: "Avonmre Custard" and "Avonmore Custard" are one product. Only readings the shelf reader settled on
   feed the map.
