@@ -53,6 +53,7 @@ interface ReceiptActions {
     fun putLineBack()
     fun usePrices()
     fun finishTrip(keepUnticked: Boolean)
+    fun notSavedSeen()
 }
 
 /** The camera with what to photograph. */

@@ -1,6 +1,7 @@
 package app.aisle.ui.shelf
 
 import android.app.Application
+import android.database.sqlite.SQLiteFullException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -8,6 +9,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.aisle.data.ListItem
 import app.aisle.data.RoomShoppingRepository
 import app.aisle.data.RoomStoreMapRepository
+import app.aisle.data.ShoppingRepository
+import app.aisle.data.StoreMapRepository
 import app.aisle.data.db.AisleDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +25,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.rules.ExternalResource
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
+import kotlin.coroutines.Continuation
 
 /** Real storage in memory, a clock that is set by hand, and one thread that stands in for the main thread. */
 @OptIn(ExperimentalCoroutinesApi::class, kotlinx.coroutines.DelicateCoroutinesApi::class)
@@ -29,15 +35,18 @@ class ViewModelRig : ExternalResource() {
     private val main = newSingleThreadContext("main")
     private val models = mutableListOf<ViewModel>()
     private lateinit var db: AisleDatabase
-    lateinit var shopping: RoomShoppingRepository
-    lateinit var map: RoomStoreMapRepository
+    lateinit var shopping: ShoppingRepository
+    lateinit var map: StoreMapRepository
     var now = 1_000_000L
+
+    /** While it is, nothing can be stored. */
+    var isFull = false
 
     override fun before() {
         Dispatchers.setMain(main)
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Application>(), AisleDatabase::class.java).build()
-        shopping = RoomShoppingRepository(db) { now }
-        map = RoomStoreMapRepository(db) { now }
+        shopping = refusingWhenFull<ShoppingRepository>(RoomShoppingRepository(db) { now }) { isFull }
+        map = refusingWhenFull<StoreMapRepository>(RoomStoreMapRepository(db) { now }) { isFull }
     }
 
     /** Stopped before the main thread goes away, or its last coroutines would run into that. */
@@ -60,3 +69,14 @@ class ViewModelRig : ExternalResource() {
         throw AssertionError("$what did not happen", e)
     }
 }
+
+/** Fails as the real storage does on a phone without space left, except that what can be watched can still be read. */
+internal inline fun <reified R : Any> refusingWhenFull(storage: R, crossinline isFull: () -> Boolean): R =
+    Proxy.newProxyInstance(R::class.java.classLoader, arrayOf(R::class.java)) { _, method, args ->
+        if (isFull() && method.parameterTypes.lastOrNull() == Continuation::class.java) throw SQLiteFullException("database or disk is full")
+        try {
+            method.invoke(storage, *args.orEmpty())
+        } catch (e: InvocationTargetException) {
+            throw e.targetException
+        }
+    } as R

@@ -22,6 +22,8 @@ data class ReceiptState(
     val savedPrices: Int? = null,
     val isBusy: Boolean = false,
     val isFinished: Boolean = false,
+    /** The prices or the end of the trip could not be stored, which only happens when the phone has no space left. */
+    val isNotSaved: Boolean = false,
     /** Taking the last photo again would lose everything, as corrections made one receipt of several photos. */
     val retakesAll: Boolean = false,
 ) {

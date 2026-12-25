@@ -5,6 +5,7 @@ import app.aisle.core.walk.WalkPoint
 import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
+import app.aisle.data.isStored
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -96,7 +97,9 @@ class WalkController(
         val trip = shopping.activeTrip.first() ?: return@withContext
         val idle = lastNoticed(trip.store.id).first()?.let { (clock() - it).coerceAtLeast(0) } ?: return@withContext
         if (idle >= IDLE_MILLIS || !isSwitchedOn.first() || !canTrack(trip.id)) return@withContext
-        val walk = Recording(storeMap.startWalk() ?: return@withContext, trip.id)
+        var walkId: Long? = null
+        isStored { walkId = storeMap.startWalk() }
+        val walk = Recording(walkId ?: return@withContext, trip.id)
         try {
             merge(
                 isSwitchedOn.filter { isOn -> !isOn },
@@ -107,7 +110,10 @@ class WalkController(
                     sensors.events().collect(walk.tracker::add)
                     emit(Unit)
                 },
-                flow<Unit> { walk.keepUpToDate() },
+                flow {
+                    walk.keepUpToDate()
+                    emit(Unit)
+                },
             ).first()
         } finally {
             withContext(NonCancellable) { walk.save() }
@@ -125,9 +131,9 @@ class WalkController(
         }
     }
 
-    /** Stops this trip only: the next one is tracked again. */
-    fun stop() {
-        val trip = _live.value?.tripId ?: return
+    /** Stops [trip] only: the next one is tracked again. */
+    fun stop(trip: Long? = _live.value?.tripId) {
+        if (trip == null) return
         stoppedTrip.id = trip
         _stopped.value = trip
     }
@@ -142,21 +148,23 @@ class WalkController(
             _live.value = LiveWalk(walkId, tripId, clock(), emptyList())
         }
 
-        suspend fun keepUpToDate(): Nothing {
-            while (true) {
+        /** Returns once the walk is gone, as when its shop was deleted. */
+        suspend fun keepUpToDate() {
+            do {
                 repeat((SAVE_MILLIS / LIVE_MILLIS).toInt()) {
                     delay(LIVE_MILLIS)
                     _live.value = _live.value?.copy(path = tracker.path)
                 }
-                save()
-            }
+            } while (save())
         }
 
-        suspend fun save() {
+        /** False when the walk is gone. What does not fit on the phone is tried again the next time. */
+        suspend fun save(): Boolean {
             val changed = tracker.path.filter { saved[it.atMillis] != it }
-            if (changed.isEmpty()) return
-            storeMap.addSteps(walkId, changed)
-            changed.associateByTo(saved) { it.atMillis }
+            if (changed.isEmpty()) return true
+            var isThere = true
+            if (isStored { isThere = storeMap.addSteps(walkId, changed) }) changed.associateByTo(saved) { it.atMillis }
+            return isThere
         }
     }
 

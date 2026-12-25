@@ -85,6 +85,7 @@ class ShelfContentTest {
         override fun addToList() { done += "list" }
         override fun undoAdding() { done += "undo" }
         override fun forgetAdded(id: Int) { done += "forget $id" }
+        override fun notSavedSeen() { done += "not saved" }
     }
 
     private fun tag(name: String, cents: Long, grams: Int?, at: Int = 0, quality: ReadQuality = ReadQuality.GOOD, offer: MultiBuy? = null, member: Long? = null, unit: SizeUnit = SizeUnit.G) =
@@ -129,6 +130,13 @@ class ShelfContentTest {
     private fun row(start: String) = compose.onNode(SemanticsMatcher("starts with $start") { node ->
         node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }?.any { it.startsWith(start) } == true
     } and hasClickAction())
+
+    @Test fun `something that could not be stored is said`() {
+        show(live().copy(isNotSaved = true))
+        compose.onNodeWithText("That was not saved").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(listOf("not saved"), done)
+    }
 
     @Test fun `results read as one sentence each and open when tapped`() {
         show(live())

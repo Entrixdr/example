@@ -42,6 +42,7 @@ import app.aisle.core.itemKey
 import app.aisle.core.receipt.ReceiptLine
 import app.aisle.ui.components.LocalCurrency
 import app.aisle.ui.components.MainButton
+import app.aisle.ui.components.NotSaved
 import app.aisle.ui.components.PriceText
 import app.aisle.ui.components.SideButton
 import app.aisle.ui.components.money
@@ -78,6 +79,7 @@ fun ReceiptReport(state: ReceiptState, check: ReceiptCheck, actions: ReceiptActi
         Afterwards(state, check, actions)
     }
     state.edit?.let { EditSheet(it, actions) }
+    if (state.isNotSaved) NotSaved(actions::notSavedSeen)
 }
 
 @Composable

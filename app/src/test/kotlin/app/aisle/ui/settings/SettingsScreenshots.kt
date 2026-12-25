@@ -85,7 +85,7 @@ class SettingsScreenshots {
     }
 
     @Test fun `deleting step data`() {
-        show { SettingsContent(state.copy(isTrackingSteps = true, isWalking = true), SettingsActions()) }
+        show { SettingsContent(state.copy(isTrackingSteps = true), SettingsActions()) }
         compose.onNodeWithText("Delete my step data").performScrollTo().performClick()
         compose.onNodeWithText("Delete your step data?").assertIsDisplayed()
         shoot("settings_delete_steps")

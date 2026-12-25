@@ -57,6 +57,7 @@ class ReceiptContentTest {
         override fun putLineBack() { done += "put back" }
         override fun usePrices() { done += "use" }
         override fun finishTrip(keepUnticked: Boolean) { done += "finish $keepUnticked" }
+        override fun notSavedSeen() { done += "not saved" }
     }
 
     private fun line(name: String, cents: Long, quantity: Int = 1) = ReceiptLine(name, quantity, cents)
@@ -230,6 +231,13 @@ class ReceiptContentTest {
         compose.onNodeWithText("Save the price").performClick()
         compose.onNodeWithText("Take this line out").performClick()
         assertTrue(done.toString(), done.containsAll(listOf("price 3.50", "save line", "remove")))
+    }
+
+    @Test fun `prices that could not be kept are said`() {
+        report(check(), ReceiptState(isNotSaved = true))
+        compose.onNodeWithText("That was not saved").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(listOf("not saved"), done)
     }
 
     @Test fun `after keeping the prices the trip can be finished`() {

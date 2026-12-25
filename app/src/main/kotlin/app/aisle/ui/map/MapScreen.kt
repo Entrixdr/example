@@ -59,6 +59,7 @@ import app.aisle.core.map.Certainty
 import app.aisle.data.AppContainer
 import app.aisle.ui.AisleNav
 import app.aisle.ui.components.MainButton
+import app.aisle.ui.components.NotSaved
 
 @Composable
 fun MapScreen(container: AppContainer, nav: AisleNav) {
@@ -87,6 +88,7 @@ fun MapScreen(container: AppContainer, nav: AisleNav) {
             openPhoneSettings = { openAppSettings(context) },
             scanShelf = nav::toShelf,
             openList = nav::toList,
+            notSavedSeen = model::notSavedSeen,
         )
     }
     MapContent(state, actions)
@@ -111,7 +113,7 @@ internal fun MapContent(state: MapState, actions: MapActions, modifier: Modifier
     when (state) {
         MapState.Loading -> Box(modifier.fillMaxSize())
         MapState.NoShop -> NothingYet(
-            "Which shop is it?", "Every shop gets its own map. Name the one you go to on the list first.",
+            "Which shop is it?", "Every shop gets its own map. First name your shop on the list.",
             "Go to the list", actions.openList, modifier.statusBarsPadding(),
         )
         is MapState.Ready -> StoreMapPage(state, actions, modifier)
@@ -157,6 +159,7 @@ private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, modifier: M
         actions.show(MapView.ROUTE)
         go(id)
     }
+    if (ready.isNotSaved) NotSaved(actions.notSavedSeen)
 }
 
 /** A stop to bring into view. */

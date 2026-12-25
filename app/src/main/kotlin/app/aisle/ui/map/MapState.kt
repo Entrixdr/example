@@ -35,6 +35,8 @@ internal sealed interface MapState {
         val nowMillis: Long = 0,
         /** The map could not be drawn, so [map] is empty. */
         val hasFailed: Boolean = false,
+        /** The last change could not be stored, which only happens when the phone has no space left. */
+        val isNotSaved: Boolean = false,
     ) : MapState {
         val here: Stop? get() = stop(map.lastHere)
         val isAllPicked: Boolean get() = listSize > 0 && missing.isEmpty() && stops.all { it.toGet.isEmpty() }
@@ -120,6 +122,7 @@ internal class MapActions(
     val openPhoneSettings: () -> Unit = {},
     val scanShelf: () -> Unit = {},
     val openList: () -> Unit = {},
+    val notSavedSeen: () -> Unit = {},
 )
 
 /** The nearest stop from here on with something to get, or failing that the nearest one back. */

@@ -34,6 +34,8 @@ data class ShelfState(
     val photo: ShelfPhoto? = null,
     val choice: Choice? = null,
     val added: Added? = null,
+    /** The last change could not be stored, which only happens when the phone has no space left. */
+    val isNotSaved: Boolean = false,
 )
 
 enum class ShelfHelp {

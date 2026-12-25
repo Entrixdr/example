@@ -14,6 +14,8 @@ import app.aisle.core.walk.FloorPlanner
 import app.aisle.core.walk.WalkedTrip
 import app.aisle.data.ListItem
 import app.aisle.data.RoomShoppingRepository
+import app.aisle.data.ShoppingRepository
+import app.aisle.ui.shelf.refusingWhenFull
 import app.aisle.data.RoomStoreMapRepository
 import app.aisle.data.SeenProduct
 import app.aisle.data.db.AisleDatabase
@@ -60,6 +62,7 @@ class MapViewModelTest {
     private val watching = CoroutineScope(Dispatchers.Unconfined + Job())
     private val models = mutableListOf<MapViewModel>()
     private var isAllowed = false
+    private var isFull = false
     private var now = MadeUpShop.NOW
     private var uptime = 1_000L
 
@@ -84,7 +87,7 @@ class MapViewModelTest {
         saved: SavedStateHandle = SavedStateHandle(),
         draw: (List<TripTrace>, Long) -> StoreMap = StoreMapper::build,
         plan: (List<WalkedTrip>) -> FloorPlan = FloorPlanner::plan,
-    ) = MapViewModel(shopping, storeMap, settings, walk, saved, draw, plan, clock = { now }, uptime = { uptime })
+    ) = MapViewModel(refusingWhenFull<ShoppingRepository>(shopping) { isFull }, storeMap, settings, walk, saved, draw, plan, clock = { now }, uptime = { uptime })
             .also { model ->
                 models += model
                 watching.launch { model.state.collect {} }
@@ -123,6 +126,22 @@ class MapViewModelTest {
     }
 
     private fun MapState.Ready.stopWith(name: String) = stops.single { stop -> stop.section.products.any { it.name == name } }
+
+    @Test
+    fun `a full phone is said instead of closing the app`() {
+        shopWith("Bleach")
+        val model = open()
+        val bleach = model.await { it.missing.isNotEmpty() }.missing.single().item.id
+        isFull = true
+        model.tick(bleach)
+        model.await { it.isNotSaved }
+        model.notSavedSeen()
+        model.await { !it.isNotSaved }
+        isFull = false
+        uptime += 1_000
+        model.tick(bleach)
+        model.await { it.missing.isEmpty() }
+    }
 
     @Test
     fun `without a shop there is nothing to draw`() = runBlocking {

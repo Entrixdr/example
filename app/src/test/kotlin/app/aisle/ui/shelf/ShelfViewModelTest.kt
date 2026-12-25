@@ -433,6 +433,40 @@ class ShelfViewModelTest {
         assertEquals(listOf(1), rig.items().map { it.quantity })
     }
 
+    @Test fun `a full phone is said instead of closing the app, and adding and undo can be tried again`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        rig.isFull = true
+        vm.addToTrolley(null)
+        rig.until("the refusal") { vm.state.value.isNotSaved }
+        assertEquals("Ginger Nuts" to false, vm.state.value.choice!!.run { name to isSaving })
+        assertNull(vm.state.value.added)
+        vm.notSavedSeen()
+        assertFalse(vm.state.value.isNotSaved)
+        vm.onHidden()
+        rig.isFull = false
+        vm.toTrolley()
+        rig.isFull = true
+        vm.undoAdding()
+        rig.until("the refusal of the undo") { vm.state.value.isNotSaved }
+        assertEquals(AddedWhere.TROLLEY, vm.state.value.added!!.where)
+        vm.notSavedSeen()
+        rig.isFull = false
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added!!.where == AddedWhere.TAKEN_BACK }
+        assertTrue(rig.items().isEmpty())
+    }
+
+    @Test fun `a photo is still read on a full phone`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.photoTaken(ImageBitmap(120, 100))
+        rig.isFull = true
+        vm.readPhoto { scale -> jamShelf().scaled(scale) }
+        assertEquals(3, vm.rows.size)
+    }
+
     @Test fun `a price that makes no sense or a missing name stops the adding`() = rig.run {
         rig.shopping.addStore("Shop")
         val vm = viewModel()

@@ -155,6 +155,27 @@ class ReceiptViewModelTest {
         assertEquals(250L, rig.items().last().priceCents)
     }
 
+    @Test fun `a full phone is said instead of closing the app, and the prices and the end of the trip can be tried again`() = rig.run {
+        trolley("Whole milk" to 145, "Cheddar cheese" to 200)
+        val vm = viewModel()
+        vm.photograph(whole)
+        vm.checked()
+        rig.isFull = true
+        for (work in listOf(vm::usePrices, { vm.finishTrip(true) })) {
+            work()
+            rig.until("the refusal") { vm.state.value.isNotSaved }
+            assertFalse(vm.state.value.isBusy)
+            vm.notSavedSeen()
+            assertFalse(vm.state.value.isNotSaved)
+        }
+        assertEquals(null to false, vm.state.value.savedPrices to vm.state.value.isFinished)
+        rig.isFull = false
+        vm.usePrices()
+        rig.until("the prices to be kept") { vm.state.value.savedPrices == 2 }
+        vm.finishTrip(true)
+        rig.until("the end of the trip") { vm.state.value.isFinished }
+    }
+
     @Test fun `without a shop or a trolley the receipt is still shown`() = rig.run {
         val vm = viewModel()
         vm.photograph(whole)

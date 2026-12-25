@@ -46,6 +46,7 @@ import app.aisle.data.AppContainer
 import app.aisle.ui.AisleNav
 import app.aisle.ui.components.AisleSheet
 import app.aisle.ui.components.MainButton
+import app.aisle.ui.components.NotSaved
 import app.aisle.ui.components.SideButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,6 +69,7 @@ fun SettingsScreen(container: AppContainer, nav: AisleNav) {
             openMap = nav::toMap,
             stopTracking = model::stopTracking,
             deleteSteps = model::deleteSteps,
+            notSavedSeen = model::notSavedSeen,
         )
     }
     SettingsContent(state, actions)
@@ -82,6 +84,7 @@ internal class SettingsActions(
     val openMap: () -> Unit = {},
     val stopTracking: () -> Unit = {},
     val deleteSteps: () -> Unit = {},
+    val notSavedSeen: () -> Unit = {},
 )
 
 private enum class SettingsDialog { LIMIT, DELETE_STEPS, DATA_LICENCE, FONT_LICENCE, SOFTWARE_LICENCES }
@@ -110,7 +113,7 @@ internal fun SettingsContent(state: SettingsState?, actions: SettingsActions) {
         SwitchRow(
             "Step tracking",
             when {
-                !state.canCountSteps -> "This phone cannot count steps."
+                !state.canCountSteps -> "This phone cannot track steps and turns."
                 state.isTrackingSteps -> "Counts your steps during a trip to draw the shop’s shape."
                 else -> "Turn this on from the map, under Shape. The phone asks for permission there."
             },
@@ -134,11 +137,12 @@ internal fun SettingsContent(state: SettingsState?, actions: SettingsActions) {
                 close()
             }
         }
-        SettingsDialog.DELETE_STEPS -> DeleteStepsDialog(state?.isWalking == true, actions.deleteSteps, close)
+        SettingsDialog.DELETE_STEPS -> DeleteStepsDialog(state?.isTrackingSteps == true, actions.deleteSteps, close)
         SettingsDialog.DATA_LICENCE -> Licence("Product data", "OpenFoodFacts.txt", close)
         SettingsDialog.FONT_LICENCE -> Licence("Font licence", "BarlowCondensed-OFL.txt", close)
         SettingsDialog.SOFTWARE_LICENCES -> Licence("Software licences", "Software.txt", close)
     }
+    if (state?.isNotSaved == true) NotSaved(actions.notSavedSeen)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -162,10 +166,11 @@ private fun Currencies(chosen: String, onChoose: (String) -> Unit) {
 private fun About(open: (SettingsDialog) -> Unit) {
     Section("About Aisle")
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(12.dp)) {
-        Paragraph("Your list, prices, trips, maps and diet stay on this phone. Camera pictures are read here, and never saved or sent.")
+        Paragraph("Your list, prices, trips, maps, steps and diet stay on this phone. Camera pictures are read here, and never saved or sent.")
         Paragraph(
             "Only the barcode of a product that is not built in is looked up online, at Open Food Facts, unless it was found there " +
-                "in the last 30 days. Nothing else is sent.",
+                "in the last 30 days. If this phone has too little space to unpack the built-in list, built-in products are looked up too. " +
+                "Nothing else is sent.",
         )
     }
     OpenRow("Product data", "Open Food Facts, Open Database Licence") { open(SettingsDialog.DATA_LICENCE) }
@@ -208,13 +213,13 @@ private fun ColumnScope.Limit(cents: Long?, symbol: String, onSet: (Long?) -> Un
 }
 
 @Composable
-private fun DeleteStepsDialog(isWalking: Boolean, onDelete: () -> Unit, onClose: () -> Unit) {
+private fun DeleteStepsDialog(isTracking: Boolean, onDelete: () -> Unit, onClose: () -> Unit) {
     AlertDialog(
         onClose,
         title = { Text("Delete your step data?", style = MaterialTheme.typography.headlineSmall) },
         text = {
             Text(
-                "The paths you walked are deleted for every shop" + (if (isWalking) ", and tracking stops for this trip. " else ". ") +
+                "The paths you walked are deleted for every shop" + (if (isTracking) ", and tracking stops for this trip. " else ". ") +
                     "Drawing a shop’s shape again takes about 5 more trips there. This cannot be undone.",
                 style = MaterialTheme.typography.bodyLarge,
             )

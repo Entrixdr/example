@@ -27,6 +27,7 @@ import app.aisle.data.ProductsOnPhone
 import app.aisle.data.SeenProduct
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
+import app.aisle.data.isStored
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -223,7 +224,7 @@ class ShelfViewModel(
 
     private fun finishSightings() {
         val now = clock()
-        viewModelScope.launch { withContext(NonCancellable) { sightings.write(now, isLast = true) } }
+        viewModelScope.launch { withContext(NonCancellable) { isStored { sightings.write(now, isLast = true) } } }
     }
 
     private fun ShelfTag.seen(): SeenProduct? =
@@ -275,7 +276,7 @@ class ShelfViewModel(
         _state.update { it.copy(photo = ShelfPhoto(taken, status), results = reading.results, outlines = reading.outlines(place)) }
         val now = clock()
         sightings.saw(found?.first?.sure.orEmpty().mapNotNull { it.seen() }, now, isWhole = true)
-        sightings.write(now, isLast = true)
+        isStored { sightings.write(now, isLast = true) }
     }
 
     private suspend fun named(read: PhotoTags, barcodes: List<SeenBarcode>): PhotoTags {
@@ -382,10 +383,13 @@ class ShelfViewModel(
         _state.update { it.copy(choice = choice.copy(isSaving = true)) }
         viewModelScope.launch {
             withContext(NonCancellable) {
-                val (name, where) = change(choice, price)
-                setChoice { null }
-                if (state.value.mode == ShelfMode.HELD) scanAgain()
-                tell(name, where)
+                val isStored = isStored {
+                    val (name, where) = change(choice, price)
+                    setChoice { null }
+                    if (state.value.mode == ShelfMode.HELD) scanAgain()
+                    tell(name, where)
+                }
+                if (!isStored) _state.update { it.copy(choice = it.choice?.copy(isSaving = false), isNotSaved = true) }
             }
         }
     }
@@ -402,8 +406,14 @@ class ShelfViewModel(
         undo = null
         viewModelScope.launch {
             withContext(NonCancellable) {
-                back()
-                tell(name, AddedWhere.TAKEN_BACK)
+                val isStored = isStored {
+                    back()
+                    tell(name, AddedWhere.TAKEN_BACK)
+                }
+                if (!isStored) {
+                    undo = back
+                    _state.update { it.copy(isNotSaved = true) }
+                }
             }
         }
     }
@@ -413,6 +423,8 @@ class ShelfViewModel(
         undo = null
         _state.update { it.copy(added = null) }
     }
+
+    override fun notSavedSeen() = _state.update { it.copy(isNotSaved = false) }
 
     /** Makes an item what it was before, which for a remembered price means that this trip never confirmed one. */
     private suspend fun putBack(before: ListItem) {

@@ -74,6 +74,7 @@ class MapContentTest {
         openPhoneSettings = { done += "phone settings" },
         scanShelf = { done += "scan" },
         openList = { done += "list" },
+        notSavedSeen = { done += "not saved" },
     )
 
     private fun show(first: MapState) {
@@ -98,8 +99,17 @@ class MapContentTest {
         show(MadeUpShop(emptyList()).state())
         compose.onNodeWithText("Scan a shelf").performClick()
         state = MapState.NoShop
+        compose.onNodeWithText("Every shop gets its own map. First name your shop on the list.").assertIsDisplayed()
         compose.onNodeWithText("Go to the list").performClick()
         assertEquals(listOf("scan", "list"), done)
+    }
+
+    @Test
+    fun `a tick that could not be stored is said`() {
+        show(shop().copy(isNotSaved = true))
+        compose.onNodeWithText("That was not saved").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        assertEquals(listOf("not saved"), done)
     }
 
     @Test

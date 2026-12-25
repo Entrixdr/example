@@ -10,8 +10,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -162,9 +164,9 @@ class StoreMapRepositoryTest {
         val store = shopping.addStore("Market")
         map.sawOnShelf(listOf(SeenProduct("Custard", 200)))
         val walk = map.startWalk()!!
-        map.addSteps(walk, listOf(point(1)))
+        assertTrue(map.addSteps(walk, listOf(point(1))))
         map.deleteSteps()
-        map.addSteps(walk, listOf(point(2)))
+        assertFalse(map.addSteps(walk, listOf(point(2))))
         assertEquals(emptyList<Any>(), map.walks(store).first())
         assertEquals(listOf(listOf("Custard")), names(store))
     }
