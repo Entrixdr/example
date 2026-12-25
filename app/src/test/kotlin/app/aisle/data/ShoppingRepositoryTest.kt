@@ -127,6 +127,52 @@ class ShoppingRepositoryTest {
     }
 
     @Test
+    fun `moving on ends the trip at the first store and takes only what is left to the next`() = runBlocking {
+        val a = repo.addStore("A")
+        val b = repo.addStore("B")
+        repo.switchStore(b)
+        buy("Bread" to 120L)
+        repo.switchStore(a)
+        val milk = repo.addItem("Milk", priceCents = 399)
+        val bread = repo.addItem("Bread", 2, 150, MultiBuy(2, 250))
+        repo.tick(milk, null)
+        val old = trip().id
+        repo.moveOn(b)
+        assertEquals(b, trip().store.id)
+        assertNotEquals(old, trip().id)
+        assertEquals(listOf(bread), items().map { it.id })
+        assertEquals("what it cost at the next store last time", 120L, item(bread).priceCents)
+        assertTrue(item(bread).priceIsRemembered)
+        assertNull("the offer was the first store's", item(bread).multiBuy)
+        assertEquals(listOf("milk"), repo.history(a).first().single().ticks.map { it.itemKey })
+        assertEquals(listOf("bread"), repo.history(b).first().flatMap { it.ticks }.map { it.itemKey })
+        for (id in listOf(milk, bread)) assertNull(db.shopping().confirmedPrice(id, old, b))
+        assertEquals(399L, db.shopping().confirmedPrice(milk, old, a))
+    }
+
+    @Test
+    fun `moving on to the same store or to one that is gone changes nothing`() = runBlocking {
+        val a = repo.addStore("A")
+        repo.tick(repo.addItem("Milk"), 399)
+        val before = trip()
+        repo.moveOn(a)
+        repo.moveOn(99)
+        assertEquals(before, trip())
+    }
+
+    @Test
+    fun `a trip is underway once something was ticked, until the next one starts`() = runBlocking {
+        assertFalse(repo.isTripUnderway())
+        repo.addStore("A")
+        val milk = repo.addItem("Milk")
+        assertFalse(repo.isTripUnderway())
+        repo.tick(milk, null)
+        assertTrue(repo.isTripUnderway())
+        repo.finishTrip(keepUnticked = true)
+        assertFalse(repo.isTripUnderway())
+    }
+
+    @Test
     fun `switching to a store that does not exist changes nothing`() = runBlocking {
         val a = repo.addStore("A")
         repo.switchStore(99)
@@ -578,6 +624,37 @@ class ShoppingRepositoryTest {
         assertFalse(item(id).priceIsRemembered)
         repo.removeItem(id)
         assertEquals(300L, item(repo.addItem("Milk")).priceCents)
+    }
+
+    @Test
+    fun `removing an offer leaves the single price as it was`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 175L)
+        val milk = repo.addItem("Milk", 2, multiBuy = MultiBuy(2, 300))
+        repo.removeOffer(milk)
+        assertEquals(175L, item(milk).priceCents)
+        assertTrue("last time's price was not confirmed", item(milk).priceIsRemembered)
+        assertNull(item(milk).multiBuy)
+        repo.setPrice(milk, 180, MultiBuy(2, 300))
+        repo.removeOffer(milk)
+        assertEquals(180L to false, item(milk).priceCents to item(milk).priceIsRemembered)
+        assertNull(item(milk).multiBuy)
+    }
+
+    @Test
+    fun `removing an offer without a single price forgets its share and brings last time's price back`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 175L)
+        val milk = repo.addItem("Milk", 2)
+        repo.setPrice(milk, null, MultiBuy(2, 300))
+        assertNull(item(milk).priceCents)
+        repo.removeOffer(milk)
+        assertEquals(175L to true, item(milk).priceCents to item(milk).priceIsRemembered)
+        assertNull(item(milk).multiBuy)
+        val bread = repo.addItem("Bread", 2, multiBuy = MultiBuy(2, 300))
+        repo.removeOffer(bread)
+        assertNull(item(bread).priceCents)
+        assertFalse(item(bread).priceIsRemembered)
     }
 
     @Test

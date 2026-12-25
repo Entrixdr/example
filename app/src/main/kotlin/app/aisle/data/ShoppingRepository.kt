@@ -57,8 +57,17 @@ interface ShoppingRepository {
      */
     suspend fun deleteStore(id: Long)
 
-    /** Moves the current list, ticked and unticked, to the store and looks remembered prices up again there. */
+    /**
+     * Moves the current list, ticked and unticked, to the store and looks remembered prices up again there. Everything
+     * seen on the trip goes with it, so once something was, this is only right when the store was wrong. See [moveOn].
+     */
     suspend fun switchStore(id: Long)
+
+    /** Whether something was ticked, scanned or walked on the active trip, all of which belongs to its store. */
+    suspend fun isTripUnderway(): Boolean
+
+    /** Finishes the trip where it is, as [finishTrip] does, and takes the unticked items to a new one at the store. */
+    suspend fun moveOn(storeId: Long)
 
     /**
      * Returns the item's id. When the same item is already on the list and unticked, adds to its quantity and takes
@@ -94,6 +103,12 @@ interface ShoppingRepository {
 
     /** Sets exactly what is given: null for both clears the price and forgets what this trip recorded for it. */
     suspend fun setPrice(id: Long, priceCents: Long?, multiBuy: MultiBuy? = null)
+
+    /**
+     * Leaves the single price as it is, remembered or confirmed. Without one the offer's share was recorded as the price;
+     * that is forgotten, and the remembered price comes back.
+     */
+    suspend fun removeOffer(id: Long)
 
     /**
      * Items bought on finished trips and not waiting on the list, most often bought first. [prefix] matches the start

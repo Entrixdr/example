@@ -70,6 +70,17 @@ class RoomShoppingRepository(
         refreshRememberedPrices()
     }
 
+    override suspend fun isTripUnderway(): Boolean = db.withTransaction {
+        dao.activeTrip()?.let { dao.lastPickedAt(it.id) != null || db.storeMap().hasMapData(it.id) } ?: false
+    }
+
+    override suspend fun moveOn(storeId: Long) = db.withTransaction {
+        val trip = dao.activeTrip()
+        if (trip == null || trip.storeId == storeId || dao.store(storeId) == null) return@withTransaction
+        finishTrip(keepUnticked = true)
+        switchStore(storeId)
+    }
+
     override suspend fun addItem(
         name: String,
         quantity: Int,
@@ -147,6 +158,12 @@ class RoomShoppingRepository(
             if (priceCents == null && multiBuy == null) dao.deletePrices(id, trip.id)
             item.confirm(trip, priceCents, multiBuy)
         }
+    }
+
+    override suspend fun removeOffer(id: Long) = changeItem(id) { item, trip ->
+        if (item.priceCents != null) return@changeItem item.withoutOffer()
+        dao.deletePrices(id, trip.id)
+        item.withoutOffer().withRememberedPrice(trip.storeId)
     }
 
     override suspend fun suggestions(prefix: String, limit: Int): List<Suggestion> = db.withTransaction {
