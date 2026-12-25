@@ -90,6 +90,35 @@ class CategoriesTest {
         "strawberry flavored" to null, "honey crisp apples" to PRODUCE, "strawberries" to PRODUCE, "vanilla" to BAKING,
     )
 
+    @Test fun `ice cream is never a flavour of something else`() = check(
+        "chocolate ice cream" to FROZEN, "coffee ice cream" to FROZEN, "mint chocolate chip ice cream" to FROZEN,
+        "cookies and cream ice cream" to FROZEN, "strawberry ice cream" to FROZEN,
+    )
+
+    @Test fun `a flavour after a brand does not turn the product into fruit`() = check(
+        "sprite lemon lime" to DRINKS, "red bull peach" to DRINKS, "la croix lime" to DRINKS,
+        "doritos cool ranch" to SNACKS, "english muffins cinnamon raisin" to BAKERY, "pop tarts strawberry" to BREAKFAST,
+    )
+
+    @Test fun `a lone fruit or vanilla after an unknown name could be the flavour of anything`() = check(
+        "oikos pro peach" to DAIRY, "newtons strawberry" to null, "light greek vanilla" to null, "simply orange" to null,
+        "ripe mango" to PRODUCE, "large pineapple" to PRODUCE, "pure vanilla" to BAKING, "meyer lemon" to PRODUCE,
+        "black cherry" to PRODUCE, "navel oranges" to PRODUCE,
+    )
+
+    @Test fun `names whose last word misleads`() = check(
+        "swedish fish" to SNACKS, "tootsie rolls" to SNACKS, "pizza rolls" to FROZEN, "garlic cloves" to PRODUCE,
+        "grape nuts" to BREAKFAST, "xanthan gum" to BAKING, "crab meat" to SEAFOOD, "milk bones" to PET,
+        "veggie straws" to SNACKS, "crushed red pepper" to SPICES, "sunflower seed butter" to BREAKFAST,
+        "soap bar" to PERSONAL_CARE, "rubbing alcohol" to PERSONAL_CARE,
+    )
+
+    @Test fun `common brands are known`() = check(
+        "chobani" to DAIRY, "frosted flakes" to BREAKFAST, "special k" to BREAKFAST, "takis" to SNACKS,
+        "chips ahoy" to SNACKS, "m&ms" to SNACKS, "pepsi max" to DRINKS, "gatorade blue" to DRINKS,
+        "bud light" to ALCOHOL, "tide pods" to HOUSEHOLD, "charmin" to HOUSEHOLD, "nyquil" to PERSONAL_CARE,
+    )
+
     @Test fun `a pair of flavours in front of the product does not make it unclear`() = check(
         "salt and vinegar chips" to SNACKS, "cheese & onion crisps" to SNACKS, "strawberry and banana yogurt" to DAIRY,
         "oats n honey granola bars" to SNACKS, "milk and cookies" to null, "apples and yogurt" to null,

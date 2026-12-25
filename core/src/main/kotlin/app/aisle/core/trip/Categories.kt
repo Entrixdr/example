@@ -36,10 +36,13 @@ object Categories {
         return if (match != null && isFlavour(words, match)) flavoured(words, match) else match?.category
     }
 
-    private fun isFlavour(words: List<String>, match: Match): Boolean =
-        words[match.end - 1] in FLAVOURS || words.getOrNull(match.end) in FLAVOURED
+    private fun isFlavour(words: List<String>, match: Match): Boolean = match.category != FROZEN &&
+        (words[match.end - 1] in FLAVOURS || words.getOrNull(match.end) in FLAVOURED)
 
-    /** "yogurt vanilla" is yogurt; "honey" alone is honey; "strawberry flavored" alone could be anything. */
+    /**
+     * "yogurt vanilla" is yogurt; "honey" alone is honey; "strawberry flavored" and "newtons strawberry" could be
+     * anything.
+     */
     private fun flavoured(words: List<String>, flavour: Match): Category? {
         val singular = words.map(CategoryWords::singular)
         for (i in flavour.start - 1 downTo 0) {
@@ -48,7 +51,10 @@ object Categories {
                 return lastKnownPhrase(words.subList(0, i + 1))?.category
             }
         }
-        return if (words.getOrNull(flavour.end) in FLAVOURED) null else flavour.category
+        val doubtful = words.getOrNull(flavour.end) in FLAVOURED ||
+            flavour.length == 1 && words[flavour.start] in RARELY_BOUGHT_SINGLY &&
+            (0 until flavour.start).any { !isDescription(words[it]) && singular[it] !in CategoryWords.phrases }
+        return if (doubtful) null else flavour.category
     }
 
     private fun acrossConnector(words: List<String>, joint: Int): Category? {
@@ -57,7 +63,8 @@ object Categories {
         return when (words[joint]) {
             "and", "n" -> {
                 val kind = classify(right)
-                val flavours = left.last() in FLAVOURS && right.size > 1 && right.first() in FLAVOURS
+                val flavours = (left.last() in FLAVOURS || left.last() == "cookies") && right.size > 1 &&
+                    right.first() in FLAVOURS
                 if (flavours) kind else kind?.takeIf { it == classify(left) }
             }
             "of" -> when {
@@ -111,11 +118,13 @@ object Categories {
                     ?: CategoryWords.phrases[singular.subList(start, end).joinToString(" ")]
                 if (category != null) return Match(category, start, length)
             }
-            val word = words[end - 1]
-            if (word !in DESCRIPTIONS && singular[end - 1] !in DESCRIPTIONS && word.none(Char::isDigit)) return null
+            if (!isDescription(words[end - 1])) return null
         }
         return null
     }
+
+    private fun isDescription(word: String): Boolean =
+        word in DESCRIPTIONS || CategoryWords.singular(word) in DESCRIPTIONS || word.any(Char::isDigit)
 
     /** Drops "gluten free", "low fat", "free range" and the like, whose nouns say nothing about the item. */
     private fun withoutClaims(words: List<String>): List<String> {
@@ -156,22 +165,31 @@ object Categories {
         "vanilla chocolate cocoa caramel strawberry raspberry blueberry blackberry berry cherry peach " +
             "mango banana orange lemon lime apple pineapple coconut pumpkin honey maple cinnamon mint " +
             "peppermint ginger almond hazelnut oat oats salt vinegar pepper cheese cheddar cream garlic onion " +
-            "herb chive jalapeno chili rosemary basil tomato",
+            "herb chive jalapeno chili rosemary basil tomato raisin ranch",
+    )
+
+    /** After a name nobody knows, one of these is more often what it tastes of than what it is. */
+    private val RARELY_BOUGHT_SINGLY = set(
+        "vanilla strawberry raspberry blueberry blackberry berry cherry peach mango orange lemon lime " +
+            "pineapple coconut",
     )
     private val TAKES_FLAVOUR = CategoryWords.entries(
-        "yogurt, yoghurt, kefir, skyr, creamer, almond milk, oat milk, soy milk, almondmilk, oatmilk, " +
-            "ice cream, sorbet, gelato, popsicle, cracker, chip, crisp, goldfish, pretzel, popcorn, granola, " +
-            "cereal, oatmeal, muesli, bar, cookie, candy, gum, chocolate, seltzer, sparkling water, soda, " +
-            "lemonade, juice, tea, coffee, drink, smoothie, shake, kombucha",
+        "yogurt, yoghurt, kefir, skyr, creamer, almond milk, oat milk, soy milk, almondmilk, oatmilk, ice " +
+            "cream, sorbet, gelato, popsicle, cracker, chip, crisp, goldfish, pretzel, popcorn, granola, cereal, " +
+            "oatmeal, muesli, bar, cookie, candy, gum, chocolate, seltzer, sparkling water, soda, lemonade, " +
+            "juice, tea, coffee, drink, smoothie, shake, kombucha, sprite, fanta, coke, pepsi, la croix, red " +
+            "bull, redbull, monster energy, gatorade, powerade, poppi, olipop, bubly, perrier, chobani, oikos, " +
+            "yoplait, english muffin, bagel, biscuit, rice cake, hummus, tuna, pop tart, oat, pringles, doritos, " +
+            "cheetos, ritz, triscuit, veggie straw",
     ).toSet()
     private val DESCRIPTIONS = set(
-        "large medium small big extra jumbo mini organic fresh whole ripe raw boneless skinless bone skin " +
-            "on sliced shredded grated chopped diced crushed minced cubed peeled cooked uncooked seedless " +
-            "unsalted salted plain original classic regular natural light lite low fat nonfat skim skimmed " +
-            "semi thick thin cut red green yellow white black brown purple creamy crunchy smooth chunky spicy " +
-            "mild hot sweet unsweetened sweetened sharp aged flavor flavors flavored flavour flavours " +
-            "flavoured wheat grain multigrain bran the old fashioned taste zero pure value family size sized " +
-            "pack pk packet package bag box can tin jar carton bunch tub case dozen lb oz g kg ml l gal gallon " +
-            "quart pint ct count x each cheap best good nice favorite favourite please",
+        "large medium small big extra jumbo mini organic fresh whole ripe raw boneless skinless bone skin on " +
+            "sliced shredded grated chopped diced crushed minced cubed peeled cooked uncooked seedless unsalted " +
+            "salted plain original classic regular natural light lite low fat nonfat skim skimmed semi thick thin " +
+            "cut red green yellow white black brown purple blue pink creamy crunchy smooth chunky spicy mild hot " +
+            "sour sweet unsweetened sweetened sharp aged flavor flavors flavored flavour flavours flavoured wheat " +
+            "grain multigrain bran the old fashioned taste zero max pure pro value family size sized chunk slice " +
+            "cube piece tube crumble pack pk packet package bag box can tin jar carton bunch tub case dozen lb oz " +
+            "g kg ml l gal gallon quart pint ct count x each cheap best good nice favorite favourite please",
     )
 }
