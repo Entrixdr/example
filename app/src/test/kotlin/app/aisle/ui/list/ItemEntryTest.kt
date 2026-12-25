@@ -52,9 +52,25 @@ class ItemEntryTest {
         assertReads("2 toilet rolls", 2 to "Toilet rolls")
         assertReads("12 yogurts", 12 to "Yogurts")
         assertReads("6 bags of crisps", 6 to "Bags of crisps")
+        assertReads("6 boxes of eggs", 6 to "Boxes of eggs")
+        assertReads("8 packs of fish fingers", 8 to "Packs of fish fingers")
         assertReads("80 x tea bags", 80 to "Tea bags")
         assertReads("tea bags x80", 80 to "Tea bags")
         assertReads("9x toilet rolls", 9 to "Toilet rolls")
+    }
+
+    @Test
+    fun `a suggestion that was started with the size of a pack is one pack, as if it was typed to the end`() {
+        assertEquals(Entry("10 Fish fingers", 1), ItemEntry.completed("10 f", "Fish fingers"))
+        assertEquals(Entry("12 Eggs", 1), ItemEntry.completed("milk, 12 e", "Eggs"))
+        assertEquals(Entry("6 eggs", 1), ItemEntry.completed("6 eggs", "6 eggs"))
+        assertEquals(Entry("6 eggs", 2), ItemEntry.completed("6 eggs x2", "6 eggs"))
+        assertEquals(Entry("12 eggs", 6), ItemEntry.completed("6 e", "12 eggs"))
+        assertEquals(Entry("Fish fingers", 2), ItemEntry.completed("2 f", "Fish fingers"))
+        assertEquals(Entry("Fish fingers", 10), ItemEntry.completed("10 x f", "Fish fingers"))
+        assertEquals(Entry("Yogurts", 12), ItemEntry.completed("12 y", "Yogurts"))
+        assertEquals("not five spice", Entry("Spice mix", 5), ItemEntry.completed("5 s", "Spice mix"))
+        assertEquals(Entry("Milk", 1), ItemEntry.completed("mi", "Milk"))
     }
 
     @Test
