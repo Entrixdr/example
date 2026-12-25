@@ -24,9 +24,9 @@ class AislePickerTest {
 
     private var notSaved = 0
     private val leaving = mutableListOf<Pair<Long?, Long?>>()
+    private val job = Job()
 
     private fun withPicker(test: suspend AislePicker.() -> Unit) = rig.run {
-        val job = Job()
         val scope = CoroutineScope(Dispatchers.Main + job)
         try {
             AislePicker(scope, rig.shopping, rig.aisles, rig.here, { notSaved++ }) { from, to -> leaving += from to to }.test()
@@ -40,8 +40,8 @@ class AislePickerTest {
         return state.value
     }
 
-    /** Taps that follow each other sooner are taken for one. */
-    private suspend fun aMoment() = delay(550)
+    /** Taps that follow each other sooner are taken for one. Then only what keeps the state is left of the picker's work. */
+    private suspend fun aMoment() = rig.until("the end of the tap") { job.children.count() == 1 }
 
     @Test fun `without a shop there are no aisles to choose`() = withPicker {
         assertFalse(state.value.isKnown)

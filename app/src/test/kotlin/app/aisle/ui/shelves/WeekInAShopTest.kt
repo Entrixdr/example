@@ -130,9 +130,12 @@ class WeekInAShopTest {
         }
     }
 
+    /** A tap does nothing while the one before is still at work, which takes longer on a busy computer. */
     private suspend fun ShelvesViewModel.goTo(aisle: String) {
-        aisleActions.goTo(aisle)
-        rig.until(aisle) { state.value.aisle.aisle?.name == aisle }
+        rig.until(aisle) {
+            aisleActions.goTo(aisle)
+            state.value.aisle.aisle?.name == aisle
+        }
         delay(600)
     }
 
@@ -154,8 +157,10 @@ class WeekInAShopTest {
 
     /** Some of what stands here now was known from the aisle next door. */
     private suspend fun ShelvesViewModel.staysHere() {
-        aisleActions.stillHere()
-        rig.until("the answer") { state.value.aisle.question == null }
+        rig.until("the answer") {
+            aisleActions.stillHere()
+            state.value.aisle.question == null
+        }
         delay(600)
     }
 

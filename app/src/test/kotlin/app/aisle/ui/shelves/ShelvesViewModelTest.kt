@@ -387,8 +387,10 @@ class ShelvesViewModelTest {
             rig.now += 250
             val frame = launch { vm.onFrame(listOf(Label(late[i], "£1.89")).frame(), slow) }
             delay(50)
-            vm.aisleActions.goTo("Place $i")
-            until("the next aisle") { vm.state.value.aisle.aisle?.name == "Place $i" }
+            until("the next aisle") {
+                vm.aisleActions.goTo("Place $i")
+                vm.state.value.aisle.aisle?.name == "Place $i"
+            }
             isGone.complete(Unit)
             frame.join()
             lookAway()
