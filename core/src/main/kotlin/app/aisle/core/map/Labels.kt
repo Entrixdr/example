@@ -57,14 +57,17 @@ internal object Labels {
     private fun mainKinds(contents: Contents): String? {
         val (first, second) = contents.kinds.take(2).takeIf { it.size == 2 } ?: return null
         val covers = (first.value + second.value) * 10 >= contents.telling * 6
-        return if (covers && second.value >= 2) together(first.key, second.key) else null
+        return if (covers && (second.value >= 2 || contents.products.size <= 4)) together(first.key, second.key) else null
     }
 
     private fun mainKind(contents: Contents): String? =
         contents.kinds.firstOrNull()?.takeIf { it.value >= 2 && it.value * 3 >= contents.telling }?.key
 
-    private fun together(first: String, second: String): String =
-        if (" and " in first) "$first, ${second.replaceFirstChar(Char::lowercase)}" else "$first and ${second.replaceFirstChar(Char::lowercase)}"
+    /** "Milk and cheese", or "Cheese, butter and spreads" when one of them has an "and" of its own. */
+    private fun together(first: String, second: String): String {
+        val (short, long) = if (" and " in first && " and " !in second) second to first else first to second
+        return short + (if (" and " in long) ", " else " and ") + long.replaceFirstChar(Char::lowercase)
+    }
 
     /** A brand that most of this section carries and the [others] hardly do. */
     private fun ownWord(contents: Contents, others: List<Contents>): String? =

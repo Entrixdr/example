@@ -96,8 +96,22 @@ class SimulatedShopTest {
     }
 
     @Test fun `the map fills in from trip to trip`() {
-        run("Shelves in a usual order", 30) { SHELVES }
-        run("Shelves in any order", 30) { SHELVES.shuffled(it) }
+        val usual = run("Shelves in a usual order", 15) { SHELVES }
+        val shuffled = run("Shelves in any order", 15) { SHELVES.shuffled(it) }
+        for (score in listOf(usual, shuffled)) {
+            for ((trips, at) in score) {
+                assertTrue("order after $trips trips: ${at.order}", at.order >= 0.92)
+                assertTrue("purity after $trips trips: ${at.purity}", at.purity >= 0.8)
+                assertTrue("kept together after $trips trips: ${at.together}", at.together >= 0.9)
+                assertTrue("in the wrong place after $trips trips: ${at.seenWrong}", at.seenWrong <= 0.04)
+                assertTrue("ids kept after $trips trips: ${at.sameIds}", at.sameIds >= 0.95)
+                assertTrue("wrongly stale after $trips trips: ${at.stale}", at.stale <= 0.05)
+            }
+            assertTrue("${score.getValue(4).sectionsFound}", score.getValue(4).sectionsFound >= 0.6)
+            assertTrue("${score.getValue(16).sectionsFound}", score.getValue(16).sectionsFound >= 0.95)
+            assertTrue("${score.getValue(16).purity}", score.getValue(16).purity >= 0.94)
+            assertTrue("${score.getValue(16).seenRight}", score.getValue(16).seenRight >= 0.85)
+        }
     }
 
     @Test fun `sixty long trips are drawn quickly`() {

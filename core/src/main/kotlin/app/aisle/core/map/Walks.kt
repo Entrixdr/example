@@ -57,7 +57,11 @@ internal class Walks(
         private fun usable(sighting: Sighting): Sighting? {
             val key = sighting.itemKey.trim().ifEmpty { itemKey(sighting.name) }
             val name = sighting.name.trim().ifEmpty { key }
-            return if (key.isEmpty()) null else if (key == sighting.itemKey && name == sighting.name) sighting else sighting.copy(itemKey = key, name = name)
+            return when {
+                key.isEmpty() -> null
+                key == sighting.itemKey && name == sighting.name -> sighting
+                else -> sighting.copy(itemKey = key, name = name)
+            }
         }
 
         private fun drafts(sightings: List<Sighting>): List<Draft> {

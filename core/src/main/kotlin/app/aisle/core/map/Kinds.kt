@@ -24,12 +24,17 @@ internal object Kinds {
             mushroom, aubergine, sprout, celery, asparagus, butternut squash, green bean, kale, mixed pepper,
             red onion, vegetable, veg, stir fry
         """),
-        Kind("Salad", PRODUCE, "lettuce, iceberg, rocket, cucumber, tomato, cherry tomato, vine tomato, spinach, salad, radish, spring onion, scallion"),
+        Kind("Salad", PRODUCE, """
+            lettuce, iceberg, rocket, cucumber, tomato, cherry tomato, vine tomato, spinach, salad, radish, spring
+            onion, scallion
+        """),
         Kind("Bread", BAKERY, """
             bread, loaf, sourdough, baguette, veda, wheaten, soda farl, farl, potato bread, soda bread, batch, toastie,
             nutty krust, wholemeal, bloomer, tiger bloomer
         """),
-        Kind("Rolls and wraps", BAKERY, "roll, bap, bun, burger bun, bagel, wrap, pitta, naan, tortilla, tortilla wrap, brioche"),
+        Kind("Rolls and wraps", BAKERY, """
+            roll, bap, bun, burger bun, bagel, wrap, pitta, naan, tortilla, tortilla wrap, brioche
+        """),
         Kind("Cakes and pastries", BAKERY, """
             cake, cupcake, muffin, croissant, doughnut, donut, brownie, traybake, scone, tart, eclair, flapjack, pastry,
             pancake, crumpet, swiss roll, pain au chocolat, angel slice, french fancy
@@ -39,40 +44,64 @@ internal object Kinds {
             prosciutto, cooked turkey, wafer thin ham
         """),
         Kind("Dips and salads", DELI, "houmous, hummus, coleslaw, potato salad, tzatziki, guacamole, dip, pasta salad"),
-        Kind("Bacon and sausages", MEAT, "bacon, rasher, back bacon, sausage, pork sausage, black pudding, white pudding, vegetable roll, gammon"),
+        Kind("Bacon and sausages", MEAT, """
+            bacon, rasher, back bacon, sausage, pork sausage, black pudding, white pudding, vegetable roll, gammon
+        """),
         Kind("Butcher", MEAT, """
             beef, steak, sirloin, rump, ribeye, mince, brisket, burger, beef burger, meatball, roast, stewing beef, pork, chop,
             pork chop, pork belly, lamb, lamb chop, rib, chicken, chicken breast, chicken thigh, drumstick, chicken wing,
             chicken fillet, turkey, turkey fillet, turkey breast, turkey mince, duck, liver, kebab
         """),
-        Kind("Fish", SEAFOOD, "fish, salmon, cod, haddock, prawn, mackerel, trout, tuna steak, seafood, kipper, sea bass, scampi"),
+        Kind("Fish", SEAFOOD, """
+            fish, salmon, cod, haddock, prawn, mackerel, trout, tuna steak, seafood, kipper, sea bass, scampi
+        """),
         Kind("Yogurts", DAIRY, """
             yogurt, yoghurt, skyr, kefir, activia, muller, muller corner, muller light, petit filou, onken, frube, actimel,
             fromage frais, greek style, danone, oikos, yeo valley, alpro
         """),
-        Kind("Desserts", DAIRY, "trifle, mousse, cheesecake, rice pudding, dessert, pudding, jelly pot, profiterole, tiramisu"),
-        Kind("Milk", DAIRY, "milk, semi skimmed milk, skimmed milk, whole milk, oat milk, soya milk, almond milk, buttermilk, oat drink"),
+        Kind("Desserts", DAIRY, """
+            trifle, mousse, cheesecake, rice pudding, dessert, pudding, jelly pot, profiterole, tiramisu
+        """),
+        Kind("Milk", DAIRY, """
+            milk, semi skimmed milk, skimmed milk, whole milk, oat milk, soya milk, almond milk, buttermilk, oat drink
+        """),
         Kind("Cheese", DAIRY, """
             cheese, cheddar, mozzarella, brie, parmesan, feta, halloumi, camembert, red leicester, cheestring, babybel,
             philadelphia, dairylea, edam, gouda, stilton, cheese slice, grated cheese, cream cheese, mature
         """),
-        Kind("Butter and spreads", DAIRY, "butter, margarine, lurpak, flora, dairygold, kerrygold, stork, buttery spread, dairy spread, slightly salted butter"),
-        Kind("Cream and custard", DAIRY, "cream, double cream, single cream, whipping cream, soured cream, creme fraiche, custard"),
+        Kind("Butter and spreads", DAIRY, """
+            butter, margarine, lurpak, flora, dairygold, kerrygold, stork, buttery spread, dairy spread, slightly salted
+            butter
+        """),
+        Kind("Cream and custard", DAIRY, """
+            cream, double cream, single cream, whipping cream, soured cream, creme fraiche, custard
+        """),
         Kind("Eggs", EGGS, "egg, free range egg"),
         Kind("Ice cream", FROZEN, "ice cream, ice lolly, lolly, magnum, cornetto, ben jerry, choc ice, viennetta, sorbet"),
         Kind("Frozen pizza", FROZEN, "pizza, pepperoni pizza, margherita"),
-        Kind("Frozen chips", FROZEN, "chip, oven chip, mccain, french fry, fry, potato waffle, waffle, hash brown, wedge, roast potato, croquette"),
+        Kind("Frozen chips", FROZEN, """
+            chip, oven chip, mccain, french fry, fry, potato waffle, waffle, hash brown, wedge, roast potato, croquette
+        """),
         Kind("Frozen vegetables", FROZEN, "frozen pea, garden pea, petit pois, pea, frozen vegetable, mixed vegetable"),
         Kind("Frozen fish", FROZEN, "fish finger, fish cake, battered cod, breaded cod, battered haddock, breaded haddock"),
         Kind("Soup", CANNED, "soup, tomato soup, chicken soup, cup a soup, broth"),
-        Kind("Tinned vegetables", CANNED, "baked bean, bean, beanz, kidney bean, butter bean, chickpea, sweetcorn, processed pea, marrowfat pea, mushy pea"),
+        Kind("Tinned vegetables", CANNED, """
+            baked bean, bean, beanz, kidney bean, butter bean, chickpea, sweetcorn, processed pea, marrowfat pea, mushy
+            pea
+        """),
         Kind("Tinned tomatoes", CANNED, "chopped tomato, plum tomato, passata, tomato puree"),
         Kind("Tinned fish", CANNED, "tuna, tuna chunk, tuna steak in brine, sardine, tinned salmon, pilchard"),
-        Kind("Pasta", PASTA_RICE, "pasta, spaghetti, penne, fusilli, macaroni, lasagne, lasagne sheet, tagliatelle, conchiglie, farfalle, linguine"),
+        Kind("Pasta", PASTA_RICE, """
+            pasta, spaghetti, penne, fusilli, macaroni, lasagne, lasagne sheet, tagliatelle, conchiglie, farfalle,
+            linguine
+        """),
         Kind("Rice", PASTA_RICE, "rice, basmati, basmati rice, long grain rice, microwave rice, risotto"),
         Kind("Noodles", PASTA_RICE, "noodle, pot noodle, egg noodle, super noodle"),
         Kind("Cooking oils", OILS_SAUCES, "oil, olive oil, sunflower oil, vegetable oil, rapeseed oil, coconut oil"),
-        Kind("Table sauces", OILS_SAUCES, "ketchup, mayonnaise, mayo, brown sauce, hp sauce, mustard, salad cream, relish, bbq sauce, vinegar, cider vinegar, pickle"),
+        Kind("Table sauces", OILS_SAUCES, """
+            ketchup, mayonnaise, mayo, brown sauce, hp sauce, mustard, salad cream, relish, bbq sauce, vinegar, cider
+            vinegar, pickle
+        """),
         Kind("Cooking sauces", OILS_SAUCES, """
             pasta sauce, curry sauce, pesto, soy sauce, dolmio, homepride, cooking sauce, bolognese sauce, korma sauce,
             tikka masala sauce, sweet sour sauce, stir fry sauce, lasagne sauce
@@ -81,7 +110,9 @@ internal object Kinds {
             cereal, corn flake, cornflake, weetabix, krave, rice krispie, coco pop, muesli, granola, porridge, porridge oat, oat,
             cheerio, shreddies, crunchy nut, special k, bran flake, shredded wheat, frosties, alpen, ready brek, sugar puff
         """),
-        Kind("Jams and spreads", BREAKFAST, "jam, marmalade, honey, peanut butter, nutella, marmite, lemon curd, chocolate spread, strawberry jam"),
+        Kind("Jams and spreads", BREAKFAST, """
+            jam, marmalade, honey, peanut butter, nutella, marmite, lemon curd, chocolate spread, strawberry jam
+        """),
         Kind("Crisps", SNACKS, """
             crisp, tayto, walkers, doritos, pringles, hula hoop, quavers, wotsits, monster munch, popcorn, tortilla chip,
             cheese onion, salt vinegar, kettle chip, sensations, skips, mccoys, hunky dorys, ready salted, prawn cocktail
@@ -112,13 +143,20 @@ internal object Kinds {
             juice, orange juice, apple juice, cranberry juice, squash, orange squash, cordial, ribena, robinsons, vimto, smoothie,
             innocent, capri sun, tropicana, miwadi
         """),
-        Kind("Water", DRINKS, "water, sparkling water, still water, mineral water, spring water, ballygowan, volvic, evian, deep riverrock"),
-        Kind("Beer and cider", ALCOHOL, "beer, lager, cider, ale, stout, guinness, harp, heineken, magners, corona, carlsberg, tennents, budweiser, ipa"),
+        Kind("Water", DRINKS, """
+            water, sparkling water, still water, mineral water, spring water, ballygowan, volvic, evian, deep riverrock
+        """),
+        Kind("Beer and cider", ALCOHOL, """
+            beer, lager, cider, ale, stout, guinness, harp, heineken, magners, corona, carlsberg, tennents, budweiser,
+            ipa
+        """),
         Kind("Wine", ALCOHOL, """
             wine, red wine, white wine, rose wine, prosecco, merlot, sauvignon blanc, pinot grigio, shiraz, malbec, chardonnay,
             champagne, rioja, cabernet sauvignon
         """),
-        Kind("Spirits", ALCOHOL, "vodka, gin, whiskey, whisky, rum, smirnoff, bushmills, jameson, baileys, gordons, brandy, liqueur"),
+        Kind("Spirits", ALCOHOL, """
+            vodka, gin, whiskey, whisky, rum, smirnoff, bushmills, jameson, baileys, gordons, brandy, liqueur
+        """),
         Kind("Laundry", HOUSEHOLD, """
             washing powder, washing capsule, laundry, laundry capsule, persil, ariel, daz, fabric softener, fabric conditioner,
             comfort, lenor, stain remover, vanish, washing liquid, non bio, detergent
@@ -137,10 +175,16 @@ internal object Kinds {
         """),
         Kind("Hair care", PERSONAL_CARE, "shampoo, conditioner, hairspray, hair spray, dry shampoo, hair gel"),
         Kind("Teeth", PERSONAL_CARE, "toothpaste, toothbrush, mouthwash, colgate, dental floss, floss, listerine"),
-        Kind("Soap and shower", PERSONAL_CARE, "soap, hand soap, shower gel, body wash, hand wash, handwash, bubble bath, radox, deodorant, body spray"),
-        Kind("Medicines", PERSONAL_CARE, "paracetamol, ibuprofen, lemsip, strepsils, calpol, plaster, nurofen, rennie, gaviscon, vitamin"),
+        Kind("Soap and shower", PERSONAL_CARE, """
+            soap, hand soap, shower gel, body wash, hand wash, handwash, bubble bath, radox, deodorant, body spray
+        """),
+        Kind("Medicines", PERSONAL_CARE, """
+            paracetamol, ibuprofen, lemsip, strepsils, calpol, plaster, nurofen, rennie, gaviscon, vitamin
+        """),
         Kind("Nappies and wipes", BABY, "nappy, pampers, huggies, baby wipe, nappy pant"),
-        Kind("Baby food", BABY, "baby food, baby milk, first infant milk, formula, baby rice, ellas kitchen, aptamil, cow gate"),
+        Kind("Baby food", BABY, """
+            baby food, baby milk, first infant milk, formula, baby rice, ellas kitchen, aptamil, cow gate
+        """),
         Kind("Dog food", PET, "dog food, dog treat, pedigree, bakers, cesar, dentastix, bonio"),
         Kind("Cat food", PET, "cat food, whiskas, felix, sheba, cat litter, dreamies, cat treat, gourmet perle"),
     )

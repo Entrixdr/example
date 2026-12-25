@@ -215,11 +215,12 @@ internal class ProductNames {
 
         private const val UNIT = "kg|g|ml|cl|ltr|litres?|liters?|l|pints?|pt|oz|lbs?|pks?|packs?|pcs?|s"
         private val SIZE = Regex(
-            "(?<![\\p{L}\\p{N}])(?:pack of (\\d+)|(?:(\\d+)\\s*x\\s*)?(\\d[\\doil]*(?:[.,]\\d[\\doil]*)?)\\s*($UNIT))(?![\\p{L}\\p{N}])",
+            "(?<![\\p{L}\\p{N}])(?:pack of (\\d+)|x\\s*(\\d+)|(\\d+)\\s*x(?!\\s*\\d)|" +
+                "(?:(\\d+)\\s*x\\s*)?(\\d[\\doil]*(?:[.,]\\d[\\doil]*)?)\\s*($UNIT))(?![\\p{L}\\p{N}])",
         )
         private val NOT_IN_WORDS = Regex("[^\\p{L}\\p{M}\\p{N}]+")
         private val APOSTROPHES = setOf('\'', '\u2019', '\u2018', '`')
-        private val SAYS_NOTHING = setOf("each", "per", "item", "the", "and", "only")
+        private val SAYS_NOTHING = setOf("each", "per", "item", "the", "and", "only", "of")
         private val NEGATIONS = listOf("un", "de", "non")
 
         /** Words that make a product a different one, so one of them is never taken for a misreading of another. */
@@ -234,8 +235,8 @@ internal class ProductNames {
             ).split(' ').toSet()
 
         private fun baseSize(match: MatchResult): String {
-            val (packOf, times, amount, unit) = match.destructured
-            if (packOf.isNotEmpty()) return "$packOf pack"
+            val (packOf, by, count, times, amount, unit) = match.destructured
+            (packOf + by + count).toDoubleOrNull()?.let { return "$it pack" }
             val number = amount.map { LOOKALIKE_DIGITS[it] ?: it }.joinToString("").toDoubleOrNull() ?: 0.0
             val (factor, base) = when (unit.trimEnd('s').ifEmpty { "s" }) {
                 "kg" -> 1000.0 to "g"

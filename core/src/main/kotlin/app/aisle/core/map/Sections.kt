@@ -112,7 +112,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
                 val neighbour = trip.getOrNull(j) ?: continue
                 val other = spotOfMoment[neighbour.index]
                 val gap = if (j < i) Walks.gap(neighbour.to, trip[i].from) else Walks.gap(trip[i].to, neighbour.from)
-                if (other == spot || spots[spot].isPlace && gap > BESIDE_MILLIS) continue
+                if (other == spot || spots[spot].isPlace && gap > Places.BESIDE_MILLIS) continue
                 votes.getOrPut(spot) { HashMap() }.merge(other, 1.0 / (15_000 + gap.toDouble()), Double::plus)
             }
         }
@@ -205,8 +205,8 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             for (at in from + 1 until to) {
                 val other = spotAt(at)
                 if (other.category == spotAt(from).category || other.category == null && !other.isPlace) continue
-                val witnessed = (if (routes.lead(order[from], order[at]) > 0) 0.5 else 0.0) + (if (routes.lead(order[at], order[to]) > 0) 0.5 else 0.0)
-                sure += witnessed * when {
+                val witnessed = listOf(routes.lead(order[from], order[at]), routes.lead(order[at], order[to])).count { it > 0 }
+                sure += witnessed / 2.0 * when {
                     other.isPlace -> 2.0
                     routes.tripsPast(order[at]) >= 2 -> 1.5
                     else -> 1.0
@@ -229,7 +229,6 @@ internal class Sections(private val walks: Walks, private val places: Places) {
 
     private companion object {
         const val NEVER = Double.NEGATIVE_INFINITY
-        const val BESIDE_MILLIS = 40_000L
         const val LONG_WALK_MILLIS = 4 * 60_000L
 
         /** A view of this many unknown products or fewer is not worth a section of its own next to another shelf. */

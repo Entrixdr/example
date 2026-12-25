@@ -66,6 +66,23 @@ class StoreMapperTest {
         assertEquals(listOf(FRUIT.toSet(), MILK.toSet(), CRISPS.toSet()), map.contents())
     }
 
+    @Test fun `a view that overlaps two shelves shows that they are one`() {
+        val teas = listOf("Antrim", "Bangor", "Comber", "Dromore", "Fintona", "Garvagh", "Hillhall", "Kilkeel", "Larne", "Moira", "Newry", "Omagh",
+            "Portrush", "Randalstown", "Saintfield", "Toome", "Warrenpoint", "Ballycastle").map { "$it Tea" }
+        fun view(range: IntRange) = teas.slice(range).toTypedArray()
+        val apart = build(trip(3) { shelf(*FRUIT); shelf(*view(0..8)) }, trip(2) { shelf(*FRUIT); shelf(*view(9..17)) })
+        assertEquals(3, apart.sections.size)
+        val bridged = build(
+            trip(3) { shelf(*FRUIT); shelf(*view(0..8)) }, trip(2) { shelf(*FRUIT); shelf(*view(9..17)) }, trip(1) { shelf(*FRUIT); shelf(*view(6..11)) },
+        )
+        assertEquals(listOf(FRUIT.toSet(), teas.toSet()), bridged.contents())
+        val threeAtOnce = build(
+            trip(4) { shelf(*view(0..4)) }, trip(3) { shelf(*view(5..10)) }, trip(2) { shelf(*view(11..15)) },
+            trip(1) { shelf(*view(3..12)); shelf(*FRUIT) },
+        )
+        assertEquals(teas.take(16).toSet(), threeAtOnce.sectionOf(teas[0]).products.map { it.name }.toSet())
+    }
+
     @Test fun `neighbouring views of one category join while the section stays useful`() {
         val joined = build(trip(1) { shelf(*FRUIT); shelf(*MILK); shelf(*CHEESE); shelf(*CRISPS) })
         assertEquals(listOf(FRUIT.toSet(), (MILK + CHEESE).toSet(), CRISPS.toSet()), joined.contents())
@@ -126,6 +143,35 @@ class StoreMapperTest {
         assertEquals(setOf("shampoo"), map.contents().last())
     }
 
+    @Test fun `ticks alone keep two fridges apart too`() {
+        val map = build(*Array(3) { i ->
+            trip(3 - i) { tick("bananas", "milk", "yogurt", "bread", "bagels", "crisps", "biscuits", "beer", "cheddar", "butter", "bleach") }
+        })
+        assertEquals(listOf("milk", "yogurt"), map.sectionOf("milk").products.map { it.name }.sorted())
+        assertEquals(listOf("butter", "cheddar"), map.sectionOf("butter").products.map { it.name }.sorted())
+        assertEquals(listOf("Fruit", "Milk and yogurts", "Bakery", "Snacks", "Beer and cider", "Cheese, butter and spreads", "Cleaning"), map.labels())
+    }
+
+    @Test fun `a section moves as a whole once two trips agree, and keeps its id`() {
+        fun usual(weeksAgo: Int) = trip(weeksAgo) { shelf(*FRUIT); shelf(*MILK); shelf(*BREAD); shelf(*CRISPS); shelf(*DRINKS) }
+        fun moved(weeksAgo: Int) = trip(weeksAgo) { shelf(*FRUIT); shelf(*BREAD); shelf(*CRISPS); shelf(*DRINKS); shelf(*MILK) }
+        val before = build(usual(9), usual(8), usual(7), moved(2))
+        val after = build(usual(9), usual(8), usual(7), moved(2), moved(1))
+        assertEquals(1, before.sections.indexOf(before.sectionOf(MILK[0])))
+        assertEquals(4, after.sections.indexOf(after.sectionOf(MILK[0])))
+        assertEquals(before.sections.map { it.id }.toSet(), after.sections.map { it.id }.toSet())
+    }
+
+    @Test fun `the id stays when the first product of a section goes and when it was misread at first`() {
+        val first = trip(5) { shelf("Avonmre Custard", MILK[0], MILK[1]); shelf(*CRISPS) }
+        val second = trip(4) { shelf("Avonmore Custard", MILK[0], MILK[1], MILK[2]); shelf(*CRISPS) }
+        fun gone(weeksAgo: Int) = trip(weeksAgo) { shelf(MILK[0], MILK[1], MILK[2]); shelf(*CRISPS); shelf(*BREAD, "Avonmore Custard") }
+        val maps = listOf(build(first), build(first, second), build(first, second, gone(3)), build(first, second, gone(3), gone(2)))
+        assertEquals(1, maps.map { it.sectionOf(MILK[0]).id }.distinct().size)
+        assertTrue("Avonmore Custard" in maps.last().sectionOf(BREAD[0]).products.map { it.name })
+        assertEquals(1, maps.drop(2).map { it.sectionOf(BREAD[0]).id }.distinct().size)
+    }
+
     @Test fun `ticking everything at the till leaves no trace`() {
         val map = build(trip(1) {
             shelf(*FRUIT)
@@ -180,6 +226,25 @@ class StoreMapperTest {
         val expected = listOf(FRUIT, CHEESE, CRISPS, BREAD).map { it.toSet() }
         assertEquals(expected, build(usual, odd).contents())
         assertEquals(expected, build(usual, odd, trip(1) { shelf(*CHEESE); shelf(*CRISPS); shelf(*BREAD) }).contents())
+    }
+
+    @Test fun `something only ever ticked does not move for one odd sighting either`() {
+        fun with(map: StoreMap, name: String) = map.sectionOf(name).products.map { it.name }.toSet()
+        val besideCheese = trip(5) { shelf(*FRUIT); shelf(*CHEESE); tick("Dromona Butter", after = 9 * SECOND); shelf(*BREAD) }
+        val onItsOwn = trip(5) { shelf(*FRUIT); tick("Dromona Butter"); shelf(*BREAD) }
+        fun odd(weeksAgo: Int) = trip(weeksAgo) { shelf(*FRUIT); shelf(*BREAD, "Dromona Butter"); shelf(*CRISPS) }
+        val oddElsewhere = trip(3) { shelf(*FRUIT); shelf(*CRISPS, "Dromona Butter") }
+        for (first in listOf(besideCheese, onItsOwn)) {
+            assertFalse(BREAD[0] in with(build(first, odd(4)), "Dromona Butter"))
+            assertFalse(BREAD[0] in with(build(first, odd(4), oddElsewhere), "Dromona Butter"))
+            assertFalse(CRISPS[0] in with(build(first, odd(4), oddElsewhere), "Dromona Butter"))
+            assertTrue(BREAD[0] in with(build(first, odd(4), odd(3)), "Dromona Butter"))
+        }
+    }
+
+    @Test fun `two strays among as many new things of another kind do not make it their shelf`() {
+        val map = build(trip(3) { shelf(*FRUIT); shelf(*CHEESE); shelf(*BREAD) }, trip(2) { shelf(*FRUIT); shelf(*BREAD); shelf(CHEESE[0], CHEESE[1], CRISPS[0], CRISPS[1]) })
+        assertEquals(listOf(FRUIT.toSet(), CHEESE.toSet(), BREAD.toSet(), setOf(CRISPS[0], CRISPS[1])), map.contents())
     }
 
     @Test fun `a product that turns up elsewhere moves once two trips agree`() {

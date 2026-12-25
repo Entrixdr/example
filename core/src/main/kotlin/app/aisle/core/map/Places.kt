@@ -13,11 +13,9 @@ internal class Places(private val walks: Walks) {
     private val products = walks.products
     private val home = IntArray(products.size) { NONE }
     private val homeFromView = BooleanArray(products.size)
-    private val homeTrips = IntArray(products.size)
     private val awayAt = IntArray(products.size) { NONE }
     private val awayTrip = IntArray(products.size) { NONE }
-    private val looseTrips = IntArray(products.size)
-    private val lastLooseTrip = IntArray(products.size) { NONE }
+    private val wasLoose = BooleanArray(products.size)
     private val kinds = Array(products.size) { Kinds.of(products[it].readings[0]) }
     private val noticedBeside = HashMap<Int, MutableSet<Int>>()
 
@@ -59,8 +57,6 @@ internal class Places(private val walks: Walks) {
 
     fun homeOf(product: Int): Int = if (home[product] == NONE) NONE else root(home[product])
 
-    fun isSeenInView(product: Int): Boolean = homeFromView[product]
-
     /** Where a moment took place, or [NONE] for a loose product. */
     fun spotOf(moment: Moment): Int {
         val place = if (spot[moment.index] == NONE) NONE else root(spot[moment.index])
@@ -90,24 +86,23 @@ internal class Places(private val walks: Walks) {
         for (p in view.products) {
             val from = home[p]
             when {
-                from == NONE -> if (isStray(p, viewCategory)) seenAway(p, forUnseen, view.trip) else settle(p, forUnseen, true)
-                root(from) == at -> confirm(p, view.trip, true)
-                !homeFromView[p] && homeTrips[p] <= 1 -> settle(p, at, true)
-                else -> seenAway(p, at, view.trip)
+                from == NONE -> if (isStray(p, viewCategory)) seenAway(p, forUnseen, view.trip, true) else settle(p, forUnseen, true)
+                root(from) == at -> confirm(p, true)
+                else -> seenAway(p, at, view.trip, true)
             }
         }
-        for ((other, there) in known) if (other != at && members[other].isNotEmpty()) maybeMerge(at, other, there, view.trip)
+        for ((other, there) in known) if (root(other) != root(at)) maybeMerge(root(at), root(other), there, view.trip)
         return root(if (overflows) forUnseen else at)
     }
 
-    /** Ticked by its category's shelf on several trips and now seen on a shelf of something else. */
+    /** Picked up before among its own category, as far as anyone knows, and now on a shelf of something else. */
     private fun isStray(product: Int, viewCategory: Category?): Boolean =
-        looseTrips[product] >= 2 && awayAt[product] == NONE && !alike(products[product].category, viewCategory)
+        wasLoose[product] && !alike(products[product].category, viewCategory)
 
     /** Shared products make two views one place, unless the rest of the view says these are strays from another shelf. */
     private fun isSamePlace(view: Moment, place: Int, there: List<Int>): Boolean {
         val rest = view.products.filter { it !in there }
-        return rest.isEmpty() || there.size >= 2 && there.size * 2 >= view.products.size ||
+        return rest.isEmpty() || there.size >= 2 && there.size * 2 > view.products.size ||
             alike(plurality(rest), categoryOf(place))
     }
 
@@ -121,7 +116,7 @@ internal class Places(private val walks: Walks) {
 
         val from = homeOf(p)
         if (from != NONE && from in beside) {
-            confirm(p, moment.trip, false)
+            confirm(p, false)
             return from
         }
         val near = beside.firstOrNull { alike(products[p].category, categoryOf(it)) }
@@ -131,16 +126,13 @@ internal class Places(private val walks: Walks) {
                 return near
             }
             if (near != null) noticedBeside.getOrPut(p) { LinkedHashSet() } += near
-            if (lastLooseTrip[p] != moment.trip) {
-                looseTrips[p]++
-                lastLooseTrip[p] = moment.trip
-            }
+            wasLoose[p] = true
             return NONE
         }
         // A tick may come late, so it says little about where a product stands that has been seen on a shelf, unless that
         // very shelf was looked at on this trip and the product was still picked up somewhere else.
         val walkedPastHome = trip.any { it.isView && root(spot[it.index]) == from }
-        if (near != null && (!homeFromView[p] || walkedPastHome)) seenAway(p, near, moment.trip)
+        if (near != null && (!homeFromView[p] || walkedPastHome)) seenAway(p, near, moment.trip, false)
         return near ?: from
     }
 
@@ -170,21 +162,20 @@ internal class Places(private val walks: Walks) {
         }
         home[product] = place
         homeFromView[product] = fromView
-        homeTrips[product] = 1
         awayAt[product] = NONE
         members[place] += product
         if (category != null) categoryCounts[place][category]++
     }
 
-    private fun confirm(product: Int, trip: Int, fromView: Boolean) {
+    private fun confirm(product: Int, fromView: Boolean) {
         if (fromView) homeFromView[product] = true
-        if (awayTrip[product] != trip) homeTrips[product]++
         awayAt[product] = NONE
     }
 
-    private fun seenAway(product: Int, place: Int, trip: Int) {
+    /** Moves the product when this is the second trip in a row to see it there. */
+    private fun seenAway(product: Int, place: Int, trip: Int, fromView: Boolean) {
         val agrees = awayAt[product] != NONE && root(awayAt[product]) == root(place)
-        if (agrees && awayTrip[product] != trip) return settle(product, root(place), true)
+        if (agrees && awayTrip[product] != trip) return settle(product, root(place), fromView)
         awayAt[product] = place
         awayTrip[product] = trip
     }
@@ -226,7 +217,9 @@ internal class Places(private val walks: Walks) {
 
     companion object {
         const val NONE = -1
-        private const val BESIDE_MILLIS = 40_000L
+
+        /** A tick this soon before or after a view was made at that shelf. */
+        const val BESIDE_MILLIS = 40_000L
 
         /** A shelf longer than this is more use as two sections. Only holds back views that barely overlap. */
         private const val MOST_IN_PLACE = 24
