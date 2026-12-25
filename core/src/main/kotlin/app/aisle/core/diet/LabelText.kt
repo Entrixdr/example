@@ -27,6 +27,7 @@ object LabelText {
             name = "Scanned label",
             ingredientsText = (lists.map { it.text } + statements).joinToString("\n\n"),
             source = FactsSource.LABEL_PHOTO,
+            labelTags = if (IngredientsText.saysVegetarian(lines.flatMap { it.tokens })) setOf("en:vegetarian") else emptySet(),
         )
     }
 
@@ -77,7 +78,7 @@ object LabelText {
 
         /** Where text that is not part of the list begins, or null. */
         val stop: Int? by lazy(LazyThreadSafetyMode.NONE) {
-            tokens.indices.firstOrNull { i -> STOPS.any { startsWith(i, it) } || startsSentence(i) && SENTENCE_START_STOPS.any { startsWith(i, it) } }?.let { tokens[it].start }
+            tokens.indices.firstOrNull { i -> STOPS.any { startsWith(i, it) } || startsSentence(i) && STATEMENTS.none { startsWith(i, it) } && SENTENCE_START_STOPS.any { startsWith(i, it) } }?.let { tokens[it].start }
         }
 
         /** Where allergen statements begin. */
@@ -122,7 +123,9 @@ object LabelText {
             i++
         }
         val text = join(parts)
-        return Listing(if (runsOffTheEdge(frame, used.map { lines[it] })) "${text.trimEnd('.')} …" else text, used)
+        val read = used.map { lines[it] }
+        val isIncomplete = runsOffTheEdge(frame, read) || skipsALine(read, isHeadingAlone = parts.first().isEmpty())
+        return Listing(if (isIncomplete) unfinished(text) else text, used)
     }
 
     /** True when [next] sits right below [previous], or beside it, in the same column. */
@@ -131,10 +134,40 @@ object LabelText {
         val b = next.box
         val gap = b.top - a.bottom
         if (gap > 2 * a.height) return false
-        val beside = abs(b.centerY - a.centerY) < a.height / 2 && b.left >= a.right
         val overlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
-        return gap > -a.height * 3 && (beside || overlap > 0 || b.left < a.left)
+        return gap > -a.height * 3 && (isBeside(previous, next) || overlap > 0 || b.left < a.left)
     }
+
+    private fun isBeside(previous: Line, next: Line): Boolean {
+        val a = previous.box
+        val b = next.box
+        return abs(b.centerY - a.centerY) < a.height / 2 && b.left >= a.right
+    }
+
+    /**
+     * True when two lines are so much further apart than the others that one between them was probably not read. A tilted photo moves the tops of long
+     * lines or their bottoms, but not both. Packs leave a space of their own under a heading, after a full stop and before an allergy statement.
+     */
+    private fun skipsALine(read: List<Line>, isHeadingAlone: Boolean = false): Boolean {
+        val rows = read.filterIndexed { i, line -> i == 0 || !isBeside(read[i - 1], line) }
+        val pairs = rows.zipWithNext().filter { (a, b) -> b.box.top > a.box.top && b.box.bottom > a.box.bottom }
+        fun isHeading(line: Line) = isHeadingAlone && line === read[0]
+        val height = rows.map { it.box.height }.sorted()[rows.size / 2]
+        fun step(edge: (Line) -> Int): Double {
+            val steps = pairs.filterNot { isHeading(it.first) }.map { (a, b) -> edge(b) - edge(a) }.sorted()
+            val median = steps.getOrNull((steps.size - 1) / 2)?.toDouble() ?: Double.MAX_VALUE
+            return if (steps.size < 3) minOf(median, 1.3 * height) else median
+        }
+        val topStep = step { it.box.top }
+        val bottomStep = step { it.box.bottom }
+        return pairs.any { (a, b) ->
+            val limit = if (isHeading(a)) 1.85 else 1.6
+            val isParagraph = a.endsSentence && !b.text.first().isLowerCase() || b.statements.firstOrNull() == 0 && !UNFINISHED.containsMatchIn(a.text)
+            !isParagraph && b.box.top - a.box.top >= limit * topStep && b.box.bottom - a.box.bottom >= limit * bottomStep
+        }
+    }
+
+    private fun unfinished(text: String) = "${text.trimEnd('.')} …"
 
     /** Several lines touching the same side of the photo, at least one of them ending in a piece of a word there. */
     private fun runsOffTheEdge(frame: OcrFrame, lines: List<Line>): Boolean {
@@ -154,6 +187,7 @@ object LabelText {
                 i++
                 continue
             }
+            val first = i
             val parts = arrayListOf(lines[i].text.substring(from, lines[i].stop?.takeIf { it > from } ?: lines[i].text.length).trim())
             while (i + 1 < lines.size && i + 1 !in used && !lines[i].endsSentence && follows(lines[i], lines[i + 1]) &&
                 lines[i + 1].stop != 0 && lines[i + 1].statements.isEmpty() && lines[i + 1].heading == null
@@ -161,7 +195,7 @@ object LabelText {
                 i++
                 parts += lines[i].text.substring(0, lines[i].stop ?: lines[i].text.length).trim()
             }
-            join(parts).takeIf(::isAboutFood)?.let(out::add)
+            join(parts).takeIf(::isAboutFood)?.let { out += if (skipsALine(lines.subList(first, i + 1))) unfinished(it) else it }
             i++
         }
         return out
@@ -262,7 +296,7 @@ object LabelText {
     )
     private val STATEMENTS = phrases(
         """
-        contains, contain, allergens, allergen information, allergy advice, allergy information, traces of, made in a facility, made on equipment, made on shared
+        contains, contain, warning contains, caution contains, allergens, allergen information, allergen advice, allergen warning, allergy advice, allergy information, allergy warning, traces of, made in a facility, made on equipment, made on shared
         manufactured in a, manufactured on, produced in a, produced on, processed in a, processed on, packaged in a, packed in a, prepared in a, baked in a
         contient, peut contenir, contiene, puede contener, enthalt, kann, puo contenere
         """,

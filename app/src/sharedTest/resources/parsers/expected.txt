@@ -212,12 +212,16 @@ E45: null
 1.5: null
 Fortified _wheat_ flour (_wheat_ flour, calcium carbonate, iron, niacin, thiamin), water, yeast, salt, rapeseed oil, emulsifiers: E472e, E471; flour treatment agent: ascorbic acid.:
   CONFLICT gluten: Fortified wheat flour
+  MAY_CONTAIN vegan: E472e
+  MAY_CONTAIN vegetarian: E472e
   HIGHLY_PROCESSED: calcium carbonate (E170), DATEM (E472e), mono- and diglycerides (E471), vitamin C (E300); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
 Sugar, skimmed _MILK_ powder, cocoa butter, cocoa mass, palm fat, emulsifier (_soya_ lecithin), flavouring. May contain _nuts_ and _wheat_.:
   CONFLICT milk: skimmed MILK powder
   CONFLICT soya: emulsifier (soya lecithin)
   CONFLICT vegan: skimmed MILK powder
-  MAY_CONTAIN tree nuts: May contain nuts and wheat
+  CONFLICT palm oil: palm fat
+  MAY_CONTAIN peanuts: May contain nuts and wheat
+  MAY_CONTAIN nuts: May contain nuts and wheat
   MAY_CONTAIN gluten: May contain nuts and wheat
   HIGHLY_PROCESSED: lecithin (E322), flavouring; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
 Carbonated water, colour (caramel E150d), sweeteners (aspartame, acesulfame K), acids (phosphoric acid, citric acid), flavourings, caffeine. Contains a source of phenylalanine.:
@@ -258,7 +262,7 @@ Whole milk*, cream* (milk), live cultures: L. bulgaricus, S. thermophilus. *Orga
 Oats (48%), golden syrup (partially inverted sugar syrup), vegetable margarine (palm oil, rapeseed oil, water), demerara sugar. Made in a factory that handles nuts, peanuts & sesame.:
   CONFLICT palm oil: palm oil
   MAY_CONTAIN peanuts: Made in a factory that handles nuts, peanuts & sesame
-  MAY_CONTAIN tree nuts: Made in a factory that handles nuts
+  MAY_CONTAIN nuts: Made in a factory that handles nuts
   MAY_CONTAIN gluten: Oats
   MAY_CONTAIN sesame: Made in a factory that handles nuts, peanuts & sesame
   HIGHLY_PROCESSED: ; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
@@ -287,3 +291,12 @@ Mechanically separated chicken, egg white powder, celery salt, Worcester sauce (
   CONFLICT vegan: Mechanically separated chicken
   CONFLICT vegetarian: Mechanically separated chicken
   HIGHLY_PROCESSED: artificial flavour, BHA (E320), monosodium glutamate (E621); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Fortified <span class="allergen">WHEAT</span> </span>flour, vegetable oils (palm, rapeseed), nazelnut paste (&lt;1%), "skimmed <span class="allergen">milk</span>" powder<br/>, salt. May contain <span class="allergen">nuts</span>, soya milk and other cereals containing glu.:
+  CONFLICT milk: skimmed milk powder
+  CONFLICT gluten: Fortified WHEAT flour
+  CONFLICT vegan: skimmed milk powder
+  CONFLICT palm oil: palm
+  MAY_CONTAIN peanuts: May contain nuts
+  MAY_CONTAIN nuts: "nazelnut paste" (looks like hazelnut)
+  MAY_CONTAIN soya: May contain … soya milk and other cereals containing glu
+  null: ; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein

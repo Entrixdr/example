@@ -55,6 +55,15 @@ class BritishLabelTest {
             rate("flour, emulsifier (mono- and diglycerides of fatty acids)", tags = setOf("en:e471", "en:e570")).artificial.additives.map { it.name },
         )
 
+    @Test fun `web code around the allergens hides no additive`() {
+        for (plain in listOf("sugar, preservative (sulphur dioxide), salt", "whey powder (milk), modified milk protein, emulsifier (soya lecithin)", "salt, sodium metabisulphite, lactose")) {
+            val marked = plain.replace(Regex("sulphur|milk|soya|metabisulphite|lactose")) { "<span class=\"allergen\">${it.value}</span>" }
+            assertEquals(names(plain), names(marked))
+            assertEquals(names(plain), names(marked.replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")))
+            assertTrue(plain, names(plain).isNotEmpty())
+        }
+    }
+
     @Test fun `a tag does not bring back what the label says is not there`() {
         val drink = rate("water, sugar, citric acid. No artificial colouring and saccharin.", tags = setOf("en:e330", "en:e954"))
         assertEquals(listOf("citric acid (E330)"), drink.artificial.additives.map { it.name })

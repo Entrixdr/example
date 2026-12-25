@@ -339,6 +339,17 @@ class CheckViewModelTest {
     }
 
     @Test
+    fun `a vegetarian mark in the photo is kept with what is listed about the product`() {
+        products.list(chocolateBiscuits.copy(ingredientsText = null, labelTags = setOf("en:no-gluten")))
+        val model = open(BISCUITS)
+        model.await<CheckView.Result>()
+        model.photographLabel()
+        model.await<CheckView.Label>()
+        model.readLabel { frame("INGREDIENTS: Rice, palm oil,", "emulsifier (E471), salt.", "Suitable for vegetarians") }
+        assertEquals(setOf("en:no-gluten", "en:vegetarian"), model.await<CheckView.Result> { it.product.facts.source == FactsSource.LABEL_PHOTO }.product.facts.labelTags)
+    }
+
+    @Test
     fun `the barcode of something packed in the shop is not kept`() {
         products.listed[PACKED] = ProductResult.PackedInShop
         val model = open(PACKED)

@@ -1,5 +1,6 @@
 package app.aisle.core.quality
 
+import app.aisle.core.diet.withoutWebCode
 import java.text.Normalizer
 import java.util.Locale
 
@@ -138,7 +139,7 @@ internal class LabelText(raw: String) {
         private val ALLERGEN_NOTE = Regex("""^ ?(?:may )?contains?\b(?!.*(?:%|\bless\b|\bfollowing\b|\bmore\b))""")
 
         fun normalize(raw: String): String {
-            var s = raw.take(LONGEST_LABEL).lowercase(Locale.ROOT)
+            var s = withoutWebCode(raw.take(LONGEST_LABEL)).lowercase(Locale.ROOT)
             s = FDC.replace(s, " ")
             s = NUMBER_SIGN.replace(s, " ")
             s = POINT_IN_NUMBER.replace(s, " ")

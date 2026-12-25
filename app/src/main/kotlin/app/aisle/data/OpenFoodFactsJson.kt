@@ -45,7 +45,7 @@ internal object OpenFoodFactsJson {
             name = p.text("product_name_en") ?: p.text("product_name") ?: brand.orEmpty(),
             brand = brand,
             quantityText = p.text("quantity"),
-            ingredientsText = ingredients?.let(::withoutAllergenMarks),
+            ingredientsText = ingredients,
             ingredientsLanguage = when {
                 english != null -> "en"
                 ingredients != null -> p.language("ingredients_lc") ?: p.language("lang")
@@ -68,13 +68,6 @@ internal object OpenFoodFactsJson {
         fun grams(name: String) = n?.text("${name}_100g")?.toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
         return Nutrition(grams("sugars"), grams("salt"), grams("saturated-fat"), grams("fiber"), grams("proteins"))
     }
-
-    /**
-     * Allergens are often marked as `_milk_`. An underscore counts as part of the word when matching whole words, so
-     * the marks would hide exactly the words that matter.
-     */
-    private fun withoutAllergenMarks(text: String): String =
-        text.replace(Regex("(?<=[\\p{L}\\p{N}])_+(?=[\\p{L}\\p{N}])"), " ").replace("_", "")
 
     /** Half a surrogate pair or a zero character would come back from the database as other text. */
     private val unstorable = Regex("[\\p{Cs}\\x00]")

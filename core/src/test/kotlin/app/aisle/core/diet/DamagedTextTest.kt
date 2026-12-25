@@ -57,7 +57,18 @@ class DamagedTextTest {
         "Store in a cool, dry place away from direct sunlight.",
         "Energy 2252kJ/539kcal, Fat 30.9g, of which saturates 10.6g, Carbohydrate 57.5g, of which sugars 56.3g, Protein 6.3g, Salt 0.107g",
         "Typical values per 100g: Energy 1500 kJ, Fat 1g, Carbohydrate 80g, Fibre 2g, Protein 4g, Salt 1g.",
-        "Allergens: none", "Refer to packaging for ingredients")
+        "Allergens: none", "Refer to packaging for ingredients",
+        "Contains live cultures: Lactobacillus bulgaricus, Streptococcus thermophilus.", "Contain Live Culture, Bufidobacterium Lactis",
+        "A T Energy Fat", "V VEGETARIAN For best before date: see lid. Keep refrigerated.", "omega3 protein salt",
+        "in bold, no artificial colours, flavours or hydrogenated fat, 500g",
+        "Live cultures: L. bulgaricus, S. thermophilus, Bifidobacterium", "Contains bio cultures: Bifidobacterium lactis, L. casei", "With live cultures, bifidus, acidophilus.",
+        "High in protein, low fat, source of calcium", "British, fresh, organic", "Semi skimmed, 2 pints, British, pasteurised")
+
+    @Test fun `cultures and nutrients next to a food are still a list`() {
+        for (t in listOf("Skimmed milk, cream. Contains live cultures: Lactobacillus bulgaricus, Streptococcus thermophilus.", "Milk. Contains live cultures.", "Pea protein, salt", "Dates, salt", "Organic oats, live cultures: L. casei.", "Fresh British strawberries, sugar")) {
+            assertEquals(t, NOTHING_FOUND, finding(EGGS, facts(t)).verdict)
+        }
+    }
 
     @Test fun `a description of the product is not an ingredients list`() = assertUnknown(FISH,
         "Toffee flavour ice cream with toffee sauce and caramel truffle pieces",

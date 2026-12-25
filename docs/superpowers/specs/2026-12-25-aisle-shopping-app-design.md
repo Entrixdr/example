@@ -178,8 +178,11 @@ Results, worst first:
 | NOTHING_FOUND | full ingredients read, no match | "Nothing found, check the label" |
 
 - Every source is checked and the worst result wins: allergen field, traces field,
-  ingredients text, analysis tags. A "free from" label never cancels a finding.
-- NOTHING_FOUND requires an ingredients list in a language the checker supports.
+  ingredients text, analysis tags. A "free from" label never cancels a finding. Only the doubt
+  about mono- and diglycerides (E471, E472) is dropped for products marked vegetarian or vegan,
+  and the doubt from a dairy or egg name for products marked vegan that list a plant base.
+- NOTHING_FOUND requires an ingredients list in a language the checker supports, a product
+  name that suggests no allergen the list lacks, and no warning about unnamed "other allergens".
 - "Coconut milk", "peanut butter", "cocoa butter", "buckwheat", "nutmeg" and similar must
   not trigger the wrong allergen.
 - Swaps come from the same category, are checked by the same rules, and only

@@ -155,6 +155,11 @@ class SwapRankerTest {
         assertEquals(emptyList<String>(), names(sparse, full, limit = 0))
     }
 
+    @Test fun `a product whose own name says what its list leaves out is not offered`() {
+        val cultures = "Contains live cultures: Lactobacillus bulgaricus, Streptococcus thermophilus."
+        assertEquals(listOf("Plain"), names(candidate("1", "Greek style yogurt", ingredients = cultures), candidate("2", "Thick skyr"), candidate("3", "Plain")))
+    }
+
     @Test fun `products without a name are not offered`() {
         assertEquals(listOf("Plain"), names(candidate("1", " "), candidate("2", "Plain")))
     }

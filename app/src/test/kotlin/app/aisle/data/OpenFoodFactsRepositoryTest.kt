@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.core.diet.Allergen
+import app.aisle.core.diet.Concern
 import app.aisle.core.diet.DietChecker
 import app.aisle.core.diet.DietProfile
 import app.aisle.core.diet.Nutrition
@@ -333,7 +334,16 @@ class OpenFoodFactsRepositoryTest {
     @Test
     fun `allergen marks around words do not hide the words`() = runBlocking {
         val f = read(""""ingredients_text_en":"skim _milk_ powder, _SOYA_lecithin, whole_egg_powder, _nuts_"""")
-        assertEquals("skim milk powder, SOYA lecithin, whole egg powder, nuts", f.ingredientsText)
+        val avoided = setOf(Allergen.MILK, Allergen.SOY, Allergen.EGGS, Allergen.TREE_NUTS)
+        val findings = DietChecker.check(DietProfile(avoided), f).findings
+        assertEquals(avoided.associateWith { Verdict.CONFLICT }, findings.associate { (it.concern as Concern.ForAllergen).allergen to it.verdict })
+    }
+
+    @Test
+    fun `a marked allergen that cannot be read is not passed over`() = runBlocking {
+        val f = read(""""ingredients_text_en":"Rice, _WEHAT_, water, salt"""")
+        val finding = DietChecker.check(DietProfile(setOf(Allergen.GLUTEN)), f).findings.single()
+        assertEquals(Verdict.UNKNOWN to "A marked allergen could not be read: WEHAT", finding.verdict to finding.evidence)
     }
 
     // Failures

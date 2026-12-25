@@ -14,3 +14,4 @@ Tomatoes (89%) , modified maize starch,sugar ,salt, cream (_milk_) 1.5%, dried s
 Мilk chocolate (sugar, cocoa butter, whole mi1k powder, cocoa mass), whe4t flour, l-cysteine
 Beef gelatine, glucose syrup, sugar, dextrose, citric acid, flavouring, fruit and plant concentrates: apple, aronia, blackcurrant, elderberry; glazing agents: beeswax, carnauba wax.
 Mechanically separated chicken, egg white powder, celery salt, Worcester sauce (malt vinegar (_barley_), anchovies (_fish_)), artificial flavour, BHA, monosodium glutamate.
+Fortified <span class="allergen">WHEAT</span> </span>flour, vegetable oils (palm, rapeseed), nazelnut paste (&lt;1%), "skimmed <span class="allergen">milk</span>" powder<br/>, salt. May contain <span class="allergen">nuts</span>, soya milk and other cereals containing glu.
