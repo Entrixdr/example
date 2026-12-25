@@ -49,6 +49,19 @@ class ProductNamesTest {
         "Muller Light 4 x 125g" to "Muller Light 4x125g",
     )
 
+    @Test fun `a size with its end cut off or misread does not make another product`() = check(
+        true,
+        "Soda Farls 4 Pac" to "Soda Farls 4 Pack",
+        "Soda Farls 4Paak" to "Soda Farls 4 Pack",
+        "Conference Pears 610" to "Conference Pears 610g",
+        "Creme Fraiche 200m" to "Creme Fraiche 200ml",
+        "Easy Peelers 600q" to "Easy Peelers 600g",
+        "Plums400g" to "Plums 400g",
+        "Lemons4 Pack" to "Lemons 4 Pack",
+        "Carrots 1g" to "Carrots 1kg",
+        "Cucumber Eacc" to "Cucumber Each",
+    )
+
     @Test fun `different sizes are different products`() = check(
         false,
         "Semi Skimmed Milk 1L" to "Semi Skimmed Milk 2L",
@@ -56,6 +69,7 @@ class ProductNamesTest {
         "Andrex 4 Pack" to "Andrex 9 Pack",
         "Coca Cola 6 x 330ml" to "Coca Cola 330ml",
         "Pampers Size 3" to "Pampers Size 4",
+        "Aptamil 1" to "Aptamil 2",
         "Vitamin C" to "Vitamin",
         "Vitamin C" to "Vitamin D",
     )
@@ -109,6 +123,37 @@ class ProductNamesTest {
             setOf(setOf("Semi Skimmed Milk 1L"), setOf("Semi Skimmed Milk 2L"), setOf("Semi Skimmed Milk")),
             groups("Semi Skimmed Milk 1L", "Semi Skimmed Milk 2L", "Semi Skimmed Milk"),
         )
+    }
+
+    @Test fun `a tag whose end was cut off belongs to the only product it can be`() {
+        assertEquals(1, groups("Dr Oetker Baking Po", "Dr Oetker Baking Powder 170g").size)
+        assertEquals(1, groups("COLMANS ENGLISH M", "Colmans English Mustard 100g", "Colmans English Mustard").size)
+        assertEquals(1, groups("John West Tuna Chu", "John West Tuna Chunks in Brine 4 Pack").size)
+        assertEquals("cut off in its size", 1, groups("Princes Corned Beef 3", "Princes Corned Beef 340g").size)
+        assertEquals("a number of its own", 2, groups("Aptamil Milk 1", "Aptamil Milk 2 800g").size)
+        assertEquals("it could be either", 3, groups("Muller Corner St", "Muller Corner Strawberry 130g", "Muller Corner Stracciatella").size)
+        assertEquals("it could be either size", 3, groups("Semi Skimmed Mi", "Semi Skimmed Milk 1L", "Semi Skimmed Milk 2L").size)
+        assertEquals("nothing was cut off", 2, groups("Coca Cola", "Coca Cola Zero").size)
+        assertEquals("nothing was cut off", 2, groups("Tayto Salt", "Tayto Salted").size)
+        assertEquals("too little to go by", 2, groups("Hovis Wh", "Hovis Wholemeal").size)
+    }
+
+    @Test fun `a cut off tag lends its product no name, however often it is read`() {
+        val cut = List(4) { "Dr Oetker Baking Po" } + "Dr Oetker Baking Powder 170g"
+        val seen = cut.mapIndexed { i, name -> ProductNames.Seen(app.aisle.core.itemKey(name), name, i.toLong(), null) }
+        assertEquals(listOf("Dr Oetker Baking Powder 170g"), names.group(seen).products.map { it.name })
+    }
+
+    @Test fun `one odd reading with a digit too many or too few is a misread size`() {
+        fun sizes(vararg readings: String) =
+            names.group(readings.mapIndexed { i, name -> ProductNames.Seen(app.aisle.core.itemKey(name), name, i.toLong(), null) }).products.map { it.name }
+        assertEquals(listOf("Baked Beans 415g"), sizes("Baked Beans 415g", "Baked Beans 415g", "Baked Beans 41g"))
+        assertEquals(listOf("Baked Beans 415g"), sizes("Baked Beans 415g", "Baked Beans 415g", "Baked Beans 4115g"))
+        assertEquals("read twice, so it is there", 2, sizes("Baked Beans 415g", "Baked Beans 415g", "Baked Beans 41g", "Baked Beans 41g").size)
+        assertEquals("a pack of 8 and one of 18", 2, sizes("Diet Coke 8 Pack", "Diet Coke 8 Pack", "Diet Coke 18 Pack").size)
+        assertEquals("a small can and a big bottle", 2, sizes("Coca Cola 1.5L", "Coca Cola 1.5L", "Coca Cola 150ml").size)
+        assertEquals("a small and a large bag", 2, sizes("Doritos 180g", "Doritos 180g", "Doritos 80g").size)
+        assertEquals("a small and a large jar", 2, sizes("Nescafe 100g", "Nescafe 100g", "Nescafe 200g").size)
     }
 
     @Test fun `two tags in one view with different prices are two products`() {

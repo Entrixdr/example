@@ -40,21 +40,38 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             spots[spot].products += p
             spotOfProduct[p] = spot
         }
-        for (spot in spots) spot.category = Places.commonest(spot.products.map { walks.products[it].category })
+        for (spot in spots) spot.category = categoryOf(spot.products)
         spotOfMoment = IntArray(walks.moments.size) { i ->
             val moment = walks.moments[i]
             spotOfPlace[places.spotOf(moment)] ?: spotOfProduct[moment.products[0]]
         }
 
         val groupOfSpot = join()
-        val unordered = Routes(groupOfSpot.max() + 1, visits { groupOfSpot[spotOfMoment[it]] })
         val productsOf = List(groupOfSpot.max() + 1) { ArrayList<Int>() }
         for (p in walks.products.indices) productsOf[groupOfSpot[spotOfProduct[p]]] += p
+        val unordered = Routes(productsOf.size, visits { groupOfSpot[spotOfMoment[it]] }) { categoryOf(productsOf[it]) }
         val order = unordered.order { keyFor(productsOf[it]) }
+        for ((product, from, to) in strays(order.map { productsOf[it] })) {
+            productsOf[order[from]] -= product
+            productsOf[order[to]] += product
+        }
         val placeInOrder = IntArray(order.size).also { order.forEachIndexed { i, group -> it[group] = i } }
         sections = order.map { productsOf[it] }
         sectionOfMoment = IntArray(spotOfMoment.size) { placeInOrder[groupOfSpot[spotOfMoment[it]]] }
-        routes = Routes(sections.size, visits { sectionOfMoment[it] })
+        routes = Routes(sections.size, visits { sectionOfMoment[it] }) { categoryOf(sections[it]) }
+    }
+
+    /**
+     * Things read once at the edge of a shelf that belong on the shelf next to it: product, section, better section. When
+     * that goes for much of a shelf, it is a shelf with one of everything.
+     */
+    private fun strays(sections: List<List<Int>>): List<Triple<Int, Int, Int>> = sections.flatMapIndexed { at, products ->
+        val nextDoor = listOf(at - 1, at + 1).filter { it in sections.indices }
+        products.filter { places.mayBeStray(it) }.mapNotNull { p ->
+            fun likes(section: Int) = sections[section].count { kinds[it] == kinds[p] }
+            val better = nextDoor.filter { likes(it) >= FEWEST_LIKES }.maxByOrNull(::likes)
+            if (better == null || likes(at) > 1) null else Triple(p, at, better)
+        }.takeIf { it.size * 3 <= products.size }.orEmpty()
     }
 
     private fun addSpot(place: Int): Int {
@@ -65,9 +82,11 @@ internal class Sections(private val walks: Walks, private val places: Places) {
     private fun visits(stopOf: (Int) -> Int): List<List<Visit>> =
         walks.trips.map { trip -> trip.map { Visit(stopOf(it.index), it.products.size, it.from, it.to) } }
 
+    private fun categoryOf(products: List<Int>): Category? = Places.commonest(products.map { walks.products[it].category })
+
     /** The walking order knows a stop by its item key and guesses its department from that, so pick one that is typical. */
     private fun keyFor(products: List<Int>): String {
-        val category = Places.commonest(products.map { walks.products[it].category })
+        val category = categoryOf(products)
         val typical = products.firstOrNull { Categories.of(walks.products[it].key) == category }
             ?: products.firstOrNull { walks.products[it].category == category }
         return walks.products[typical ?: products[0]].key
@@ -82,24 +101,69 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             return at
         }
 
-        val routes = Routes(spots.size, visits { spotOfMoment[it] })
+        val routes = Routes(spots.size, visits { spotOfMoment[it] }) { spots[it].category }
         val order = routes.order { keyFor(spots[it].products) }
+        fun join(one: Int, other: Int) {
+            val a = root(one)
+            val b = root(other)
+            groupOf[maxOf(a, b)] = minOf(a, b)
+        }
+        val named = withTheirLike(routes, order) { p, other ->
+            Locator.stands(walks.products[p].readings[0], walks.products[p].category, walks.products[other].readings[0], walks.products[other].category)
+        }
+        for ((spot, shelf) in named) join(spot, shelf)
         val chains = LinkedHashMap<Category, MutableList<Int>>()
-        for (at in order.indices) spots[order[at]].category?.let { chains.getOrPut(it) { ArrayList() } += at }
+        for (at in order.indices) if (order[at] !in named) spots[order[at]].category?.let { chains.getOrPut(it) { ArrayList() } += at }
         for (chain in chains.values) {
-            for (group in Chain(routes, order, chain).joined()) for (at in group) {
-                val one = root(order[group[0]])
-                val other = root(order[at])
-                groupOf[maxOf(one, other)] = minOf(one, other)
-            }
+            for (group in Chain(routes, order, chain).joined()) for (at in group) join(order[group[0]], order[at])
         }
-        for ((spot, neighbour) in followers()) {
-            val one = root(spot)
-            val other = root(neighbour)
-            groupOf[maxOf(one, other)] = minOf(one, other)
-        }
+        val withPlace = spots.indices.filter { spots[it].isPlace }.map(::root).toSet()
+        val ofOtherCategory = withTheirLike(routes, order) { p, other -> kinds[p] != null && kinds[p] == kinds[other] }
+        for ((spot, shelf) in ofOtherCategory) if (root(spot) !in withPlace) join(spot, shelf)
+        for ((spot, neighbour) in followers()) join(spot, neighbour)
         val numbers = HashMap<Int, Int>()
         return IntArray(spots.size) { spot -> numbers.getOrPut(root(spot)) { numbers.size } }
+    }
+
+    /**
+     * The shelf that has the most of what [isLike] a loose product, unless too much lies between: "eggs" in the fridge that has
+     * "Free Range Eggs", whatever else is in there.
+     */
+    private fun withTheirLike(routes: Routes, order: List<Int>, isLike: (Int, Int) -> Boolean): Map<Int, Int> {
+        val at = IntArray(order.size).also { order.forEachIndexed { i, spot -> it[spot] = i } }
+        val shelves = spots.indices.filter { spots[it].isPlace }
+        val found = LinkedHashMap<Int, Int>()
+        for (loose in spots.indices) {
+            if (spots[loose].isPlace) continue
+            val product = spots[loose].products[0]
+            // One tick may have come late. Several are surer than something that was read once at the edge of a shelf.
+            val isOneTick = routes.tripsPast(loose) < 2
+            val enough = if (isOneTick) FAR_FOR_ONE_TICK else FAR_APART
+            shelves.map { shelf -> shelf to spots[shelf].products.count { isLike(product, it) && (isOneTick || !places.mayBeStray(it)) } }
+                .filter { (shelf, likes) ->
+                    likes > 0 && between(routes, order, minOf(at[loose], at[shelf]), maxOf(at[loose], at[shelf]), enough) < enough
+                }
+                .maxWithOrNull(compareBy({ it.second }, { -abs(at[it.first] - at[loose]) }))
+                ?.let { found[loose] = it.first }
+        }
+        return found
+    }
+
+    /** How sure it is that something else lies between two positions of [order]. Stops counting at [enough]. */
+    private fun between(routes: Routes, order: List<Int>, from: Int, to: Int, enough: Double): Double {
+        var sure = 0.0
+        for (at in from + 1 until to) {
+            val other = spots[order[at]]
+            if (other.category == spots[order[from]].category || other.category == null && !other.isPlace) continue
+            val witnessed = listOf(routes.lead(order[from], order[at]), routes.lead(order[at], order[to])).count { it > 0 }
+            sure += witnessed / 2.0 * when {
+                other.isPlace -> 2.0
+                routes.tripsPast(order[at]) >= 2 -> 1.5
+                else -> 1.0
+            }
+            if (sure >= enough) break
+        }
+        return sure
     }
 
     /** What has no category goes with whatever was noticed closest in time to it. */
@@ -169,7 +233,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             val from = if (bothPlaces) a.lastPlace else a.spots.last()
             val to = if (bothPlaces) b.firstPlace else b.spots.first()
             val enough = if (bothPlaces) 2.0 else sureEnough(from, to)
-            val between = between(minOf(from, to), maxOf(from, to), enough)
+            val between = between(routes, order, minOf(from, to), maxOf(from, to), enough)
             if (between >= enough || bothPlaces && isLongWalk(order[from], order[to])) return NEVER
             return alikeness(a, b) - between / 10
         }
@@ -181,7 +245,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             val closest = section.spots.filter { spotAt(it).isPlace }.minBy { abs(it - at) }
             val alikeness = alikeness(loose, section)
             val enough = sureEnough(at, closest) * (1 + alikeness)
-            val between = between(minOf(at, closest), maxOf(at, closest), enough)
+            val between = between(routes, order, minOf(at, closest), maxOf(at, closest), enough)
             if (between >= enough) return NEVER
             val beside = places.besideOf(spotAt(at).products[0])
             val wasBeside = section.spots.any { spotAt(it).isPlace && spotAt(it).place in beside }
@@ -197,23 +261,6 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             val (few, many) = if (a.size < b.size) a to b else b to a
             val kind = few.kindCounts.entries.minWithOrNull(compareBy({ -it.value }, { it.key }))?.key ?: return 0.0
             return (many.kindCounts[kind] ?: 0).toDouble() / many.size
-        }
-
-        /** How sure it is that something else lies between two spots. Stops counting at [enough]. */
-        private fun between(from: Int, to: Int, enough: Double): Double {
-            var sure = 0.0
-            for (at in from + 1 until to) {
-                val other = spotAt(at)
-                if (other.category == spotAt(from).category || other.category == null && !other.isPlace) continue
-                val witnessed = listOf(routes.lead(order[from], order[at]), routes.lead(order[at], order[to])).count { it > 0 }
-                sure += witnessed / 2.0 * when {
-                    other.isPlace -> 2.0
-                    routes.tripsPast(order[at]) >= 2 -> 1.5
-                    else -> 1.0
-                }
-                if (sure >= enough) break
-            }
-            return sure
         }
 
         /** Nothing was noticed in between, but every trip took minutes to get from one to the other. */
@@ -233,6 +280,13 @@ internal class Sections(private val walks: Walks, private val places: Places) {
 
         /** A view of this many unknown products or fewer is not worth a section of its own next to another shelf. */
         const val FEW_PRODUCTS = 2
+
+        /** This much in between, and the same thing is in two spots of the shop. */
+        const val FAR_APART = 4.0
+        const val FAR_FOR_ONE_TICK = 8.0
+
+        /** Fewer of a kind may all be strays themselves. */
+        const val FEWEST_LIKES = 3
 
         /** Past this, a list of products no longer helps to find one of them. */
         const val MOST_JOINED = 15
