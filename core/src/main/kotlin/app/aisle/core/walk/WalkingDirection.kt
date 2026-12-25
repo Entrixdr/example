@@ -17,79 +17,126 @@ internal fun foldAngle(angle: Double): Double = atan2(sin(angle), cos(angle))
  *
  * As long as the phone is carried the same way, its yaw about gravity turns with its owner, so the walking direction is
  * that yaw plus an offset. Held in front the offset is known, because the phone points ahead. Anywhere else it is
- * learned from the direction they walked in just before the phone was moved there.
+ * learned by assuming that they kept going, or facing, the same way while they moved the phone there.
  */
 internal class WalkingDirection {
     /** [radians] is the walking direction, [variance] the doubt in it beyond what every heading has. */
     class Reading(val radians: Double, val variance: Double)
+
+    /** Everything walked since [since] should have been turned by [radians] more, which leaves it [variance] in doubt. */
+    class Correction(val since: Long, val radians: Double, val variance: Double)
 
     private class Axis(val x: Double, val y: Double, val z: Double) {
         fun dot(o: Axis) = x * o.x + y * o.y + z * o.z
         fun angleTo(o: Axis) = acos(dot(o).coerceIn(-1.0, 1.0))
         fun unit(): Axis {
             val length = sqrt(dot(this))
-            return if (length > 1e-9) Axis(x / length, y / length, z / length) else UP
+            return if (length > 1e-9) Axis(x / length, y / length, z / length) else FACE
         }
 
         fun towards(o: Axis, share: Double) = Axis(x + (o.x - x) * share, y + (o.y - y) * share, z + (o.z - z) * share)
     }
 
-    /** One way of carrying the phone. [up] is gravity's opposite in phone axes. */
+    /** The world's axes in phone axes: a phone axis is turned into the world by its dot product with each. */
+    private class Attitude(val east: Axis, val north: Axis, val up: Axis) {
+        fun yawOf(pointer: Axis) = atan2(north.dot(pointer), east.dot(pointer))
+    }
+
+    private enum class Grip { IN_FRONT, FLAT, UPRIGHT, AWAY }
+
+    /** What was known when the phone was last at rest before a move. */
+    private class Departure(
+        val at: Long,
+        /** Where its owner was facing, if the phone pointed ahead. */
+        val facing: Double?,
+        /** They had been facing that way for a while, so if they stood still it was a shelf. */
+        val facedShelf: Boolean,
+        val carry: Carry,
+        /** The walking direction by how the phone was carried then, if a step had shown it. */
+        val heading: Double?,
+    )
+
+    /** One way of carrying the phone. */
     private class Carry(
+        /** Up in phone axes. */
         var up: Axis,
-        val since: Long,
+        val grip: Grip,
         /** The phone's own direction whose yaw is measured. */
         val pointer: Axis,
-        val grip: Grip,
-        /** When the phone was last carried the way before this one. */
-        val leftAt: Long,
-        /** Where the phone was pointing then, if that said where its owner was facing. */
-        val facingBefore: Double?,
+        val departure: Departure?,
     ) {
         /** Turns yaw into walking direction; null until a step has shown it. */
         var offset: Double? = null
         var variance = 0.0
         var firstYaw: Double? = null
+        var restedAt = 0L
+        var isChecked = false
+
+        /** Upright is how a phone is held up to a shelf, and also how it stands in a pocket. Nobody walks far like the first. */
+        val pointsAhead get() = grip == Grip.IN_FRONT || grip == Grip.FLAT || grip == Grip.UPRIGHT && offset == null
     }
 
-    private enum class Grip { IN_FRONT, FLAT, AWAY }
+    private class Sample(val at: Long, val attitude: Attitude) {
+        /** Null while the phone was being moved. */
+        var carry: Carry? = null
+        var yaw = 0.0
 
-    private val times = LongArray(HISTORY)
-    private val yaws = DoubleArray(HISTORY)
-    private val carries = arrayOfNulls<Carry>(HISTORY)
-    private var newest = -1
-    private var stored = 0
+        /** False when the phone may already have been on its way somewhere else. */
+        var calm = false
+
+        fun belongTo(carry: Carry) {
+            this.carry = carry
+            yaw = attitude.yawOf(carry.pointer)
+            calm = attitude.up.angleTo(carry.up) < CALM
+        }
+    }
+
+    private class Step(val at: Long, val heading: Double?)
+
+    private val samples = arrayOfNulls<Sample>(HISTORY)
+    private var sampleCount = 0L
+    private val steps = arrayOfNulls<Step>(STEPS)
+    private var stepCount = 0L
 
     private var lastAt = 0L
     private var smoothUp: Axis? = null
-    private var slowUp: Axis = UP
+    private var slowUp = FACE
     private var carry: Carry? = null
     private var movingSince: Long? = null
+
+    /** Where up was when the phone last came to rest, and since when. */
+    private var restUp = FACE
+    private var restSince = 0L
+    private var departure: Departure? = null
 
     /** What to add to the yaw of a phone held in front. Zero unless the walk began with the phone put away. */
     private var frontOffset: Double? = null
 
-    private val stepTimes = LongArray(STEPS)
-    private val stepHeadings = DoubleArray(STEPS)
-    private var steps = 0
+    /** Newest first. */
+    private inline fun eachSample(action: (Sample) -> Unit) {
+        for (n in 1..minOf(sampleCount, HISTORY.toLong())) action(samples[((sampleCount - n) % HISTORY).toInt()]!!)
+    }
+
+    private inline fun eachStep(action: (Step) -> Unit) {
+        for (n in 1..minOf(stepCount, STEPS.toLong())) action(steps[((stepCount - n) % STEPS).toInt()]!!)
+    }
 
     /** Forgets when things happened, but not which way they went. */
     fun forgetTimes() {
-        stored = 0
+        val heading = headingBefore(Long.MAX_VALUE)
+        sampleCount = 0
+        stepCount = 0
         smoothUp = null
-        steps = steps.coerceAtMost(1).also { if (steps > 0) stepHeadings[0] = stepHeadings[(steps - 1) % STEPS] }
-        if (steps > 0) stepTimes[0] = Long.MIN_VALUE
+        if (heading != null) remember(Step(Long.MIN_VALUE / 2, heading))
+    }
+
+    private fun remember(step: Step) {
+        steps[(stepCount++ % STEPS).toInt()] = step
     }
 
     fun turned(at: Long, orientation: Orientation) {
-        val size = with(orientation) { sqrt(w * w + x * x + y * y + z * z) }
-        if (!size.isFinite() || size < 1e-6) return
-        val w = orientation.w / size
-        val x = orientation.x / size
-        val y = orientation.y / size
-        val z = orientation.z / size
-        val up = Axis(2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y))
-
+        val attitude = attitudeOf(orientation) ?: return
+        val up = attitude.up
         val before = smoothUp
         val gap = at - lastAt
         if (before != null && gap <= 0) return
@@ -101,160 +148,228 @@ internal class WalkingDirection {
             smoothUp = before.towards(up, 1 - exp(-gap / 250.0)).unit()
             slowUp = slowUp.towards(up, 1 - exp(-gap / 600.0)).unit()
         }
+        if (before == null || up.angleTo(restUp) > AT_REST) {
+            restUp = up
+            restSince = at
+        }
         followCarry(at, gap)
 
-        if (stored > 0 && at - times[newest] < HISTORY_STEP_MILLIS) return
-        newest = (newest + 1) % HISTORY
-        stored = minOf(stored + 1, HISTORY)
-        times[newest] = at
-        val now = carry
+        val newest = if (sampleCount > 0) samples[((sampleCount - 1) % HISTORY).toInt()] else null
+        if (newest != null && at - newest.at < HISTORY_STEP_MILLIS) return
+        val sample = Sample(at, attitude)
+        samples[(sampleCount++ % HISTORY).toInt()] = sample
+        val now = carry!!
         // The smoothed direction lags a sudden move, the raw one swings with every step: a sample has to pass both.
-        val steady = now != null && movingSince == null &&
-            smoothUp!!.angleTo(now.up) < STEADY && up.angleTo(now.up) < SWINGING
-        carries[newest] = if (steady) now else null
-        if (steady) {
-            val p = now!!.pointer
-            val east = (1 - 2 * (y * y + z * z)) * p.x + 2 * (x * y - w * z) * p.y + 2 * (x * z + w * y) * p.z
-            val north = 2 * (x * y + w * z) * p.x + (1 - 2 * (x * x + z * z)) * p.y + 2 * (y * z - w * x) * p.z
-            yaws[newest] = atan2(north, east)
-            if (now.firstYaw == null) now.firstYaw = yaws[newest]
+        if (movingSince == null && smoothUp!!.angleTo(now.up) < STEADY && up.angleTo(now.up) < SWINGING) {
+            sample.belongTo(now)
+            if (now.firstYaw == null) {
+                now.firstYaw = sample.yaw
+                now.restedAt = at
+            }
         }
+    }
+
+    private fun attitudeOf(orientation: Orientation): Attitude? {
+        val size = with(orientation) { sqrt(w * w + x * x + y * y + z * z) }
+        if (!size.isFinite() || size < 1e-6) return null
+        val w = orientation.w / size
+        val x = orientation.x / size
+        val y = orientation.y / size
+        val z = orientation.z / size
+        return Attitude(
+            east = Axis(1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)),
+            north = Axis(2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)),
+            up = Axis(2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)),
+        )
     }
 
     private fun followCarry(at: Long, gap: Long) {
         val up = smoothUp!!
         val current = carry
         if (current == null) {
-            carry = newCarry(up, at, at)
+            carry = newCarry(up, null)
             return
         }
         val since = movingSince
         if (since == null) {
-            // Letting the reference follow slowly is what makes only a quick change count as one.
-            if (up.angleTo(current.up) > MOVED) movingSince = at
-            else current.up = current.up.towards(up, 1 - exp(-gap / 8_000.0)).unit()
-        } else if (at - since > SETTLE_MILLIS && (up.angleTo(slowUp) < STILL || at - since > SETTLE_AT_MOST_MILLIS)) {
+            val moved = up.angleTo(current.up)
+            if (moved > MOVED || moved > MOVED_GRIP && gripOf(up) != current.grip) {
+                movingSince = at
+                departure = departureFrom(current, at)
+            } else {
+                // Letting the reference follow slowly is what makes only a quick change count as one.
+                current.up = current.up.towards(up, 1 - exp(-gap / 8_000.0)).unit()
+            }
+            return
+        }
+        val still = at - restSince > REST_MILLIS
+        if (still) {
+            smoothUp = restUp
+            slowUp = restUp
+        }
+        if (still || at - since > SETTLE_MILLIS && up.angleTo(slowUp) < STILL || at - since > SETTLE_AT_MOST_MILLIS) {
+            val rest = smoothUp!!
+            val new = newCarry(rest, departure)
             movingSince = null
-            carry = newCarry(up, at, since)
+            departure = null
+            carry = new
+            // It takes a moment to be sure that the phone has come to rest. They may have turned in that moment.
+            eachSample { sample ->
+                if (sample.at < since || sample.attitude.up.angleTo(rest) > RESTING) return
+                sample.belongTo(new)
+                new.firstYaw = sample.yaw
+                new.restedAt = sample.at
+            }
         }
     }
 
-    private fun newCarry(up: Axis, at: Long, leftAt: Long): Carry {
+    private fun gripOf(up: Axis): Grip {
         val pitch = atan2(up.y, up.z)
-        val grip = when {
-            abs(up.x) > 0.45 || pitch < -0.26 || pitch > 1.1 -> Grip.AWAY
+        return when {
+            abs(up.x) > 0.45 || pitch < -0.26 || pitch > 1.9 -> Grip.AWAY
+            pitch > 1.1 -> Grip.UPRIGHT
             pitch < 0.21 -> Grip.FLAT
             else -> Grip.IN_FRONT
         }
-        val facing = carry?.takeIf { it.grip != Grip.AWAY }?.let { old ->
-            newestYaw(old, leftAt - UNSURE_BEFORE_MOVE_MILLIS)?.let { yaw -> old.offset?.let { yaw + it } }
-        }
-        val pointer = if (grip != Grip.AWAY || carry == null && up.dot(AHEAD) < 0.8) AHEAD else levelAxis(up)
-        val new = Carry(up, at, pointer, grip, leftAt, facing)
-        val front = frontOffset
-        if (grip == Grip.IN_FRONT && (front != null || steps == 0)) {
-            frontOffset = front ?: 0.0
-            new.offset = frontOffset
+    }
+
+    private fun departureFrom(old: Carry, at: Long): Departure {
+        val left = lastCalm(old, at) ?: return Departure(at, null, false, old, null)
+        val facing = if (old.pointsAhead) left.yaw + (old.offset ?: frontOffset ?: 0.0) else null
+        val earlier = lastCalm(old, left.at - LOOKED_MILLIS)
+        val facedShelf = earlier != null && abs(foldAngle(earlier.yaw - left.yaw)) < AGREE
+        return Departure(left.at, facing, facedShelf, old, old.offset?.let { left.yaw + it })
+    }
+
+    private fun lastCalm(carry: Carry, until: Long): Sample? {
+        eachSample { if (it.at <= until && it.carry === carry && it.calm) return it }
+        return null
+    }
+
+    private fun newCarry(up: Axis, departure: Departure?): Carry {
+        val grip = gripOf(up)
+        val new = Carry(up, grip, if (grip == Grip.AWAY) levelAxis(up) else AHEAD, departure)
+        if (grip == Grip.IN_FRONT && (frontOffset != null || stepCount == 0L)) {
+            new.offset = frontOffset ?: 0.0
+            frontOffset = new.offset
         }
         return new
     }
 
     /** The phone's most level axis, made exactly level. */
     private fun levelAxis(up: Axis): Axis {
-        val axis = listOf(Axis(1.0, 0.0, 0.0), Axis(0.0, 1.0, 0.0), Axis(0.0, 0.0, 1.0)).minBy { abs(it.dot(up)) }
+        val axis = listOf(Axis(1.0, 0.0, 0.0), Axis(0.0, 1.0, 0.0), FACE).minBy { abs(it.dot(up)) }
         val rise = axis.dot(up)
         return Axis(axis.x - rise * up.x, axis.y - rise * up.y, axis.z - rise * up.z).unit()
     }
 
-    private fun newestYaw(of: Carry, until: Long): Double? {
-        for (back in 0 until stored) {
-            val i = (newest - back + HISTORY) % HISTORY
-            if (times[i] <= until && carries[i] === of) return yaws[i]
+    /** The direction of a step taken at [at], averaged since [from]. Null when nothing tells. */
+    fun during(from: Long, at: Long): Reading? {
+        var seen = false
+        var held: Carry? = null
+        var east = 0.0
+        var north = 0.0
+        eachSample { sample ->
+            if (sample.at in from..at) {
+                seen = true
+                if (held == null) held = sample.carry
+                if (sample.carry != null && sample.carry === held) {
+                    east += cos(sample.yaw)
+                    north += sin(sample.yaw)
+                }
+            }
         }
-        return null
+        // A phone that stopped reporting says nothing. One that is being moved says that they are probably going on.
+        val now = held
+        val reading = when {
+            !seen -> null
+            now == null -> departure?.let { expected(it, 0.0) }?.let { (heading, doubt) -> Reading(heading, doubt + MOVING) }
+                ?: headingBefore(Long.MAX_VALUE)?.let { Reading(it, MOVING) }
+            else -> {
+                val yaw = atan2(north, east)
+                if (now.offset == null) learnOffset(now, yaw)
+                Reading(foldAngle(yaw + now.offset!!), now.variance)
+            }
+        }
+        remember(Step(at, reading?.radians))
+        return reading
     }
 
     /**
-     * The direction of a step taken at [at], averaged since [from]. Null when no orientation arrived in that time.
-     * [previousStepAt] tells whether they were walking or standing when the phone was moved.
+     * Back in front, the phone points ahead again. If its owner was walking all along, that shows how well the direction
+     * was guessed while it was put away. Call it after each step that [during] found a direction for.
      */
-    fun during(from: Long, at: Long, previousStepAt: Long?): Reading? {
-        var seen = false
-        var now: Carry? = null
-        var sumX = 0.0
-        var sumY = 0.0
-        var first = at
-        for (back in 0 until stored) {
-            val i = (newest - back + HISTORY) % HISTORY
-            if (times[i] > at) continue
-            if (times[i] < from) break
-            seen = true
-            val held = carries[i] ?: continue
-            if (now == null) now = held
-            if (held !== now) break
-            sumX += cos(yaws[i])
-            sumY += sin(yaws[i])
-            first = times[i]
-        }
-        if (!seen) return null
-        val held = now
-        val yaw = atan2(sumY, sumX)
-        val reading = when {
-            held == null -> null
-            held.offset != null -> Reading(foldAngle(yaw + held.offset!!), held.variance)
-            at - first < 250 && at - held.since < 400 -> null
-            else -> {
-                learnOffset(held, yaw, at, previousStepAt)
-                Reading(foldAngle(yaw + held.offset!!), held.variance)
-            }
-        }
-        val result = reading
-            ?: headingBefore(Long.MAX_VALUE)?.let { Reading(it, MOVING_VARIANCE) }
-            ?: return null
-        if (reading != null) {
-            stepTimes[steps % STEPS] = at
-            stepHeadings[steps % STEPS] = result.radians
-            steps++
-        }
-        return result
+    fun correction(heading: Double): Correction? {
+        val now = carry?.takeIf { it.grip == Grip.IN_FRONT && !it.isChecked && movingSince == null } ?: return null
+        now.isChecked = true
+        val before = now.departure ?: return null
+        val away = before.carry
+        val guessed = before.heading ?: return null
+        if (away.pointsAhead || !wasWalkingAt(before.at)) return null
+        val off = foldAngle(heading - guessed)
+        val share = if (abs(off) < AGREE) away.variance / (away.variance + WALKED_ON) else 1.0
+        return Correction(away.restedAt, off * share, WALKED_ON)
     }
 
-    /** The heading of the last step at or before [until], or of the oldest one remembered. */
+    /** The heading of the last step until [until], or of the oldest one remembered. */
     private fun headingBefore(until: Long): Double? {
-        val oldest = maxOf(0, steps - STEPS)
-        for (i in steps - 1 downTo oldest) if (stepTimes[i % STEPS] <= until) return stepHeadings[i % STEPS]
-        return if (steps > 0) stepHeadings[oldest % STEPS] else null
+        var heading: Double? = null
+        eachStep {
+            if (it.heading != null) {
+                heading = it.heading
+                if (it.at <= until) return heading
+            }
+        }
+        return heading
     }
 
-    private fun learnOffset(carry: Carry, yaw: Double, at: Long, previousStepAt: Long?) {
-        val turnedSince = foldAngle(yaw - (carry.firstYaw ?: yaw))
-        val facing = carry.facingBefore?.let { it + turnedSince }
-        val before = headingBefore(carry.leftAt - UNSURE_BEFORE_MOVE_MILLIS)
-        val keptWalking = previousStepAt != null && carry.leftAt - previousStepAt < 1_300 && at - carry.since < 1_300
-        val heading: Double
-        when {
-            before == null -> {
-                heading = facing ?: yaw
-                carry.variance = if (facing == null) 0.0 else STANDING_VARIANCE
-            }
-            carry.grip == Grip.FLAT && frontOffset.let { it != null && abs(foldAngle(yaw + it - before)) < AGREE } ->
-                heading = yaw + frontOffset!!
-            keptWalking -> {
-                heading = before
-                carry.variance = WALKING_VARIANCE
-            }
-            else -> {
-                heading = before
-                val agrees = facing != null && abs(foldAngle(facing - before)) < AGREE
-                carry.variance = if (agrees) STANDING_VARIANCE else UNKNOWN_VARIANCE
-            }
+    private fun wasWalkingAt(at: Long): Boolean {
+        var next = Long.MAX_VALUE
+        eachStep {
+            if (it.at <= at) return at - it.at < PAUSED_MILLIS && next - it.at < PAUSED_MILLIS
+            next = minOf(next, it.at)
+        }
+        return false
+    }
+
+    private fun learnOffset(carry: Carry, yaw: Double) {
+        val turned = foldAngle(yaw - (carry.firstYaw ?: yaw))
+        val front = frontOffset?.let { yaw + it }
+        val guess = carry.departure?.let { expected(it, turned) }
+            ?: headingBefore(Long.MAX_VALUE)?.let { it to UNKNOWN }
+        val (heading, doubt) = when {
+            guess == null -> yaw to 0.0
+            carry.grip == Grip.FLAT && front != null && agree(front, guess.first) -> front to 0.0
+            else -> guess
         }
         carry.offset = foldAngle(heading - yaw)
-        if (carry.grip != Grip.AWAY && frontOffset == null) frontOffset = carry.offset
+        carry.variance = doubt
+        if (carry.grip.let { it == Grip.IN_FRONT || it == Grip.FLAT } && frontOffset == null) frontOffset = carry.offset
     }
 
+    /** Where they are heading and the doubt in it, if they [turned] this far since they put the phone where it is. */
+    private fun expected(from: Departure, turned: Double): Pair<Double, Double>? {
+        val walked = headingBefore(from.at)
+        val facing = from.facing?.let { it + turned }
+        return when {
+            walked == null -> facing?.let { it to STOOD }
+            wasWalkingAt(from.at) -> walked + turned to WALKED_ON
+            facing == null -> walked to UNKNOWN
+            // The aisle they came along is a better guide than where the phone happened to point.
+            agree(facing, walked) -> walked to STOOD
+            agree(facing, walked + PI) -> walked + PI to STOOD
+            // They would be walking into the shelf they looked at: they had turned the phone and not themselves, or
+            // turned back while putting it away.
+            from.facedShelf && abs(turned) < AGREE -> walked to UNKNOWN
+            else -> facing to TURNED
+        }
+    }
+
+    private fun agree(a: Double, b: Double) = abs(foldAngle(a - b)) < AGREE
+
     private companion object {
-        val UP = Axis(0.0, 0.0, 1.0)
+        /** Out of the glass. */
+        val FACE = Axis(0.0, 0.0, 1.0)
 
         /** Top plus back of the phone: ahead when it lies flat, when it stands upright, and in between. */
         val AHEAD = Axis(0.0, sqrt(0.5), -sqrt(0.5))
@@ -263,23 +378,32 @@ internal class WalkingDirection {
 
         /** 3.5 seconds at 50 Hz: a step may be two seconds late and is averaged over more than one. */
         const val HISTORY = 176
-        const val STEPS = 8
+        const val STEPS = 10
         const val GAP_MILLIS = 1_000L
+        const val PAUSED_MILLIS = 1_300L
 
         const val MOVED = 35 * PI / 180
+
+        /** Raising the phone from the hand to a shelf can take less than [MOVED]. */
+        const val MOVED_GRIP = 22 * PI / 180
         const val STEADY = 25 * PI / 180
         const val SWINGING = 45 * PI / 180
+        const val RESTING = 25 * PI / 180
         const val STILL = 10 * PI / 180
+        const val CALM = 12 * PI / 180
+        const val AT_REST = 8 * PI / 180
+        const val REST_MILLIS = 300L
         const val SETTLE_MILLIS = 500L
         const val SETTLE_AT_MOST_MILLIS = 2_000L
+        const val LOOKED_MILLIS = 2_000L
 
-        /** The phone is already on its way before gravity has moved far enough to tell. */
-        const val UNSURE_BEFORE_MOVE_MILLIS = 600L
+        const val AGREE = 45 * PI / 180
 
-        const val AGREE = 50 * PI / 180
-        const val WALKING_VARIANCE = 0.04
-        const val STANDING_VARIANCE = 0.08
-        const val MOVING_VARIANCE = 0.15
-        const val UNKNOWN_VARIANCE = 1.5
+        // Variances of the heading, in square radians, by how it was found.
+        const val WALKED_ON = 0.04
+        const val STOOD = 0.1
+        const val MOVING = 0.1
+        const val TURNED = 0.3
+        const val UNKNOWN = 1.5
     }
 }

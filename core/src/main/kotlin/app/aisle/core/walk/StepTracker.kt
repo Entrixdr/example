@@ -76,8 +76,7 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
         if (index < points.size && points[index].atMillis - at < FASTEST_STEP_MILLIS) return
         if (at <= points[index - 1].atMillis) return
 
-        val previousStep = stepTime(index - 1)
-        val reading = direction.during(strideStart(index, at), at, previousStep)
+        val reading = direction.during(strideStart(index, at), at)
         var dx = 0.0
         var dy = 0.0
         val variance: Double
@@ -87,6 +86,7 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
             variance = (2 * blindSteps - 1) * stepLengthMetres * stepLengthMetres
         } else {
             blindSteps = 0
+            if (index == points.size) direction.correction(reading.radians)?.let(::turnBack)
             dx = stepLengthMetres * cos(reading.radians)
             dy = stepLengthMetres * sin(reading.radians)
             lastHeading?.let { turnedRadians += max(0.0, abs(foldAngle(reading.radians - it)) - SWAY) }
@@ -101,6 +101,18 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
         // Steps that happened after this one but arrived before it. There are few: a step is seconds late at most.
         for (i in index + 1 until points.size) points[i] = points[i].run { copy(x = x + dx, y = y + dy) }
         addDoubt(index, variance)
+    }
+
+    /** Swings the last stretch round to where it turned out to go. Each stretch is swung once at most. */
+    private fun turnBack(correction: WalkingDirection.Correction) {
+        var first = points.size
+        while (first > 1 && points[first - 1].atMillis > correction.since) first--
+        val c = cos(correction.radians)
+        val s = sin(correction.radians)
+        val old = points[first - 1]
+        for (i in first until points.size) points[i] = points[i].run {
+            copy(x = old.x + c * (x - old.x) - s * (y - old.y), y = old.y + s * (x - old.x) + c * (y - old.y))
+        }
     }
 
     private fun addDoubt(fromIndex: Int, variance: Double) {
