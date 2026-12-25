@@ -49,6 +49,8 @@ data class TripItemEntity(
     val pickedAtMillis: Long?,
     val addedAtMillis: Long,
     val barcode: String?,
+    /** True when the user said since that it is not there any more, which takes the tick off the map and out of the search. */
+    val isOffMap: Boolean = false,
 )
 
 /**
@@ -121,34 +123,62 @@ data class CheckedProductEntity(
     val checkedAtMillis: Long,
 )
 
-/** A product noticed on a shelf or scanned. Ticks are not repeated here: trip_items has them. */
+/** A shop's own name for one of its places. [nameKey] is the same for every way of writing it, so none is there twice. */
+@Entity(
+    tableName = "aisles",
+    foreignKeys = [
+        ForeignKey(StoreEntity::class, parentColumns = ["id"], childColumns = ["storeId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("storeId", "nameKey", unique = true)],
+)
+data class AisleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val storeId: Long,
+    val name: String,
+    val nameKey: String,
+    val position: Int,
+)
+
+/**
+ * A product noticed on a shelf or scanned. Ticks are not repeated here: trip_items has them. It belongs to the shop it was
+ * seen in, wherever the trip goes from there, so [tripId] is not a foreign key.
+ */
 @Entity(
     tableName = "sightings",
     foreignKeys = [
-        ForeignKey(TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(StoreEntity::class, parentColumns = ["id"], childColumns = ["storeId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(AisleEntity::class, parentColumns = ["id"], childColumns = ["aisleId"], onDelete = ForeignKey.SET_NULL),
     ],
-    indices = [Index("tripId", "viewId", "itemKey", unique = true)],
+    indices = [
+        Index("tripId", "viewId", "itemKey", unique = true), Index("storeId", "itemKey"), Index("storeId", "atMillis"),
+        Index("aisleId"), Index("viewId"),
+    ],
 )
 data class SightingEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val storeId: Long,
     val tripId: Long,
     val itemKey: String,
     val name: String,
     val priceCents: Long?,
     val atMillis: Long,
     val viewId: Long?,
+    val aisleId: Long?,
+    /** False only for a packet that was looked up, which can happen in the kitchen as well. */
+    val isAtShelf: Boolean,
 )
 
 /** One unbroken stretch of step tracking. Its points share an origin; those of another walk do not. */
 @Entity(
     tableName = "walks",
     foreignKeys = [
-        ForeignKey(TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(StoreEntity::class, parentColumns = ["id"], childColumns = ["storeId"], onDelete = ForeignKey.CASCADE),
     ],
-    indices = [Index("tripId")],
+    indices = [Index("storeId")],
 )
 data class WalkEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val storeId: Long,
     val tripId: Long,
     val startedAtMillis: Long,
 )

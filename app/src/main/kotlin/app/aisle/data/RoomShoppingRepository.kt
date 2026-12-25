@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import app.aisle.core.CartMath
 import app.aisle.core.MultiBuy
 import app.aisle.core.itemKey
+import app.aisle.core.map.Rounds
 import app.aisle.core.trip.FinishedTrip
 import app.aisle.core.trip.Tick
 import app.aisle.data.db.AisleDatabase
@@ -56,8 +57,6 @@ class RoomShoppingRepository(
         val trip = dao.activeTrip()
         if (trip?.storeId == id) {
             dao.updateTrip(trip.copy(storeId = heir))
-            db.storeMap().deleteSightings(trip.id)
-            db.storeMap().deleteWalks(trip.id)
             dao.deleteStore(id)
             refreshRememberedPrices()
         } else {
@@ -76,11 +75,24 @@ class RoomShoppingRepository(
         val trip = dao.activeTrip()
         if (trip == null || trip.storeId == id || dao.store(id) == null) return@withTransaction
         dao.movePrices(from = trip.storeId, to = id, tripId = trip.id)
+        moveNewestRound(trip, to = id)
         switchStore(id)
     }
 
+    /** Someone who never finishes a trip may have mapped the store they were in the day before, which was the right one. */
+    private suspend fun moveNewestRound(trip: TripEntity, to: Long) {
+        val map = db.storeMap()
+        val since = Rounds.newestStart(map.noticedAt(trip.id, trip.storeId)) ?: return
+        for (aisle in map.aislesSeenIn(trip.id, trip.storeId, since)) {
+            val isThere = db.aisles().idOf(to, aisle.nameKey) != null
+            if (!isThere) db.aisles().insert(aisle.copy(id = 0, storeId = to, position = db.aisles().nextPosition(to)))
+        }
+        map.moveSightings(trip.id, from = trip.storeId, to = to, since)
+        map.moveWalks(trip.id, from = trip.storeId, to = to, since)
+    }
+
     override suspend fun isTripUnderway(): Boolean = db.withTransaction {
-        dao.activeTrip()?.let { dao.lastPickedAt(it.id) != null || db.storeMap().hasMapData(it.id) } ?: false
+        dao.activeTrip()?.let { dao.lastPickedAt(it.id) != null || db.storeMap().hasMapData(it.id, it.storeId) } ?: false
     }
 
     override suspend fun moveOn(storeId: Long) = db.withTransaction {
@@ -162,7 +174,7 @@ class RoomShoppingRepository(
         changeItem(id) { item, trip -> item.withPrice(trip, priceCents, multiBuy) }
     }
 
-    override suspend fun untick(id: Long) = changeItem(id) { item, _ -> item.copy(pickedAtMillis = null) }
+    override suspend fun untick(id: Long) = changeItem(id) { item, _ -> item.copy(pickedAtMillis = null, isOffMap = false) }
 
     override suspend fun setPrice(id: Long, priceCents: Long?, multiBuy: MultiBuy?) {
         requirePrice(priceCents, multiBuy)
@@ -295,7 +307,7 @@ private fun ListItem.toEntity(tripId: Long) = TripItemEntity(
 internal fun keyOf(name: String): String = itemKey(name).ifEmpty { name.trim().lowercase() }
 
 /** Pasted text can hold characters that take no space on screen, so a name of only those counts as blank. */
-private fun cleanName(name: String): String = name.trim().also {
+internal fun cleanName(name: String): String = name.trim().also {
     require(it.any { c -> !c.isWhitespace() && c.category !in invisible }) { "name must not be blank" }
 }
 

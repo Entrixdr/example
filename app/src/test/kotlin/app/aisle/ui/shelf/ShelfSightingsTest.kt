@@ -1,9 +1,11 @@
 package app.aisle.ui.shelf
 
+import app.aisle.core.map.EverSeen
 import app.aisle.core.map.TripTrace
 import app.aisle.core.walk.WalkPoint
 import app.aisle.data.SeenProduct
 import app.aisle.data.StoreMapRepository
+import app.aisle.data.TakenOut
 import app.aisle.data.Walk
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -19,7 +21,7 @@ class FakeStoreMap : StoreMapRepository {
 
     val byView get() = writes.groupBy({ it.first }, { it.second }).mapValues { (_, w) -> w.flatten().map { it.name } }
 
-    override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?): Long {
+    override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?, aisleId: Long?): Long {
         val id = viewId ?: ++views
         writes += id to products
         return id
@@ -27,6 +29,13 @@ class FakeStoreMap : StoreMapRepository {
 
     override fun traces(storeId: Long): Flow<List<TripTrace>> = emptyFlow()
     override fun walks(storeId: Long): Flow<List<Walk>> = emptyFlow()
+    override fun everSeen(storeId: Long): Flow<EverSeen> = emptyFlow()
+    override suspend fun addAtShelf(product: SeenProduct, aisleId: Long?) = Unit
+    override suspend fun takeOut(storeId: Long, itemKeys: Set<String>, aisleId: Long?): TakenOut? = null
+    override suspend fun putBack(taken: TakenOut) = Unit
+    override suspend fun correctName(storeId: Long, itemKeys: Set<String>, name: String) = Unit
+    override suspend fun lastAisles(storeId: Long, itemKeys: Collection<String>): Map<String, Long> = emptyMap()
+    override suspend fun moveToAisle(from: Long, to: Long, sinceMillis: Long) = Unit
     override suspend fun scanned(product: SeenProduct) = Unit
     override suspend fun startWalk(): Long? = null
     override suspend fun addSteps(walkId: Long, points: List<WalkPoint>) = true

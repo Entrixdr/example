@@ -62,12 +62,15 @@ interface ShoppingRepository {
     suspend fun deleteStore(id: Long)
 
     /**
-     * Moves the current list, ticked and unticked, to the store and looks remembered prices up again there. Everything
-     * seen on the trip goes with it, so once something was, this is only right when the store was wrong. See [moveOn].
+     * Moves the current list, ticked and unticked, to the store and looks remembered prices up again there. What was seen on
+     * shelves stays with the store it was seen in. Once something was ticked, use [correctStore] or [moveOn].
      */
     suspend fun switchStore(id: Long)
 
-    /** For someone who was at this store all along: as [switchStore], and the prices of the trip count for it alone. */
+    /**
+     * For someone who was at this store all along: as [switchStore], and the prices of the trip count for it alone. What was seen
+     * goes with it too, with its aisles, back to the last time that nothing was noticed for more than three hours.
+     */
     suspend fun correctStore(id: Long)
 
     /** Whether something was ticked, scanned or walked on the active trip, all of which belongs to its store. */

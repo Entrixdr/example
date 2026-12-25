@@ -15,6 +15,7 @@ import kotlinx.serialization.json.Json
         ProductEntity::class,
         ProductCategoryEntity::class,
         CheckedProductEntity::class,
+        AisleEntity::class,
         SightingEntity::class,
         WalkEntity::class,
         WalkPointEntity::class,
@@ -27,6 +28,7 @@ abstract class AisleDatabase : RoomDatabase() {
     abstract fun shopping(): ShoppingDao
     abstract fun products(): ProductDao
     abstract fun storeMap(): StoreMapDao
+    abstract fun aisles(): AisleDao
     abstract fun checked(): CheckedProductDao
 }
 
