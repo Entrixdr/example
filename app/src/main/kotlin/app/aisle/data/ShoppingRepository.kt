@@ -19,6 +19,7 @@ data class ListItem(
     val pickedAtMillis: Long?,
     val addedAtMillis: Long,
     val barcode: String?,
+    val tripId: Long = 0,
 )
 
 data class ActiveTrip(val id: Long, val store: Store, val items: List<ListItem>)

@@ -129,10 +129,8 @@ class RoomShoppingRepository(
         val trip = dao.activeTrip()
         if (trip == null || dao.itemExists(item.id)) return@withTransaction
         val removed = item.toEntity(trip.id)
-        val pickedNow = removed.pickedAtMillis?.takeIf { it >= trip.startedAtMillis }
         val restored = when {
-            removed.pickedAtMillis != pickedNow || (removed.hasConfirmedPrice && !dao.wasConfirmed(item.id, trip.id)) ->
-                removed.copy(pickedAtMillis = null).withoutOffer().withRememberedPrice(trip.storeId)
+            item.tripId != trip.id -> removed.copy(pickedAtMillis = null).withoutOffer().withRememberedPrice(trip.storeId)
             removed.priceIsRemembered -> removed.withRememberedPrice(trip.storeId)
             else -> removed
         }
@@ -245,7 +243,7 @@ class RoomShoppingRepository(
     /** The time is only used to find the newest price, so it always moves forward even when the clock does not. */
     private suspend fun TripItemEntity.recordPrice(trip: TripEntity) {
         val price = singlePrice ?: return
-        val at = maxOf(clock(), dao.lastConfirmedAt(itemKey)?.plus(1) ?: Long.MIN_VALUE)
+        val at = maxOf(clock(), dao.lastConfirmedAt()?.plus(1) ?: Long.MIN_VALUE)
         dao.upsertPrice(ConfirmedPriceEntity(id, trip.id, trip.storeId, itemKey, price, at))
     }
 }
@@ -269,7 +267,7 @@ private fun TripWithItems.toActiveTrip() = ActiveTrip(
 private fun TripItemEntity.toListItem() = ListItem(
     id = id, name = name, key = itemKey, quantity = quantity, priceCents = priceCents,
     multiBuy = multiBuy, priceIsRemembered = priceIsRemembered, pickedAtMillis = pickedAtMillis,
-    addedAtMillis = addedAtMillis, barcode = barcode,
+    addedAtMillis = addedAtMillis, barcode = barcode, tripId = tripId,
 )
 
 private fun ListItem.toEntity(tripId: Long) = TripItemEntity(

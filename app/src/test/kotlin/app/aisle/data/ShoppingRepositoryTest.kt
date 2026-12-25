@@ -237,7 +237,7 @@ class ShoppingRepositoryTest {
         now = 5_000
         val id = repo.addItem("  Whole  Milk ", 2, 399, MultiBuy(2, 700), "3017620422003")
         assertEquals(
-            ListItem(id, "Whole  Milk", "whole milk", 2, 399, MultiBuy(2, 700), false, null, 5_000, "3017620422003"),
+            ListItem(id, "Whole  Milk", "whole milk", 2, 399, MultiBuy(2, 700), false, null, 5_000, "3017620422003", trip().id),
             item(id),
         )
     }
@@ -408,6 +408,50 @@ class ShoppingRepositoryTest {
         assertEquals("last trip's prices", listOf(true, true), items().map { it.priceIsRemembered })
         assertNull("offers expire", item(milk).multiBuy)
         assertEquals(listOf("bread"), repo.history(a).first().single().ticks.map { it.itemKey })
+    }
+
+    @Test
+    fun `an item put back after its trip was finished brings no offer, not even one next to last time's price`() = runBlocking {
+        repo.addStore("A")
+        buy("Milk" to 300L)
+        val milk = repo.addItem("Milk")
+        repo.tick(milk, null, MultiBuy(2, 500))
+        repo.untick(milk)
+        val removed = item(milk)
+        repo.removeItem(milk)
+        repo.finishTrip(keepUnticked = true)
+        repo.restoreItem(removed)
+        assertEquals(300L, item(milk).priceCents)
+        assertNull(item(milk).multiBuy)
+    }
+
+    @Test
+    fun `an item put back after its trip was finished is not in the new cart even when the clock was set back`() = runBlocking {
+        repo.addStore("A")
+        val milk = repo.addItem("Milk")
+        repo.tick(milk, null)
+        val removed = item(milk)
+        repo.removeItem(milk)
+        now -= 500
+        repo.finishTrip(keepUnticked = true)
+        repo.restoreItem(removed)
+        assertNull(item(milk).pickedAtMillis)
+    }
+
+    @Test
+    fun `an item put back after the store of its price was deleted is still in the cart at that price`() = runBlocking {
+        val a = repo.addStore("A")
+        val b = repo.addStore("B")
+        repo.switchStore(b)
+        val milk = repo.addItem("Milk")
+        repo.tick(milk, 370, MultiBuy(2, 700))
+        repo.switchStore(a)
+        repo.deleteStore(b)
+        val removed = item(milk)
+        repo.removeItem(milk)
+        repo.restoreItem(removed)
+        assertEquals(removed, item(milk))
+        assertEquals(370L, removed.priceCents)
     }
 
     @Test
@@ -601,6 +645,17 @@ class ShoppingRepositoryTest {
         now -= 100_000
         buy("Milk" to 350L)
         assertEquals(350L, item(repo.addItem("Milk")).priceCents)
+    }
+
+    @Test
+    fun `a price that moves with a corrected name is no newer than it was, even when the clock was set back`() = runBlocking {
+        repo.addStore("A")
+        val id = repo.addItem("Tea")
+        repo.tick(id, 447)
+        now -= 500
+        repo.tick(repo.addItem("Tea bags"), 59)
+        repo.updateItem(id, "Tea bags", 1)
+        assertEquals(59L, item(repo.addItem("Tea bags")).priceCents)
     }
 
     @Test
