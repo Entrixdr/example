@@ -113,15 +113,20 @@ class StepTrackerTest {
         assertAt(0.0, 20 * step, script.tracker, 1.0)
     }
 
-    @Test fun `a turn made while the phone went into the pocket is put right when it comes out again`() {
-        val script = Script()
-        script.walk(10) { held(90.0) }
-        script.stand(3_000) { held(90.0) }
-        script.stand(1_000) { pocketed(90.0 - 90 * it, aboutX(-131 * it) * aboutZ(150 * it) * held(0.0)) }
+    @Test fun `the phone coming back out confirms the way or puts it in doubt`() {
         val lie = aboutX(-131.0) * aboutZ(150.0) * held(0.0)
-        script.walk(20) { pocketed(0.0, lie) }
-        script.walk(10) { held(0.0) }
-        assertAt(30 * step, 10 * step, script.tracker, 3.0)
+        fun doubt(turnedMeanwhile: Double): Double {
+            val script = Script()
+            script.walk(10) { held(90.0) }
+            script.stand(3_000) { held(90.0) }
+            script.stand(1_000) { pocketed(90.0 - turnedMeanwhile * it, aboutX(-131 * it) * aboutZ(150 * it) * held(0.0)) }
+            script.walk(20) { pocketed(90.0 - turnedMeanwhile, lie) }
+            val put = script.tracker.here!!.driftMetres
+            script.walk(4) { held(90.0 - turnedMeanwhile) }
+            return script.tracker.here!!.driftMetres / put
+        }
+        assertTrue("${doubt(0.0)}", doubt(0.0) < 1)
+        assertTrue("${doubt(90.0)}", doubt(90.0) > 1.2)
     }
 
     @Test fun `someone who turns round at a shelf goes back the way they came`() {

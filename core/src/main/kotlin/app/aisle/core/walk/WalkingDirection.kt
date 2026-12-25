@@ -23,8 +23,8 @@ internal class WalkingDirection {
     /** [radians] is the walking direction, [variance] the doubt in it beyond what every heading has. */
     class Reading(val radians: Double, val variance: Double)
 
-    /** Everything walked since [since] should have been turned by [radians] more, which leaves it [variance] in doubt. */
-    class Correction(val since: Long, val radians: Double, val variance: Double)
+    /** What was walked from [since] to [until] should have been turned by [radians] more. Its doubt changes too. */
+    class Correction(val since: Long, val until: Long, val radians: Double, val oldVariance: Double, val variance: Double)
 
     private class Axis(val x: Double, val y: Double, val z: Double) {
         fun dot(o: Axis) = x * o.x + y * o.y + z * o.z
@@ -193,7 +193,7 @@ internal class WalkingDirection {
         val since = movingSince
         if (since == null) {
             val moved = up.angleTo(current.up)
-            if (moved > MOVED || moved > MOVED_GRIP && gripOf(up) != current.grip) {
+            if (moved > MOVED || moved > MOVED_GRIP && gripOf(up) != current.grip || isTrusted(current) && isUpright(up)) {
                 movingSince = at
                 departure = departureFrom(current, at)
             } else {
@@ -223,11 +223,16 @@ internal class WalkingDirection {
         }
     }
 
+    private fun isTrusted(carry: Carry) = carry.grip == Grip.IN_FRONT || carry.grip == Grip.FLAT
+
+    /** Well past where a phone in the hand is, so that one held on the limit does not go back and forth. */
+    private fun isUpright(up: Axis) = atan2(up.y, up.z) > FRONT_UNTIL + 0.12
+
     private fun gripOf(up: Axis): Grip {
         val pitch = atan2(up.y, up.z)
         return when {
             abs(up.x) > 0.45 || pitch < -0.26 || pitch > 1.9 -> Grip.AWAY
-            pitch > 1.1 -> Grip.UPRIGHT
+            pitch > FRONT_UNTIL -> Grip.UPRIGHT
             pitch < 0.21 -> Grip.FLAT
             else -> Grip.IN_FRONT
         }
@@ -296,19 +301,36 @@ internal class WalkingDirection {
     }
 
     /**
-     * Back in front, the phone points ahead again. If its owner was walking all along, that shows how well the direction
-     * was guessed while it was put away. Call it after each step that [during] found a direction for.
+     * What the phone shows about the way walked while it was put away, now that it is back in front and points ahead. Once
+     * for each such way, as soon as it is clear whether they walk on ([stepped]) or have stopped.
      */
-    fun correction(heading: Double): Correction? {
-        val now = carry?.takeIf { it.grip == Grip.IN_FRONT && !it.isChecked && movingSince == null } ?: return null
-        now.isChecked = true
+    fun correction(at: Long, stepped: Boolean): Correction? {
+        val now = carry
+        if (now == null || now.isChecked || movingSince != null) return null
         val before = now.departure ?: return null
         val away = before.carry
-        val guessed = before.heading ?: return null
-        if (away.pointsAhead || !wasWalkingAt(before.at)) return null
-        val off = foldAngle(heading - guessed)
-        val share = if (abs(off) < AGREE) away.variance / (away.variance + WALKED_ON) else 1.0
-        return Correction(away.restedAt, off * share, WALKED_ON)
+        val guessed = before.heading
+        val front = frontOffset
+        val yaw = now.firstYaw ?: return null
+        if (guessed == null || front == null || !now.pointsAhead || away.pointsAhead) {
+            now.isChecked = true
+            return null
+        }
+        if (!stepped && at - now.restedAt < PAUSED_MILLIS) return null
+        now.isChecked = true
+        val off = foldAngle(yaw + front - guessed)
+        val doubt = away.variance
+        fun turn(radians: Double, variance: Double) = Correction(away.restedAt, before.at, radians, doubt, variance)
+        return when {
+            abs(off) < AGREE -> {
+                val seen = if (stepped && wasWalkingAt(before.at)) WALKED_ON else STOOD
+                val share = doubt / (doubt + seen)
+                turn(off * share, seen * share)
+            }
+            // They turned while they moved the phone, at one end of this way or the other. Nothing here says which.
+            doubt >= TURNED -> turn(off, CONTRADICTED)
+            else -> turn(0.0, CONTRADICTED)
+        }
     }
 
     /** The heading of the last step until [until], or of the oldest one remembered. */
@@ -344,7 +366,7 @@ internal class WalkingDirection {
         }
         carry.offset = foldAngle(heading - yaw)
         carry.variance = doubt
-        if (carry.grip.let { it == Grip.IN_FRONT || it == Grip.FLAT } && frontOffset == null) frontOffset = carry.offset
+        if (isTrusted(carry) && frontOffset == null) frontOffset = carry.offset
     }
 
     /** Where they are heading and the doubt in it, if they [turned] this far since they put the phone where it is. */
@@ -391,7 +413,10 @@ internal class WalkingDirection {
         const val RESTING = 25 * PI / 180
         const val STILL = 10 * PI / 180
         const val CALM = 12 * PI / 180
-        const val AT_REST = 8 * PI / 180
+        const val AT_REST = 5 * PI / 180
+
+        /** Radians of pitch. Steeper than this the phone may as well stand in a pocket. */
+        const val FRONT_UNTIL = 1.0
         const val REST_MILLIS = 300L
         const val SETTLE_MILLIS = 500L
         const val SETTLE_AT_MOST_MILLIS = 2_000L
@@ -399,11 +424,12 @@ internal class WalkingDirection {
 
         const val AGREE = 45 * PI / 180
 
-        // Variances of the heading, in square radians, by how it was found.
-        const val WALKED_ON = 0.04
-        const val STOOD = 0.1
-        const val MOVING = 0.1
-        const val TURNED = 0.3
+        // Variances of the heading, in square radians, by how it was found. Measured on simulated walks.
+        const val WALKED_ON = 0.25
+        const val STOOD = 0.35
+        const val MOVING = 0.15
+        const val TURNED = 0.8
+        const val CONTRADICTED = 0.9
         const val UNKNOWN = 1.5
     }
 }

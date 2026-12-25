@@ -41,7 +41,10 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
         } else if (event is MotionEvent.Stepped) {
             step(at)
         }
-        if (event is MotionEvent.Turned) direction.turned(at, event.orientation)
+        if (event is MotionEvent.Turned) {
+            direction.turned(at, event.orientation)
+            direction.correction(at, stepped = false)?.let(::turnBack)
+        }
     }
 
     /**
@@ -85,7 +88,7 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
             variance = (2 * blindSteps - 1) * stepLengthMetres * stepLengthMetres
         } else {
             blindSteps = 0
-            if (index == points.size) direction.correction(reading.radians)?.let(::turnBack)
+            if (index == points.size) direction.correction(at, stepped = true)?.let(::turnBack)
             dx = stepLengthMetres * cos(reading.radians)
             dy = stepLengthMetres * sin(reading.radians)
             val doubt = headingDoubt.variance((at - points[0].atMillis) / 60_000.0, reading.radians) + reading.variance
@@ -105,9 +108,21 @@ class StepTracker(private val stepLengthMetres: Double = 0.65) {
         while (first > 1 && points[first - 1].atMillis > correction.since) first--
         val c = cos(correction.radians)
         val s = sin(correction.radians)
-        val old = points[first - 1]
-        for (i in first until points.size) points[i] = points[i].run {
-            copy(x = old.x + c * (x - old.x) - s * (y - old.y), y = old.y + s * (x - old.x) + c * (y - old.y))
+        var old = points[first - 1]
+        var new = old
+        for (i in first until points.size) {
+            val point = points[i]
+            var dx = point.x - old.x
+            var dy = point.y - old.y
+            var variance = point.driftMetres * point.driftMetres - old.driftMetres * old.driftMetres
+            if (point.atMillis <= correction.until && (dx != 0.0 || dy != 0.0)) {
+                dx = c * dx - s * dy.also { dy = s * dx + c * dy }
+                val doubt = DriftModel.headingVariance(stepLengthMetres, variance) - correction.oldVariance + correction.variance
+                variance = DriftModel.walked(stepLengthMetres, max(0.0, doubt))
+            }
+            old = point
+            new = WalkPoint(point.atMillis, new.x + dx, new.y + dy, sqrt(new.driftMetres * new.driftMetres + variance))
+            points[i] = new
         }
     }
 

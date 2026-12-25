@@ -148,6 +148,7 @@ internal class TripSimulator(private val shop: Shop, private val habits: Habits,
     private var poseBefore = pose
     private var lie = held(0.0)
     private var handYaw = 0.0
+    private var cadence = 0.0
     private var handPitch = 0.0
     private var raisedYaw = 0.0
 
@@ -192,7 +193,8 @@ internal class TripSimulator(private val shop: Shop, private val habits: Habits,
 
         if (walking) {
             val before = phase
-            phase += hertz * seconds
+            cadence += -cadence * seconds / 5 + 0.05 * sqrt(2 * seconds / 5) * random.normal()
+            phase += hertz * (1 + cadence) * seconds
             if (phase.toInt() != before.toInt()) stepped()
         }
         val swayNow = if (walking) sin(PI * phase) else 0.0

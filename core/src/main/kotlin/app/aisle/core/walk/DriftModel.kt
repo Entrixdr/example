@@ -3,6 +3,7 @@ package app.aisle.core.walk
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 
 /**
@@ -30,6 +31,9 @@ internal object DriftModel {
     /** Radians of turning from one step to the next that is still walking straight. */
     private const val SWAY = 0.1
 
+    /** A heading with less variance than this beyond what every heading has was not guessed. */
+    const val SURE = 0.02
+
     /** What walking [metres] adds while the heading has [headingVariance]. */
     fun walked(metres: Double, headingVariance: Double): Double {
         // The mean squared gap between a unit vector and the same one turned by a normal random angle.
@@ -37,8 +41,14 @@ internal object DriftModel {
         return metres * STRETCH_METRES * (LENGTH_ERROR * LENGTH_ERROR + turned)
     }
 
+    /** The heading variance with which walking [metres] adds [growth]: [walked] the other way round. */
+    fun headingVariance(metres: Double, growth: Double): Double {
+        val turned = growth / (metres * STRETCH_METRES) - LENGTH_ERROR * LENGTH_ERROR
+        return -2 * ln((1 - turned / 2).coerceIn(0.05, 1.0))
+    }
+
     /** What walking [metres] adds once the slow drift of the heading has been taken out. */
-    fun walkedOnGrid(metres: Double) = walked(metres, HEADING_ERROR * HEADING_ERROR)
+    fun walkedOnGrid(metres: Double, guessed: Double) = walked(metres, HEADING_ERROR * HEADING_ERROR + guessed)
 
     /** Follows one walk step by step. */
     class Heading {

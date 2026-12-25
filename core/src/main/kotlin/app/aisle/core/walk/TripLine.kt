@@ -19,10 +19,27 @@ internal class TripLine private constructor(
 ) {
     class Stop(val sectionId: String, val x: Double, val y: Double, /** To the stop before. */ val leg: Leg)
 
-    /** The displacement between two moments and its variance. */
-    class Leg(val dx: Double, val dy: Double, val variance: Double)
+    /**
+     * The displacement between two moments and its variance. Of it, [guessedX] and [guessedY] were walked while the
+     * tracker had to guess how the phone was carried. Someone who turned while they put it away went another way there.
+     */
+    class Leg(val dx: Double, val dy: Double, val variance: Double, val guessedX: Double, val guessedY: Double)
 
     companion object {
+        /**
+         * How many steps the detector missed before each step. A trolley smooths them out. A missed step leaves a gap of two
+         * steps, and so does a short pause. Only a trip with many more such gaps than people pause was missing steps.
+         */
+        private fun missedSteps(path: List<WalkPoint>): IntArray {
+            val gaps = LongArray(path.size - 1) { path[it + 1].atMillis - path[it].atMillis }
+            val step = gaps.filter { it in 250..900 }.sorted().let { if (it.size < 20) return IntArray(gaps.size) else it[it.size / 2] }
+            val inSteps = IntArray(gaps.size) { ((gaps[it] + step / 2) / step).coerceAtMost(9).toInt() }
+            val doubles = inSteps.count { it == 2 }
+            val share = doubles.toDouble() / max(1, inSteps.count { it <= 1 })
+            if (doubles < 5 || share < 0.07) return IntArray(gaps.size)
+            return IntArray(gaps.size) { if (inSteps[it] == 2 || inSteps[it] == 3 && share > 0.15) inSteps[it] - 1 else 0 }
+        }
+
         /** Tracking may have been stopped while the trip went on. After this long nobody knows where a visit was. */
         private const val OUTSIDE_MILLIS = 120_000L
 
@@ -64,30 +81,44 @@ internal class TripLine private constructor(
 
         /** Variance of the drift since the start. */
         private val doubt = DoubleArray(path.size)
+        private val guessedX = DoubleArray(path.size)
+        private val guessedY = DoubleArray(path.size)
         val onGrid: Boolean
 
         init {
-            val start = path.first().atMillis
-            val dx = DoubleArray(path.size - 1) { path[it + 1].x - path[it].x }
-            val dy = DoubleArray(path.size - 1) { path[it + 1].y - path[it].y }
-            val minutes = DoubleArray(path.size - 1) { (path[it + 1].atMillis - start) / 60_000.0 }
-            val aisles = if (path.size > 1) GridPull.aisleAngles(dx, dy, minutes) else null
+            val steps = path.size - 1
+            val missed = missedSteps(path)
+            val dx = DoubleArray(steps) { (path[it + 1].x - path[it].x) * (1 + missed[it]) }
+            val dy = DoubleArray(steps) { (path[it + 1].y - path[it].y) * (1 + missed[it]) }
+            val minutes = DoubleArray(steps) { (path[it + 1].atMillis - path[0].atMillis) / 60_000.0 }
+            val grown = DoubleArray(steps) {
+                max(0.0, square(path[it + 1].driftMetres) - square(path[it].driftMetres)) * (1 + missed[it])
+            }
+            val heading = DriftModel.Heading()
+            // The tracker counts on a heading that drifts more and more. What it doubted beyond that is where it had to
+            // guess how the phone was carried.
+            val guessed = DoubleArray(steps) {
+                val metres = hypot(dx[it], dy[it])
+                if (metres < 0.01) 0.0
+                else max(0.0, DriftModel.headingVariance(metres, grown[it]) - heading.variance(minutes[it], atan2(dy[it], dx[it])))
+            }
+            val aisles = if (steps > 0) GridPull.aisleAngles(dx, dy, minutes, guessed) else null
             onGrid = aisles != null
 
-            val heading = DriftModel.Heading()
-            for (i in dx.indices) {
+            for (i in 0 until steps) {
                 val metres = hypot(dx[i], dy[i])
                 val c = cos(aisles?.get(i) ?: 0.0)
                 val s = sin(aisles?.get(i) ?: 0.0)
                 x[i + 1] = x[i] + c * dx[i] + s * dy[i]
                 y[i + 1] = y[i] - s * dx[i] + c * dy[i]
-
-                val grown = max(0.0, square(path[i + 1].driftMetres) - square(path[i].driftMetres))
-                // The tracker counts on a heading that drifts more and more. On the grid that part is gone, and what
-                // the tracker doubted beyond it remains.
-                val expected = if (metres > 0) DriftModel.walked(metres, heading.variance(minutes[i], atan2(dy[i], dx[i]))) else 0.0
-                val own = DriftModel.walkedOnGrid(metres)
-                doubt[i + 1] = doubt[i] + if (onGrid) own + max(0.0, grown - expected) else max(own, grown)
+                val wasGuessed = guessed[i] > DriftModel.SURE
+                guessedX[i + 1] = guessedX[i] + if (wasGuessed) x[i + 1] - x[i] else 0.0
+                guessedY[i + 1] = guessedY[i] + if (wasGuessed) y[i + 1] - y[i] else 0.0
+                doubt[i + 1] = doubt[i] + when {
+                    metres < 0.01 -> grown[i]
+                    onGrid -> DriftModel.walkedOnGrid(metres, guessed[i])
+                    else -> max(DriftModel.walkedOnGrid(metres, 0.0), grown[i])
+                }
             }
         }
 
@@ -104,6 +135,9 @@ internal class TripLine private constructor(
             return max(0, low - 1)
         }
 
-        fun leg(from: Int, to: Int) = Leg(x[to] - x[from], y[to] - y[from], doubt[to] - doubt[from] + STANDING_VARIANCE)
+        fun leg(from: Int, to: Int) = Leg(
+            x[to] - x[from], y[to] - y[from], doubt[to] - doubt[from] + STANDING_VARIANCE,
+            guessedX[to] - guessedX[from], guessedY[to] - guessedY[from],
+        )
     }
 }
