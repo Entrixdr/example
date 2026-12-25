@@ -11,15 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -92,13 +89,13 @@ fun ShelfContent(
     camera: CameraControls,
     onSetUpShop: () -> Unit,
     livePicture: @Composable () -> Unit,
-) = Box(Modifier.fillMaxSize()) {
+) = Box(Modifier.fillMaxSize().statusBarsPadding()) {
     BackHandler(state.mode != ShelfMode.LIVE) { if (state.mode == ShelfMode.PHOTO) actions.backToLive() else actions.scanAgain() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row {
                 Picture(state, actions, camera, Modifier.weight(1f), livePicture)
-                Surface(Modifier.weight(1f).fillMaxHeight()) { Column(Modifier.statusBarsPadding()) { Panel(state, actions, camera) } }
+                Surface(Modifier.weight(1f).fillMaxHeight()) { Column { Panel(state, actions, camera) } }
             }
         } else {
             PulledUp(rest = maxHeight * 0.5f, highest = maxHeight, picture = { Picture(state, actions, camera, Modifier, livePicture) }) {
@@ -115,13 +112,12 @@ fun ShelfContent(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PulledUp(rest: Dp, highest: Dp, picture: @Composable () -> Unit, panel: @Composable () -> Unit) {
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val scaffold = rememberBottomSheetScaffoldState()
     val scope = rememberCoroutineScope()
     BackHandler(scaffold.bottomSheetState.currentValue == SheetValue.Expanded) { scope.launch { scaffold.bottomSheetState.partialExpand() } }
     BottomSheetScaffold(
         scaffoldState = scaffold,
-        sheetContent = { Box(Modifier.fillMaxWidth().heightIn(min = rest, max = highest - top - 72.dp)) { panel() } },
+        sheetContent = { Box(Modifier.fillMaxWidth().heightIn(min = rest, max = highest - 72.dp)) { panel() } },
         sheetPeekHeight = rest,
         sheetMaxWidth = Dp.Unspecified,
         sheetShape = MaterialTheme.shapes.large.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
@@ -170,7 +166,7 @@ private val ShelfHelp.inShort get() = when (this) {
 
 @Composable
 private fun OnPicture(text: String, modifier: Modifier) = Surface(
-    modifier.statusBarsPadding().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
     color = Color.Black.copy(alpha = 0.72f),
     contentColor = Color.White,
     shape = MaterialTheme.shapes.small,

@@ -59,11 +59,11 @@ interface ReceiptActions {
 
 /** The camera with what to photograph. */
 @Composable
-fun ReceiptAim(state: ReceiptState, camera: CameraControls, onBack: () -> Unit, livePicture: @Composable () -> Unit) = Column(Modifier.fillMaxSize()) {
+fun ReceiptAim(state: ReceiptState, camera: CameraControls, onBack: () -> Unit, livePicture: @Composable () -> Unit) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
         val photo = state.photo
         if (photo == null) livePicture() else Image(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, alpha = 0.6f)
-        IconButton(onBack, Modifier.statusBarsPadding().padding(8.dp).size(48.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape)) {
+        IconButton(onBack, Modifier.padding(8.dp).size(48.dp).background(Color.Black.copy(alpha = 0.6f), CircleShape)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
         }
         if (photo != null) {

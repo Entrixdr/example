@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -162,7 +163,8 @@ fun CameraView(state: CameraState, modifier: Modifier = Modifier, onFrame: (susp
                 controller = state.controller
             }
         },
-        modifier = modifier,
+        // The picture is larger than the view that it fills.
+        modifier = modifier.clipToBounds(),
     )
     // The camera takes one photo at a time, so the next one would wait behind a lost one until the camera starts afresh.
     DisposableEffect(owner, state.photosLost) {
