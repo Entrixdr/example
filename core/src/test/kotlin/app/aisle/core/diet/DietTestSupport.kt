@@ -10,8 +10,9 @@ internal fun facts(
     analysis: Set<String> = emptySet(),
     labels: Set<String> = emptySet(),
     source: FactsSource = FactsSource.OPEN_FOOD_FACTS,
+    name: String = "Test",
 ) = ProductFacts(
-    barcode = "1", name = "Test", ingredientsText = ingredients, ingredientsLanguage = language,
+    barcode = "1", name = name, ingredientsText = ingredients, ingredientsLanguage = language,
     allergenTags = allergens, tracesTags = traces, analysisTags = analysis, labelTags = labels, source = source,
 )
 

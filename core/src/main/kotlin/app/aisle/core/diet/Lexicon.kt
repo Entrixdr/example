@@ -167,7 +167,7 @@ internal object Lexicons {
         """,
         lookAlikes = """
             $PLANT_MILK milk, plant based milk, coconutmilk, almondmilk, soymilk, soyamilk, oatmilk, ricemilk, nutmilk, milk thistle, milkweed, milkfish
-            $PLANT_BUTTER butter, plant based butter, butter {bean|lettuce}, butter nut squash, butternut*, butterfly, butterhead, butterfish, butterbean, buttercup
+            $PLANT_BUTTER butter, plant based butter, butter {bean|lettuce}, butter nut squash, butternut*, butterkist, butterfly, butterhead, butterfish, butterbean, buttercup
             sunbutter, peanutbutter, cocoabutter, sheabutter, almondbutter
             cream of {tartar|tarter|coconut|wheat|rice}, cream {style|corn|cracker|soda|sherry}, {coconut|cashew|oat|soy|soya|almond|hemp|rice|vegan|shaving|plant} cream, salad cream
             {coconut|cashew|oat|soy|soya|almond} {yogurt|yoghurt|yoghourt|kefir}, {coconut|cashew|oat|soy|soya|almond} ice cream, water kefir, leite de {coco|amendoa|amendoas|soja|aveia}, {soy|soya|tofu} paneer, vegetable ghee
@@ -186,7 +186,7 @@ internal object Lexicons {
 
     val eggs = Lexicon(
         names = """
-            egg, eggwhite*, eggyolk*, eggnog, eggshell*, wholeegg, albumen*, ovalbumin*, ovomucoid*, ovomucin, ovotransferrin, livetin, vitellin, meringue*, aioli, hollandaise, bearnaise, lysozyme, lysozym, e1105
+            egg, eggwhite*, eggyolk*, yolk, eggnog, eggshell*, wholeegg, albumen*, ovalbumin*, ovomucoid*, ovomucin, ovotransferrin, livetin, vitellin, meringue*, aioli, hollandaise, bearnaise, lysozyme, lysozym, e1105
             oeuf*, huevo*, ovoproducto*, yema, mayonesa, ei, eier*, *eigelb*, *eiklar*, *huhnerei*, *vollei*, *eipulver*, ovo, ovos, uovo, uova, ovoprodott*, albume, tuorlo, tuorli, maionese
         """,
         namedRecipes = "mayo, mayonnaise, mayonaise",
@@ -209,7 +209,7 @@ internal object Lexicons {
 
     val treeNuts = Lexicon(
         names = """
-            nut, nutmeat, *almond*, *hazelnut*, *walnut*, *cashew*, *pistach*, pistachio, *pistacchi*, *pecan*, *macadamia*, chestnut, beechnut, pinenut, pignoli, pinon, filbert, hazel, hazels, *marzipan*,
+            nut, nutmeat, *almond*, *hazelnut*, *walnut*, *cashew*, *pistach*, pistachio, *pistacchi*, *pecan*, *macadamia*, chestnut, beechnut, pinenut, pine kernel, treenut, cobnut, candlenut, pignoli, pinon, filbert, hazel, hazels, *marzipan*,
             praline*, gianduja, gianduia, frangipane, nutella
             amendoa*, avela*, nozes, noix, noisette*, amande*, cajou, chataigne*, pignon, fruits a coque, almendra*, avellana*, nuez, nueces, anacardo*, pinones, frutos de cascara, frutos secos, mazapan
             nuss*, *nusse*, *haselnuss*, *walnuss*, paranuss*, pekannuss*, *mandel*, *pistazi*, schalenfruchte*, *esskastani*, mandorl*, nocciol*, noce, noci, anacardi, pinoli
@@ -278,7 +278,7 @@ internal object Lexicons {
         ambiguous = "seafood, dashi, {imitation|mock} crab",
         recipes = "worcestershire, worcester sauce, caesar dressing, kimchi",
         lookAlikes = """
-            shellfish*, shelfish*, crayfish*, crawfish*, cuttlefish*, jellyfish*, starfish*, goldfish, *tintenfisch*, *flachs*, {vegan|vegetarian} {fish|tuna|salmon|worcestershire}
+            shellfish*, shelfish*, crayfish*, crawfish*, cuttlefish*, jellyfish*, starfish*, goldfish, fisherman*, kingfisher*, fish less, *tintenfisch*, *flachs*, {vegan|vegetarian} {fish|tuna|salmon|worcestershire}
             plant based {fish|tuna|salmon}
         """,
         isAnimal = true,
@@ -364,6 +364,14 @@ internal object Lexicons {
         isAnimal = true,
     )
 
+    /** Emulsifiers made from the fat of plants or of animals. */
+    val glycerides = Lexicon(
+        names = "",
+        sourceUnstated = "monoglyceride, diglyceride, {mono|di} glyceride, {e471|e472|e472a|e472b|e472c|e472d|e472e|e472f}",
+        statedSources = setOf("vegetable", "plant", "vegan", "vegetarian", "palm", "rapeseed", "sunflower", "soya", "soy", "coconut", "olive"),
+        isAnimal = true,
+    )
+
     val notVegetarian = Lexicon(names = "not suitable for vegetarian, unsuitable for vegetarian")
     val notVegan = Lexicon(names = "not suitable for vegan, unsuitable for vegan, not suitable for {vegetarian|vegetarians} {or|and} vegan")
 
@@ -385,10 +393,10 @@ internal object Lexicons {
     }
 
     fun of(diet: Diet): List<Lexicon> = when (diet) {
-        Diet.VEGETARIAN -> listOf(meat, fish, crustaceans, molluscs, notVegetarian)
-        Diet.VEGAN -> listOf(meat, milk, eggs, fish, crustaceans, molluscs, animalProducts, notVegetarian, notVegan)
+        Diet.VEGETARIAN -> listOf(meat, fish, crustaceans, molluscs, glycerides, notVegetarian)
+        Diet.VEGAN -> listOf(meat, milk, eggs, fish, crustaceans, molluscs, animalProducts, glycerides, notVegetarian, notVegan)
     }
 
     val allergens: List<Lexicon> = Allergen.entries.map(::of)
-    val all: List<Lexicon> = allergens + listOf(meat, animalProducts)
+    val all: List<Lexicon> = allergens + listOf(meat, animalProducts, glycerides)
 }

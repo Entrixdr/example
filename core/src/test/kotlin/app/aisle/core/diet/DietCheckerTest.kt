@@ -230,6 +230,38 @@ class DietCheckerTest {
         assertEquals(CONFLICT, finding(SOY, scrambled).verdict)
     }
 
+    // The name
+
+    @Test fun `an allergen in the name that is missing from the list prevents nothing found`() {
+        val salmon = finding(FISH, facts("Brown rice, salt.", name = "Scottish smoked salmon"))
+        assertEquals(Finding(Concern.ForAllergen(FISH), UNKNOWN, "The name suggests fish but the ingredients do not", EvidenceSource.MISSING_DATA), salmon)
+        for ((allergen, name) in listOf(
+            TREE_NUTS to "Choc Chip & Hazelnut cookies", TREE_NUTS to "Mini Cranberry Pistachio Biscotti", PEANUTS to "Chocolate peanuts", FISH to "tuna sweetcorn",
+            SOY to "Reduced Salt Dark Soy Sauce", MILK to "Fat free Greek style Yogurt", EGGS to "Egg fried rice",
+        )) assertEquals(name, UNKNOWN, finding(allergen, facts("Brown rice, salt.", name = name)).verdict)
+        assertEquals(CONFLICT, finding(FISH, facts("Salmon (97%), salt.", name = "Smoked salmon")).verdict)
+        assertEquals(NOTHING_FOUND, finding(MILK, facts("Brown rice, salt.", name = "Scottish smoked salmon")).verdict)
+    }
+
+    @Test fun `a name that only sounds like an allergen changes nothing`() {
+        for ((allergen, name) in listOf(
+            MILK to "Coconut milk", MILK to "Crunchy peanut butter", MILK to "Dairy free ice cream", MILK to "Vegan mozzarella", MILK to "Cheese flavour puffs", MILK to "Butternut squash soup",
+            MILK to "Butterkist popcorn", FISH to "Fisherman's Friend", FISH to "Kingfisher coconut milk", GLUTEN to "Graham's protein yoghurt", EGGS to "Easter egg", TREE_NUTS to "Doughnuts", TREE_NUTS to "Nut free cereal bar", GLUTEN to "Gluten free bread", GLUTEN to "Tomato pasta sauce",
+        )) assertEquals(name, NOTHING_FOUND, finding(allergen, facts("Coconut, water.", name = name)).verdict)
+        for (diet in Diet.entries) assertEquals(NOTHING_FOUND, finding(diet, facts("Coconut, water.", name = "Chicken seasoning with cream")).verdict)
+    }
+
+    @Test fun `a name that describes a shape, a flavour or peanuts changes nothing`() {
+        assertEquals(NOTHING_FOUND, finding(EGGS, facts("Sugar, cocoa butter, cocoa mass.", name = "Caramel egg")).verdict)
+        assertEquals(NOTHING_FOUND, finding(CRUSTACEANS, facts("Potatoes, sunflower oil, sugar, flavouring.", name = "Prawn cocktail crisps")).verdict)
+        assertEquals(NOTHING_FOUND, finding(TREE_NUTS, facts("Maize, sugar, peanuts, salt.", name = "Crunchy Nut")).verdict)
+
+        assertEquals(UNKNOWN, finding(EGGS, facts("Sugar, cocoa, salt.", name = "Chocolate meringues")).verdict)
+        assertEquals(UNKNOWN, finding(CRUSTACEANS, facts("Lettuce, tomato, vinegar.", name = "Prawn cocktail")).verdict)
+        assertEquals(UNKNOWN, finding(TREE_NUTS, facts("Peanuts, sugar, salt.", name = "Peanut and hazelnut bar")).verdict)
+        assertEquals(UNKNOWN, finding(TREE_NUTS, facts("Maize, sugar, salt.", name = "Crunchy Nut")).verdict)
+    }
+
     // Statements
 
     @Test fun `contains and may contain statements inside the text`() {
@@ -335,11 +367,11 @@ class DietCheckerTest {
 
     @Test fun `tree nuts by name`() = assertEach(TREE_NUTS, CONFLICT,
         "almonds", "hazelnut paste", "walnuts", "cashews", "cashew nuts", "pecans", "pistachio", "macadamia nuts", "brazil nuts", "pine nuts",
-        "chestnuts", "almond milk", "almond butter", "mixed nuts", "nuts", "tree nuts", "praline", "marzipan")
+        "chestnuts", "almond milk", "almond butter", "mixed nuts", "nuts", "tree nuts", "praline", "marzipan", "pine kernels", "cobnuts", "candlenuts")
 
     @Test fun `tree nut look-alikes`() = assertEach(TREE_NUTS, NOTHING_FOUND,
         "peanut", "peanuts", "coconut", "coconut milk", "nutmeg", "butternut squash", "doughnut", "water chestnut", "water chestnuts",
-        "chestnut mushrooms", "ground nuts", "soy nuts", "nutritional yeast", "shea nut oil", "tiger nuts")
+        "chestnut mushrooms", "ground nuts", "soy nuts", "nutritional yeast", "shea nut oil", "tiger nuts", "palm kernel oil")
 
     @Test fun `nougat may contain tree nuts unless its own ingredients are listed`() {
         assertEach(TREE_NUTS, MAY_CONTAIN, "nougat")
@@ -369,6 +401,16 @@ class DietCheckerTest {
         assertEach(LUPIN, CONFLICT, "lupin flour", "lupini beans")
         assertEach(SULPHITES, CONFLICT, "sulphites", "sodium metabisulfite", "sulfur dioxide", "E220", "E 223", "preservative (223)", "preservatives (202, 220)")
         assertEach(SULPHITES, NOTHING_FOUND, "sodium sulfate", "calcium sulphate", "preservative (202)")
+    }
+
+    @Test fun `a misspelt allergen in a listed product may be that allergen`() {
+        assertEach(TREE_NUTS, MAY_CONTAIN, "nazelnut paste", "hazlenut paste", "cahsews", "allmonds")
+        assertEach(SULPHITES, MAY_CONTAIN, "sodium metabisulphte", "sodium metabisulhpite")
+        assertEach(EGGS, CONFLICT, "pasteurised free range EG6 yolk", "E66 yolk (2.5%)")
+        assertEquals(MAY_CONTAIN, finding(MUSTARD, facts("Rice, sugar, salt. May Contain Mustar")).verdict)
+        assertEquals("\"nazelnut paste\" (looks like hazelnut)", finding(TREE_NUTS, facts("Sugar, nazelnut paste, salt")).evidence)
+        val birds = facts("Water, sugar, pigeon breast, acidity regator (citric acid), grana pedano, baileys, salt")
+        assertEquals(emptyList<Finding>(), DietChecker.check(DietProfile(allergens = Allergen.entries.toSet() - MILK), birds).findings.filter { it.verdict != NOTHING_FOUND })
     }
 
     // Diets
@@ -404,6 +446,21 @@ class DietCheckerTest {
         assertEquals(MAY_CONTAIN, findingForWord("kiwi", facts("water, sugar, salt. May contain kiwi.")).verdict)
         assertEquals(CONFLICT, findingForWord("corn", facts(null, allergens = setOf("en:Corn"))).verdict)
         assertEquals(UNKNOWN, findingForWord("corn", facts(null)).verdict)
+    }
+
+    @Test fun `an oil to avoid is found however the list names it`() {
+        fun palmOil(vararg lists: String) = lists.map { it to findingForWord("palm oil", facts(it)).verdict }
+        fun all(verdict: Verdict, vararg lists: String) = assertEquals(lists.map { it to verdict }, palmOil(*lists))
+        all(CONFLICT,
+            "Wheat flour, vegetable oils (palm, rapeseed), salt", "Wheat flour, Vegetable Oil (Palm), salt", "Wheat flour, vegetable fats [shea, sustainable palm], salt",
+            "Wheat flour, vegetable oils (rapeseed, palm) in varying proportions, salt", "Wheat flour, vegetable oils: palm, rapeseed; salt", "Wheat flour, palm fat, salt",
+            "Wheat flour, palm and rapeseed oil, salt", "Wheat flour, palm kernel oil, salt", "Wheat flour, palm stearin, salt", "Gram flour, refined palmolein oil, salt")
+        all(NOTHING_FOUND,
+            "palm sugar, sunflower oil, salt", "Wheat flour, vegetable oils (rapeseed, sunflower), palm sugar, salt", "palm sugar and sunflower oil, salt, water",
+            "Wheat flour, vegetable oils: rapeseed; palm sugar, salt")
+        assertEquals(MAY_CONTAIN, findingForWord("palm oil", facts("water, sugar, salt. May contain vegetable oil (palm).")).verdict)
+        assertEquals(CONFLICT, findingForWord("sunflower oil", facts("Potatoes, vegetable oil (sunflower), salt")).verdict)
+        assertEquals("Palm", findingForWord("palm oil", facts("Wheat flour, Vegetable Oils (Palm, Rapeseed), salt")).evidence)
     }
 
     @Test fun `blank words to avoid are ignored`() {
