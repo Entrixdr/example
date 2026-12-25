@@ -2,7 +2,8 @@ package app.aisle.core.diet
 
 /** Repairs and guesses for words a camera got slightly wrong. */
 internal object Misreadings {
-    private val longNames: List<Pair<String, String>> = Lexicons.all.flatMap { it.nameWords }.distinct().filter { it.length >= 5 }.map { it to shape(it) }
+    private val longNames: List<Pair<String, String>> =
+        Lexicons.all.flatMap { l -> l.nameWords.filter { it.length >= 5 } + l.phraseWords.filter { it.length >= 6 } }.distinct().map { it to shape(it) }
     private val namesByRoundShape: Map<String, List<String>> = Lexicons.all.flatMap { it.nameWords }.distinct().filter { it.length >= 3 }.groupBy(::roundShape)
     private val lexiconWords: Set<String> = Lexicons.all.flatMap { it.vocabulary }.toSet()
     private val knownByShape: Map<String, String> =
@@ -15,7 +16,6 @@ internal object Misreadings {
         val sameShape = t.singulars.firstNotNullOfOrNull { knownByShape[shape(it)] }
         val fixed = Token(sameShape ?: t.norm, t.start, t.end, t.gap, t.startsItem, t.depth, t.sentence)
         if (sameShape == null) {
-            fixed.isUnreadable = true
             val forms = t.singulars.map { it to shape(it) }
             val shape = shape(t.norm)
             val mayBeStaple = STAPLES.any { it.length == shape.length && it.take(2) == shape.take(2) && withinOneEdit(it, shape) }
@@ -27,18 +27,31 @@ internal object Misreadings {
     }
 
     /** Equal for words whose letters look alike to a camera: "rnilk", "m1lk" and "milk". */
-    fun shape(word: String): String = word.replace("rn", "m").map {
+    fun shape(word: String): String = word.replace("rn", "m").replace("vv", "w").map {
         when (it) {
             '0' -> 'o'
             '1', 'l' -> 'i'
             '5' -> 's'
             '8' -> 'b'
+            'q' -> 'g'
             else -> it
         }
     }.joinToString("")
 
-    /** Also mixes up "c" with "e" and "b" with "h". A weaker clue, but the only one that short words such as "egg" and "whey" allow. */
-    private fun roundShape(word: String): String = shape(word).replace('c', 'e').replace('b', 'h')
+    /** Also mixes up "c" and "f" with "e", "b" with "h" and "6" with "G". A weaker clue, but the only one that short words such as "egg" and "whey" allow. */
+    private fun roundShape(word: String): String = shape(word).map {
+        when (it) {
+            'c', 'f', '3' -> 'e'
+            'b' -> 'h'
+            '6', '9' -> 'g'
+            '4' -> 'a'
+            else -> it
+        }
+    }.joinToString("")
+
+    /** True when [word], too short to say what it was, may have been one of the short [names]. */
+    fun mayBeOneOf(names: Set<String>, word: String): Boolean =
+        word.length in 2..5 && word.all { it.isLetter() } && !isKnown(word) && names.any { withinOneEdit(it, shape(word)) || withinOneEdit(it, word) }
 
     /** On nearly every list, so "sall" is "salt" and not a "snail" with a letter missing. */
     private val STAPLES = setOf("salt", "sugar", "water", "starch", "alkali", "spices").map(::shape)
