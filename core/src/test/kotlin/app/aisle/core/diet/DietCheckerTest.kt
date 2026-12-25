@@ -251,13 +251,43 @@ class DietCheckerTest {
         for (diet in Diet.entries) assertEquals(NOTHING_FOUND, finding(diet, facts("Coconut, water.", name = "Chicken seasoning with cream")).verdict)
     }
 
+    @Test fun `a creamy, buttery or plant-based name does not suggest milk`() {
+        for (name in listOf(
+            "Bourbon creams", "Custard Creams", "Cookies & Cream", "Strawberries and cream sweets", "Chutney for cheese", "Biscuits for Cheese", "Butter chicken curry sauce", "Aberdeen butteries",
+            "Gran Crema coffee beans", "Milk bottles", "Ice cream soda", "Free from mature cheddar", "Mature cheddar alternative", "Not Milk", "Plant butter", "Vegan garlic bread with butter", "Organic golden milk",
+        )) assertEquals(name, NOTHING_FOUND, finding(MILK, facts("Coconut, water.", name = name)).verdict)
+        assertEquals(NOTHING_FOUND, finding(MILK, facts("Water, coconut oil, salt.", name = "Grated mature cheddar", labels = setOf("en:vegan"))).verdict)
+        assertEquals(NOTHING_FOUND, finding(EGGS, facts("Rapeseed oil, water, vinegar.", name = "Garlic mayo", labels = setOf("en:vegan"))).verdict)
+        assertEquals(NOTHING_FOUND, finding(EGGS, facts("Mung beans, water.", name = "Egg alternative")).verdict)
+
+        for (name in listOf(
+            "Semi skimmed milk", "Strawberry yoghurts", "Double cream", "Sour cream and chive dip", "Vanilla ice cream", "Mature cheddar", "Halloumi fries", "Slightly salted butter", "Milk chocolate buttons",
+            "Lactose free milk", "Fat free Greek yogurt", "Gluten free cheese pizza", "Free range eggs and milk", "Buttermilk chicken", "Milky bar", "Whey protein", "Cheesecake bites",
+        )) assertEquals(name, UNKNOWN, finding(MILK, facts("Coconut, water.", name = name)).verdict)
+        // The labels came with the wrong list.
+        assertEquals(UNKNOWN, finding(FISH, facts("Brown rice, salt.", name = "Smoked salmon", labels = setOf("en:vegan"))).verdict)
+        assertEquals(UNKNOWN, finding(MILK, facts("Wheat flour, chilli powder, salt.", name = "Cheddar cheese", labels = setOf("en:vegan"))).verdict)
+    }
+
     @Test fun `a name that describes a shape, a flavour or peanuts changes nothing`() {
         assertEquals(NOTHING_FOUND, finding(EGGS, facts("Sugar, cocoa butter, cocoa mass.", name = "Caramel egg")).verdict)
         assertEquals(NOTHING_FOUND, finding(CRUSTACEANS, facts("Potatoes, sunflower oil, sugar, flavouring.", name = "Prawn cocktail crisps")).verdict)
         assertEquals(NOTHING_FOUND, finding(TREE_NUTS, facts("Maize, sugar, peanuts, salt.", name = "Crunchy Nut")).verdict)
+        for (name in listOf("Nik Naks Scampi 'n' Lemon", "Sizzling King Prawn", "Prawn shells")) {
+            assertEquals(name, NOTHING_FOUND, finding(CRUSTACEANS, facts("Maize, rapeseed oil, sugar, flavourings.", name = name)).verdict)
+        }
+        for ((allergen, name) in listOf(CRUSTACEANS to "Foam shrimps", FISH to "Fizzy fish")) {
+            assertEquals(name, NOTHING_FOUND, finding(allergen, facts("Glucose syrup, sugar, water, gelatine, citric acid.", name = name)).verdict)
+        }
+        assertEquals(NOTHING_FOUND, finding(CRUSTACEANS, facts("Tapioca starch, sunflower oil, prawn cocktail flavour [sugar, salt, flavourings, citric acid], salt.", name = "Prawn cocktail")).verdict)
+        for (name in listOf("Garlic bread cheesy gluten 2 pack", "freeFROM GLUTEN WHEAT noodles", "Gluten free chicken in breadcrumbs")) {
+            assertEquals(name, NOTHING_FOUND, finding(GLUTEN, facts("Tapioca starch, water, salt.", name = name)).verdict)
+        }
 
         assertEquals(UNKNOWN, finding(EGGS, facts("Sugar, cocoa, salt.", name = "Chocolate meringues")).verdict)
         assertEquals(UNKNOWN, finding(CRUSTACEANS, facts("Lettuce, tomato, vinegar.", name = "Prawn cocktail")).verdict)
+        assertEquals(UNKNOWN, finding(CRUSTACEANS, facts("Lettuce, tomato, potato starch, natural flavouring.", name = "Prawn cocktail sandwich")).verdict)
+        assertEquals(UNKNOWN, finding(TREE_NUTS, facts("Peanuts, sunflower oil, salt.", name = "Roasted mixed nuts")).verdict)
         assertEquals(UNKNOWN, finding(TREE_NUTS, facts("Peanuts, sugar, salt.", name = "Peanut and hazelnut bar")).verdict)
         assertEquals(UNKNOWN, finding(TREE_NUTS, facts("Maize, sugar, salt.", name = "Crunchy Nut")).verdict)
     }
@@ -367,7 +397,7 @@ class DietCheckerTest {
 
     @Test fun `tree nuts by name`() = assertEach(TREE_NUTS, CONFLICT,
         "almonds", "hazelnut paste", "walnuts", "cashews", "cashew nuts", "pecans", "pistachio", "macadamia nuts", "brazil nuts", "pine nuts",
-        "chestnuts", "almond milk", "almond butter", "mixed nuts", "nuts", "tree nuts", "praline", "marzipan", "pine kernels", "cobnuts", "candlenuts")
+        "chestnuts", "almond milk", "almond butter", "mixed nuts", "nuts", "tree nuts", "praline", "marzipan", "pine kernels", "pinekernels", "cobnuts", "candlenuts")
 
     @Test fun `tree nut look-alikes`() = assertEach(TREE_NUTS, NOTHING_FOUND,
         "peanut", "peanuts", "coconut", "coconut milk", "nutmeg", "butternut squash", "doughnut", "water chestnut", "water chestnuts",
@@ -380,8 +410,8 @@ class DietCheckerTest {
 
     @Test fun `soy and unspecified lecithin`() {
         assertEach(SOY, CONFLICT, "soy", "soya beans", "soybean oil", "tofu", "edamame", "tempeh", "miso", "soy lecithin", "lecithin (soy)", "tamari")
-        assertEach(SOY, MAY_CONTAIN, "lecithin", "lecithins", "emulsifier (lecithin)", "lecithin (an emulsifier)", "E322", "emulsifier E 322")
-        assertEach(SOY, NOTHING_FOUND, "sunflower lecithin", "lecithin (sunflower)", "lecithins (rapeseed)", "lecithin from sunflower")
+        assertEach(SOY, MAY_CONTAIN, "lecithin", "lecithins", "emulsifier (lecithin)", "lecithin (an emulsifier)", "E322", "emulsifier E 322", "rice flour emulsifier: lecithins", "rapeseed oil, emulsifier (lecithin)")
+        assertEach(SOY, NOTHING_FOUND, "sunflower lecithin", "lecithin (sunflower)", "lecithins (rapeseed)", "lecithin from sunflower", "emulsifier sunflower lecithin (E322)")
     }
 
     @Test fun `fish, shellfish and molluscs`() {
@@ -411,6 +441,8 @@ class DietCheckerTest {
         assertEquals("\"nazelnut paste\" (looks like hazelnut)", finding(TREE_NUTS, facts("Sugar, nazelnut paste, salt")).evidence)
         val birds = facts("Water, sugar, pigeon breast, acidity regator (citric acid), grana pedano, baileys, salt")
         assertEquals(emptyList<Finding>(), DietChecker.check(DietProfile(allergens = Allergen.entries.toSet() - MILK), birds).findings.filter { it.verdict != NOTHING_FOUND })
+        val makers = facts("Water, sugar, kinder chocolate, corn binder, carlin peas, mature sheese, zinc sulphide, onion, salt")
+        assertEquals(emptyList<Finding>(), DietChecker.check(DietProfile(Allergen.entries.toSet(), setOf(Diet.VEGETARIAN)), makers).findings.filter { it.verdict != NOTHING_FOUND })
     }
 
     // Diets
@@ -454,10 +486,13 @@ class DietCheckerTest {
         all(CONFLICT,
             "Wheat flour, vegetable oils (palm, rapeseed), salt", "Wheat flour, Vegetable Oil (Palm), salt", "Wheat flour, vegetable fats [shea, sustainable palm], salt",
             "Wheat flour, vegetable oils (rapeseed, palm) in varying proportions, salt", "Wheat flour, vegetable oils: palm, rapeseed; salt", "Wheat flour, palm fat, salt",
-            "Wheat flour, palm and rapeseed oil, salt", "Wheat flour, palm kernel oil, salt", "Wheat flour, palm stearin, salt", "Gram flour, refined palmolein oil, salt")
+            "Wheat flour, vegetable margarine (palm, rapeseed), salt", "Wheat flour, palm shortening, salt", "Wheat flour, palm and rapeseed oil, salt", "Wheat flour, palm kernel oil, salt", "Wheat flour, palm stearin, salt", "Gram flour, refined palmolein oil, salt")
         all(NOTHING_FOUND,
             "palm sugar, sunflower oil, salt", "Wheat flour, vegetable oils (rapeseed, sunflower), palm sugar, salt", "palm sugar and sunflower oil, salt, water",
             "Wheat flour, vegetable oils: rapeseed; palm sugar, salt")
+        all(MAY_CONTAIN, "Wheat flour, palm, salt", "Sugar, vegetable fats, palm, shea, salt", "Wheat flour, vegetable oils - palm, rapeseed, salt", "Wheat flour, palm oll, salt")
+        all(NOTHING_FOUND, "coconut palm sugar, water, salt", "Hearts of palm, water, salt", "palm hearts, water, salt", "palm nectar, water, salt", "Rice, sugar, salt. Contains no palm.", "Rice, sugar, salt. Palm oil free.")
+        assertEquals(NOTHING_FOUND, findingForWord("sunflower oil", facts("Oats, sunflower, salt")).verdict)
         assertEquals(MAY_CONTAIN, findingForWord("palm oil", facts("water, sugar, salt. May contain vegetable oil (palm).")).verdict)
         assertEquals(CONFLICT, findingForWord("sunflower oil", facts("Potatoes, vegetable oil (sunflower), salt")).verdict)
         assertEquals("Palm", findingForWord("palm oil", facts("Wheat flour, Vegetable Oils (Palm, Rapeseed), salt")).evidence)

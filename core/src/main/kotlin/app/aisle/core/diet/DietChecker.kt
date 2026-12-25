@@ -32,9 +32,10 @@ private class Sources(facts: ProductFacts) {
     private val allergens = facts.allergenTags.map(::Tag)
     private val traces = facts.tracesTags.map(::Tag)
     private val analysis = facts.analysisTags.map { it.substringAfter(':').lowercase() }.toSet()
+    private val labels = facts.labelTags.map { it.substringAfter(':').lowercase() }.toSet()
     private val name by lazy(LazyThreadSafetyMode.NONE) { IngredientsText(facts.name, "en", photo = false) }
     private val isVegetarian by lazy(LazyThreadSafetyMode.NONE) {
-        (analysis + facts.labelTags.map { it.substringAfter(':').lowercase() }).any { it == "vegan" || it == "vegetarian" } || ingredients?.isSuitableForVegetarians == true
+        (analysis + labels).any { it == "vegan" || it == "vegetarian" } || ingredients?.isSuitableForVegetarians == true
     }
 
     private fun lexicons(diet: Diet): List<Lexicon> = if (isVegetarian) Lexicons.of(diet) - Lexicons.glycerides else Lexicons.of(diet)
@@ -71,14 +72,20 @@ private class Sources(facts: ProductFacts) {
 
     /** A record can hold the list of another product, or only a part of its own. */
     private fun isOnlyInName(allergen: Allergen): Boolean {
-        if (name.find(listOf(Lexicons.of(allergen)))?.verdict != Verdict.CONFLICT) return false
+        if (name.find(listOf(if (allergen == Allergen.MILK) Lexicons.dairyProducts else Lexicons.of(allergen)))?.verdict != Verdict.CONFLICT) return false
         fun names(text: IngredientsText?, vararg words: String) = words.any { text?.findPhrase(tokenize(it)) != null }
+        // Labels are often filled in from the list, so they only count when that is the list of a plant version.
+        fun isPlantVersion() = names(name, "vegan", "plant", "alternative", "not milk", "not cheese", "not butter", "free from", "freefrom", "dairy free", "milk free") ||
+            "vegan" in labels && names(ingredients, "coconut", "soya", "oat", "almond", "cashew", "hemp", "rapeseed oil", "sunflower oil")
+        fun isSweet() = names(ingredients, "gelatine", "gelatin") && names(ingredients, "glucose syrup")
         return when (allergen) {
-            // Easter eggs, Graham's dairy, prawn cocktail crisps, and "Crunchy Nut" made with peanuts.
-            Allergen.EGGS -> !(names(name, "egg") && names(ingredients, "cocoa", "chocolate"))
-            Allergen.GLUTEN -> !names(name, "graham")
-            Allergen.CRUSTACEANS -> !(names(name, "prawn cocktail") && names(ingredients, "flavour", "flavouring", "seasoning", "potato"))
-            Allergen.TREE_NUTS -> !(name.hasOnlyPlainNuts && ingredients?.find(listOf(Lexicons.peanuts)) != null)
+            Allergen.MILK -> !isPlantVersion()
+            // Easter eggs, Graham's dairy, foam shrimps, prawn cocktail crisps, and "Crunchy Nut" made with peanuts.
+            Allergen.EGGS -> !isPlantVersion() && !(names(name, "egg") && names(ingredients, "cocoa", "chocolate"))
+            Allergen.GLUTEN -> !names(name, "gluten", "gluten free", "graham")
+            Allergen.FISH -> !isSweet()
+            Allergen.CRUSTACEANS -> !isSweet() && ingredients?.isCrisps != true && !names(ingredients, "prawn", "shrimp", "scampi")
+            Allergen.TREE_NUTS -> names(name, "mixed nuts") || !(name.hasOnlyPlainNuts && ingredients?.find(listOf(Lexicons.peanuts)) != null)
             else -> true
         }
     }
