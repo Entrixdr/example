@@ -80,7 +80,7 @@ internal data class QuantityRow(
     fun explains(cents: Long): Boolean = expectedCents != null && abs(expectedCents - cents) <= if (weight != null) 1 else 0
 }
 
-private const val AMOUNT = "[sS$]?\\s?(\\d{1,4})\\s?[.,]\\s?(\\d{2})"
+private const val AMOUNT = "[sS$£€Ef]?\\s?(\\d{1,4})\\s?[.,]\\s?(\\d{2})"
 private val COUNTED = Regex("^(\\d{1,2})(?:[.,]0{1,3})?\\s?([@xX\u00d7©®]|[QGOaeo0])\\s?(?:(\\d{1,2})\\s?(?:/|[Ff][Oo][Rr])\\s?)?$AMOUNT(?:\\s?(?:ea|EA|each|EACH))?$")
 private val COUNT_ONLY = Regex("^(\\d{1,2})\\s?[xX\u00d7@]$")
 private val WEIGHED = Regex("^(?:WT\\s)?(\\d{1,3})[.,](\\d{1,3})\\s?(lb|1b|Ib|kg|oz)s?\\s?.{0,3}?$AMOUNT\\s?(?:/\\s?\\S{1,3})?(?:\\s.{0,3})?$", RegexOption.IGNORE_CASE)
@@ -106,6 +106,22 @@ internal fun quantityRow(text: String): QuantityRow? {
         return QuantityRow(1, "$whole.$part $label", total.roundToLong(), null, sure = true)
     }
     return null
+}
+
+/** An item row that also tells how many: "2 PEPSI MAX 4.00 | 8.00" or "Sparkling Water 2 x 0.39 | 0.78". */
+internal data class CountedItem(val nameStart: Int, val nameWords: Int, val count: Int?, val unitCents: Long)
+
+private val COUNT_AFTER_NAME = Regex("^(.+?)\\s(\\d{1,2})\\s?[xX\u00d7@]\\s?$AMOUNT$")
+private val UNIT_COLUMN = Regex("^(?:(\\d{1,2})\\s)?(.+?)\\s$AMOUNT$")
+
+internal fun countedItem(text: String): CountedItem? {
+    COUNT_AFTER_NAME.matchEntire(text)?.let { m ->
+        val (name, count, whole, cents) = m.destructured
+        return CountedItem(0, name.split(' ').size, count.toInt(), whole.toLong() * 100 + cents.toLong())
+    }
+    val (count, name, whole, cents) = UNIT_COLUMN.matchEntire(text)?.destructured ?: return null
+    val start = if (count.isEmpty()) 0 else 1
+    return CountedItem(start, name.split(' ').size, count.toIntOrNull(), whole.toLong() * 100 + cents.toLong())
 }
 
 internal fun closeCodes(a: String, b: String): Boolean =

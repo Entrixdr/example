@@ -108,4 +108,76 @@ class ReceiptStyleTest {
         assertEquals(10311L, receipt.totalCents)
         assertEquals(true, receipt.addsUp)
     }
+
+    @Test
+    fun `receipt with quantity, unit price and amount columns, and offers taken off after the total`() {
+        val sketch = ReceiptSketch(slope = -0.01)
+        fun e(count: Int, name: String, unit: String, amount: String) =
+            sketch.row(2 to "$count $name", 26 to unit, 34 to amount)
+        sketch.row(1 to "QTY DESCRIPTION", 26 to "PRICE", 34 to "AMOUNT")
+        e(1, "ANDREX TOILET TISSUE", "£6.95", "£6.95 A")
+        e(1, "M WHOLE CHICKEN", "£5.00", "£5.00 F")
+        e(2, "M CHOCOLATE SUNDAE", "E1.30", "E2.60 F")
+        e(1, "M LEMONS", "£0.30", "£0.30 F")
+        sketch.row(2 to "2 PEPSI MAX 8 PACK", 26 to "£4.00 £8.00 A")
+            .row(3 to "TOTAL", 33 to "£22.85")
+            .row(3 to "Fruit Offer 00000000", 33 to "-£1.20")
+            .row(3 to "BALANCE DUE", 33 to "£21.65")
+            .row(3 to "Card", 33 to "£21.65")
+        val receipt = checkNotNull(sketch.parse())
+        assertEquals(
+            Receipt(
+                listOf(
+                    line("ANDREX TOILET TISSUE", 695), line("M WHOLE CHICKEN", 500), line("M CHOCOLATE SUNDAE", 260, 2),
+                    line("M LEMONS", 30), line("PEPSI MAX 8 PACK", 800, 2),
+                ),
+                subtotalCents = 2285, taxCents = null, totalCents = 2165,
+            ),
+            receipt,
+        )
+        assertEquals(true, receipt.addsUp)
+    }
+
+    @Test
+    fun `receipt with the quantity on the item's own row`() {
+        val sketch = ReceiptSketch()
+            .item("Southern Fried Tenders 305g", "2.59 A").row(9 to "15% off coupon", 34 to "-0.39")
+            .row(4 to "Sparkling Water", 22 to "2 x £0.39", 34 to "0.78 B")
+            .row(4 to "Pro Caram Flapjacks 2 x £2.39", 34 to "4.78 B")
+            .item("Red Apples 0081329", "1.24 A").row(6 to "0.624 kg @ £1.99/kg")
+            .item("TOTAL", "9.00")
+        val receipt = checkNotNull(sketch.parse())
+        assertEquals(
+            listOf(
+                line("Southern Fried Tenders 305g", 220), line("Sparkling Water", 78, 2),
+                line("Pro Caram Flapjacks", 478, 2), line("Red Apples 0.624 kg", 124),
+            ),
+            receipt.lines,
+        )
+        assertEquals(true, receipt.addsUp)
+    }
+
+    @Test
+    fun `receipt with quantity rows above the items`() {
+        val sketch = ReceiptSketch(slope = 0.01)
+            .row(20 to "GBP")
+            .item("297252 MOSER ROTH 125G", "2.49 B")
+            .item("310513 SUNFLOWER/SEED MIX", "1.15 A")
+            .row(2 to "2 x", 20 to "0.99")
+            .item("496633 BAKING NUTS", "1.98 A")
+            .item("339791 CARROT 1KG", "0.69 A")
+            .row(2 to "2 x", 20 to "0.99")
+            .item("339768 BRAEBURN APPLES", "1.98 A")
+            .item("384094 CASHEWS", "1.79 A")
+            .item("T o t a l", "10.08")
+        val receipt = checkNotNull(sketch.parse())
+        assertEquals(
+            listOf(
+                line("MOSER ROTH 125G", 249), line("SUNFLOWER/SEED MIX", 115), line("BAKING NUTS", 198, 2),
+                line("CARROT 1KG", 69), line("BRAEBURN APPLES", 198, 2), line("CASHEWS", 179),
+            ),
+            receipt.lines,
+        )
+        assertEquals(true, receipt.addsUp)
+    }
 }

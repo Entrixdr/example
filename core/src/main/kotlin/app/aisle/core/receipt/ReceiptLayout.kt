@@ -30,11 +30,14 @@ internal class ReceiptLayout(frame: OcrFrame) {
 
     private fun build(frameWidth: Int): List<PrintedRow> {
         val candidates = lines.map { it to endPrice(it.words) }
-        val column = priceColumn(candidates.mapNotNull { (_, p) -> p?.takeIf { it.cents != null } }, frameWidth)
+        val read = candidates.mapNotNull { (_, p) -> p?.takeIf { it.cents != null } }
+        val unitPrices = read.mapNotNull { p -> read.firstOrNull { isRightOf(it.box, p.box) }?.let { p to it } }
+        val column = priceColumn(read, unitPrices, frameWidth)
         val pieces = mutableListOf<Piece>()
         val prices = mutableListOf<EndPrice>()
         for ((line, price) in candidates) {
-            val inColumn = price != null && column != null && price.box.centerX >= column.first
+            val inColumn = price != null && column != null && price.box.centerX >= column.first &&
+                unitPrices.none { it.first === price }
             if (inColumn) prices += price
             val words = if (inColumn) price.before else line.words
             if (words.none { w -> w.text.any(Char::isLetterOrDigit) }) continue
@@ -61,12 +64,25 @@ internal class ReceiptLayout(frame: OcrFrame) {
     }
 
     /** Leftmost centre a column price may have, and the centre beyond which loose letters are tax flags. */
-    private fun priceColumn(prices: List<EndPrice>, frameWidth: Int): Pair<Double, Double>? {
+    private fun priceColumn(
+        prices: List<EndPrice>, unitPrices: List<Pair<EndPrice, EndPrice>>, frameWidth: Int,
+    ): Pair<Double, Double>? {
         if (prices.isEmpty()) return null
+        if (unitPrices.size >= 2) {
+            val unit = median(unitPrices.map { it.first.box.centerX.toDouble() })!!
+            val amount = median(unitPrices.map { it.second.box.centerX.toDouble() })!!
+            return (unit + amount) / 2 to median(unitPrices.map { it.second.box.left.toDouble() })!!
+        }
         val centers = prices.map { it.box.centerX.toDouble() }.sorted()
         val center = median(centers.drop(centers.size / 2))!!
         val width = median(prices.map { it.box.width.toDouble() })!!
         return (center - max(0.12 * frameWidth, 1.7 * width)) to center - width / 2
+    }
+
+    private fun isRightOf(right: OcrBox, left: OcrBox): Boolean {
+        if (right.left < left.right) return false
+        val rise = slopeAt(left.centerY) * (right.centerX - left.centerX)
+        return abs(right.centerY - left.centerY - rise) < 0.5 * textHeight
     }
 
     private fun startsAtLeft(row: LevelRow, names: List<Piece>, priceLeft: Double): Boolean {

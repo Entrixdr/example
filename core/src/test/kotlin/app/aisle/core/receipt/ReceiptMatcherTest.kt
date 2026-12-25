@@ -72,6 +72,7 @@ class ReceiptMatcherTest {
             "Beans" to "HOT DOG BUNS", "Soup" to "HAND SOAP", "Butter" to "SQUASH BUTTERNUT EACH", "Peas" to "PEANUTS",
             "Beef" to "BEETS", "Ham" to "HAMBURGER BUNS", "Eggs" to "EGGPLANT EACH", "Grapes" to "GRAPEFRUIT",
             "Raspberries" to "BLACKBERRIES", "Water" to "WATERMELON", "Corn" to "POPCORN", "Peach" to "PEAS",
+            "Blackberries" to "BLACK GRAPE", "Tilapia" to "SPANISH TAPAS SAMPLER", "Seaweed" to "PUMPKIN SEED",
         )) {
             assertEquals("$cart / $read", emptyMap<String, String>(), pairs(listOf(cart), read))
         }
@@ -86,6 +87,45 @@ class ReceiptMatcherTest {
         )) {
             assertEquals("$cart / $read", emptyMap<String, String>(), pairs(listOf(cart), read))
         }
+    }
+
+    @Test
+    fun `a kind or category word on one side only leaves the match uncertain`() {
+        for ((cart, read) in listOf(
+            "Cheddar" to "CHEDDAR CHEESE", "Sharp cheddar cheese" to "Sharp Cheddar", "Arugula" to "R-SALAD ARUGULA WILD 7 0",
+            "Tortillas" to "Flour Tortillas", "Calzone" to "ENTREE MEATBALL CALZONE", "Kritharaki" to "Kritharaki Pasta",
+        )) {
+            assertEquals("$cart / $read", mapOf(cart to "$read?"), pairs(listOf(cart), read))
+        }
+    }
+
+    @Test
+    fun `a flavour after the full name is still that product`() {
+        assertEquals(
+            mapOf("Potato chips" to "POTATO CHIPS BUTTER GARL?"),
+            pairs(listOf("Potato chips"), "POTATO CHIPS BUTTER GARL"),
+        )
+    }
+
+    @Test
+    fun `half and half is a product although both words are sizes`() {
+        assertEquals(mapOf("Half and half" to "HALF & HALF ORG"), pairs(listOf("Half and half"), "MILK ORGANIC HALF GALLON", "HALF & HALF ORG"))
+    }
+
+    @Test
+    fun `a detail the receipt does not confirm leaves the match uncertain`() {
+        for ((cart, read) in listOf(
+            "Whole milk" to "MILK ORGANIC HALF GALLON", "Spicy jalapeño chicken sausage" to "Chicken Sausage",
+            "Organic raspberries" to "Raspberries", "2% milk" to "MILK ORGANIC HALF GALLON",
+        )) {
+            assertEquals("$cart / $read", mapOf(cart to "$read?"), pairs(listOf(cart), read))
+        }
+    }
+
+    @Test
+    fun `stray letters at the end of a name do not hide it`() {
+        assertEquals(mapOf("Tomatoes on vine" to "Tomatoes on Vineoeio?"), pairs(listOf("Tomatoes on vine"), "Tomatoes on Vineoeio"))
+        assertEquals(emptyMap<String, String>(), pairs(listOf("Bagels"), "HOL ALMOST A KILO OF BEL"))
     }
 
     @Test

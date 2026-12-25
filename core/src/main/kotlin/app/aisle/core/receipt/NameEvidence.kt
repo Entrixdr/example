@@ -27,7 +27,7 @@ internal fun nameEvidence(cartName: String, receiptName: String): NameEvidence {
     val readWords = regroup(words(receiptName.replace(WEIGHT, "")), wantedWords.map { it.first })
     val wanted = tokens(joinSplit(wantedWords, readWords.map { it.first }), forCart = true)
     val read = tokens(readWords, forCart = false)
-    if (wanted.none { it.matters } || read.isEmpty()) return NameEvidence.NONE
+    if (wanted.isEmpty() || read.isEmpty()) return NameEvidence.NONE
 
     val wantedFound = DoubleArray(wanted.size)
     val readFound = DoubleArray(read.size)
@@ -43,22 +43,37 @@ internal fun nameEvidence(cartName: String, receiptName: String): NameEvidence {
     val wantedCover = cover(wanted, wantedFound)
     val readCover = cover(read, readFound)
     val head = wanted.indices.last { wanted[it].matters }
-    val headMissing = wantedFound[head] == 0.0 && isForm(wanted[head].text)
-    val otherProduct = read.indices.any { readFound[it] == 0.0 && read[it].matters && isForm(read[it].text) }
-    val penalty = if (headMissing || otherProduct) DIFFERENT_FORM else 0.0
+    val wantedMain = wanted.indices.filter { wanted[it].matters }
+    val fullName = wantedMain.size >= 2 && wantedMain.all { wantedFound[it] >= CLEAR }
+    val lastFound = if (fullName) read.size else read.indices.lastOrNull { readFound[it] > 0 } ?: -1
+    val penalty = max(
+        if (wantedFound[head] == 0.0) formPenalty(wanted[head].text, mild = false) else 0.0,
+        read.indices.filter { readFound[it] == 0.0 && read[it].matters }
+            .maxOfOrNull { formPenalty(read[it].text, mild = it < lastFound) } ?: 0.0,
+    )
     val score = (0.65 * max(wantedCover, readCover) + 0.35 * min(wantedCover, readCover) - penalty).coerceAtLeast(0.0)
 
-    val wantedMain = wanted.indices.filter { wanted[it].matters }
     val readMain = read.indices.filter { read[it].matters }
     val unexplained = readMain.count { readFound[it] < CLEAR }
     val allWanted = wantedMain.all { wantedFound[it] >= CLEAR } && wantedCover >= 0.8 &&
         (if (wantedMain.size == 1) unexplained == 0 else readCover >= 0.4)
-    val allRead = readMain.size >= 2 && unexplained == 0 && wantedCover >= 0.5 && wantedFound[head] >= CLEAR
+    val allRead = readMain.size >= 2 && unexplained == 0 && wantedCover >= 0.6 && wantedFound[head] >= CLEAR
     return NameEvidence(score, strong = penalty == 0.0 && (allWanted || allRead))
 }
 
 private const val CLEAR = 0.85
 private const val DIFFERENT_FORM = 0.3
+private const val RELATED_FORM = 0.15
+
+/**
+ * An unmatched word like "chips" after the ingredient makes another product. In front of it, it is often only the
+ * store's category ("SALAD ARUGULA"), after a full name a flavour ("POTATO CHIPS BUTTER"), and a word like "cheese" may just name the kind ("CHEDDAR CHEESE").
+ */
+private fun formPenalty(word: String, mild: Boolean): Double = when {
+    !isForm(word) -> 0.0
+    mild || word in KINDS -> RELATED_FORM
+    else -> DIFFERENT_FORM
+}
 
 private fun cover(tokens: List<Token>, found: DoubleArray): Double =
     tokens.indices.sumOf { tokens[it].weight * found[it] } / tokens.sumOf { it.weight }
@@ -82,7 +97,7 @@ private val NOISE = setOf(
     "organic", "fresh", "each", "ea", "bag", "box", "pack", "pk", "pkg", "can", "canned", "jar", "bottle", "bunch",
     "head", "lb", "oz", "ct", "gal", "gallon", "half", "qt", "pt", "pint", "quart", "kg", "g", "ml", "l", "large",
     "lg", "medium", "small", "mini", "jumbo", "big", "really", "teeny", "tiny", "extra", "natural", "nat", "whole",
-    "premium", "classic", "value", "family", "size", "boneless", "skinless", "seedless", "kirkland", "who",
+    "premium", "classic", "value", "family", "size", "boneless", "skinless", "seedless", "kirkland", "who", "frozen",
 )
 
 /** Words that turn an ingredient into another product: avocado oil chips are not avocados. */
@@ -97,11 +112,13 @@ private val FORMS = setOf(
     "thigh", "drumstick", "leg", "steak", "roast", "ground",
 )
 
+private val KINDS = setOf("cheese", "pasta", "rice")
+
 /** Complete words that also begin others: a pea is not a peanut or a peach. */
 private val COMPLETE = setOf(
     "pea", "egg", "ham", "corn", "butter", "grape", "water", "honey", "oat", "nut", "tea", "soy", "pepper", "lemon",
     "lime", "ginger", "meat", "pan", "bar", "straw", "coco", "pine", "sea", "rye", "bean", "mint", "short", "cup",
-    "beet", "crab", "cod", "vine",
+    "beet", "crab", "cod", "black", "blue", "red", "white",
 )
 
 /** Words in order with whether they follow "in" or "with". */
@@ -118,16 +135,19 @@ private fun words(name: String): List<Pair<String, Boolean>> {
     return result
 }
 
-private fun tokens(words: List<Pair<String, Boolean>>, forCart: Boolean): List<Token> =
-    words.filter { (w, _) -> w.length > 1 }.map { (w, aside) ->
+private fun tokens(words: List<Pair<String, Boolean>>, forCart: Boolean): List<Token> {
+    val tokens = words.filter { (w, _) -> w.length > 1 }.map { (w, aside) ->
         val weight = when {
             aside -> 0.25
-            forCart && w == "organic" -> 0.4
+            forCart && (w == "organic" || w == "whole") -> 0.4
             w in NOISE -> 0.15
             else -> 1.0
         }
         Token(w, weight, aside)
     }
+    // "Half & half" has nothing else to go by.
+    return if (tokens.any { it.matters }) tokens else tokens.map { Token(it.text, 1.0, it.aside) }
+}
 
 internal fun singular(word: String): String = when {
     word.length <= 3 || !word.endsWith("s") || word.endsWith("ss") || word.endsWith("us") -> word
@@ -138,7 +158,7 @@ internal fun singular(word: String): String = when {
 }
 
 private fun isForm(word: String) =
-    word in FORMS || word.length >= 3 && FORMS.any { it.length >= 4 && wordLikeness(it, word, isLast = false) >= CLEAR }
+    word in FORMS || word.length >= 3 && word != "vine" && FORMS.any { it.length >= 4 && wordLikeness(it, word, isLast = false) >= CLEAR }
 
 /** The recognizer breaks words up ("Torti l l as") and runs them together ("BURRITOBREAKFAST"). */
 private fun regroup(read: List<Pair<String, Boolean>>, wanted: List<String>): List<Pair<String, Boolean>> {
@@ -232,7 +252,7 @@ private fun abbreviation(full: String, short: String, isLast: Boolean): Double {
     return when {
         sameConsonants && short.length >= 3 -> 0.92
         sameConsonants -> 0.6
-        short.length >= 3 && skeleton(short).length >= 0.6 * skeleton(full).length -> 0.8
+        short.length >= 4 && skeleton(short).length >= 0.75 * skeleton(full).length -> 0.8
         else -> 0.0
     }
 }

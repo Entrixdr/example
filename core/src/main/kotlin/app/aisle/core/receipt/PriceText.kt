@@ -8,9 +8,9 @@ import kotlin.math.abs
 internal data class EndPrice(
     /** Null when a price clearly starts here but was cut off or garbled ("$2."). */
     val cents: Long?,
-    val hasDollarSign: Boolean,
-    /** An "s" stood where "$" would. Without other dollar signs on the receipt it may be anything, even a "5". */
-    val dollarReadAsS: Boolean,
+    val hasCurrencySign: Boolean,
+    /** A letter stood where "$" or "£" would. Without other signs on the receipt it may be anything, even a digit. */
+    val signReadAsLetter: Boolean,
     /** Read through a letter that stands in for a digit, or stuck to stray letters that may hide one. */
     val doubtful: Boolean,
     /** The words in front of the price. A word the price was stuck to is cut. */
@@ -19,11 +19,13 @@ internal data class EndPrice(
 )
 
 private const val MINUS = "[-\u2013\u2014]"
+internal const val CURRENCY = "[$£€]"
+private const val LETTERS_FOR_SIGN = "sSEfF"
 private val END_PRICE = Regex(
-    "^(.*?)($MINUS\\s?)?(\\$\\s?)?($MINUS\\s?)?(\\d{1,4})\\s?[.,]\\s?(\\d{2})\\s?($MINUS)?\\s?([A-Za-z*]{1,2})?$",
+    "^(.*?)($MINUS\\s?)?($CURRENCY\\s?)?($MINUS\\s?)?(\\d{1,4})\\s?[.,]\\s?(\\d{2})\\s?($MINUS)?\\s?([A-Za-z*]{1,2})?$",
 )
-private val CUT_OFF_PRICE = Regex("^(.*?\\s)?(\\$\\s?\\d{0,4}[.,]?\\d?|\\d{1,3}[.,]\\d?)$")
-private val DIGIT_LIKE_PRICE = Regex("^[$\\-\\dOoIl|]+[.,][\\dOoIl|]{2}-?( ?[A-Z]{1,2})?$")
+private val CUT_OFF_PRICE = Regex("^(.*?\\s)?($CURRENCY\\s?\\d{0,4}[.,]?\\d?|\\d{1,3}[.,]\\d?)$")
+private val DIGIT_LIKE_PRICE = Regex("^[$£€\\-\\dOoIl|]+[.,][\\dOoIl|]{2}-?( ?[A-Z]{1,2})?$")
 
 internal fun endPrice(words: List<OcrWord>): EndPrice? {
     if (words.isEmpty()) return null
@@ -36,7 +38,7 @@ internal fun endPrice(words: List<OcrWord>): EndPrice? {
     val text = words.joinToString(" ") { it.text }
     val cut = CUT_OFF_PRICE.matchEntire(text) ?: return null
     val (before, rest) = splitWords(words, cut.groupValues[1].length)
-    return EndPrice(null, '$' in text, dollarReadAsS = false, doubtful = true, before, rest)
+    return EndPrice(null, text.any { it in "$£€" }, signReadAsLetter = false, doubtful = true, before, rest)
 }
 
 private fun readEndPrice(words: List<OcrWord>, doubtful: Boolean): EndPrice? {
@@ -44,19 +46,19 @@ private fun readEndPrice(words: List<OcrWord>, doubtful: Boolean): EndPrice? {
     val m = END_PRICE.matchEntire(text) ?: return null
     var start = m.groupValues[1].length
     val stuckTo = text.getOrNull(start - 1)?.takeUnless { it.isWhitespace() }
-    val misreadDollar = stuckTo != null && stuckTo in "sS" && (start < 2 || text[start - 2].isWhitespace())
-    if (misreadDollar) start--
+    val misreadSign = stuckTo != null && stuckTo in LETTERS_FOR_SIGN && (start < 2 || text[start - 2].isWhitespace())
+    if (misreadSign) start--
     val (before, rest) = splitWords(words, start)
-    val dollar = m.groupValues[3].isNotEmpty() || misreadDollar
+    val sign = m.groupValues[3].isNotEmpty() || misreadSign
     // "1,234.56" or "12.34.56": some of the number would be lost.
-    if (stuckTo != null && (stuckTo.isDigit() || stuckTo in ".,/")) return EndPrice(null, dollar, misreadDollar, true, before, rest)
+    if (stuckTo != null && (stuckTo.isDigit() || stuckTo in ".,/")) return EndPrice(null, sign, misreadSign, true, before, rest)
     val amount = m.groupValues[5].toLong() * 100 + m.groupValues[6].toLong()
     val negative = listOf(2, 4, 7).any { m.groupValues[it].isNotEmpty() }
     return EndPrice(
         cents = if (negative) -amount else amount,
-        hasDollarSign = dollar,
-        dollarReadAsS = misreadDollar,
-        doubtful = doubtful || (stuckTo != null && !misreadDollar),
+        hasCurrencySign = sign,
+        signReadAsLetter = misreadSign,
+        doubtful = doubtful || (stuckTo != null && !misreadSign),
         before = before,
         box = rest,
     )

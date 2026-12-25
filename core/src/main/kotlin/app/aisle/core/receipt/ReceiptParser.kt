@@ -48,8 +48,8 @@ private sealed interface Entry {
 }
 
 private class ReceiptReader(private val rows: List<PrintedRow>) {
-    private val pricesHaveDollars = rows.mapNotNull { it.price }.filter { it.cents != null }.let { prices ->
-        prices.count { it.hasDollarSign } >= 0.6 * prices.size
+    private val pricesHaveSigns = rows.mapNotNull { it.price }.filter { it.cents != null }.let { prices ->
+        prices.count { it.hasCurrencySign } >= 0.6 * prices.size
     }
     private val nameLeft = median(rows.filter { it.price != null }.mapNotNull { row ->
         row.words.firstOrNull { it.text.length > 1 }?.box?.left?.toDouble()
@@ -131,17 +131,27 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
     private var lastName: Pair<String, String?>? = null
 
     private fun itemFrom(row: PrintedRow): Item? {
-        val (name, code) = nameOf(row.words)
+        val counted = countedItem(row.text)
+        val words = counted?.let { row.words.subList(it.nameStart, it.nameStart + it.nameWords) } ?: row.words
+        val (name, code) = nameOf(words)
         lastName = (name to code).takeIf { name.isNotEmpty() }
         val price = row.price ?: return null
         val cents = price.cents ?: return null
         if (name.isEmpty()) return null
-        return Item(name, code, cents, isDoubtful(price))
+        val item = Item(name, code, cents, isDoubtful(price))
+        if (counted != null) {
+            item.quantity = counted.count?.coerceAtLeast(1) ?: impliedCount(cents, counted.unitCents) ?: 1
+            if (counted.count != null && counted.count * counted.unitCents != cents) item.doubtful = true
+        }
+        return item
     }
 
-    /** Where other prices have a "$", one without it may have had the sign read as a digit. */
+    private fun impliedCount(cents: Long, unitCents: Long): Int? =
+        if (unitCents > 0 && cents % unitCents == 0L) (cents / unitCents).toInt().takeIf { it in 1..99 } else null
+
+    /** Where other prices have a currency sign, one without it may have had the sign read as a digit. */
     private fun isDoubtful(price: EndPrice) =
-        price.doubtful || (if (pricesHaveDollars) !price.hasDollarSign else price.dollarReadAsS)
+        price.doubtful || (if (pricesHaveSigns) !price.hasCurrencySign else price.signReadAsLetter)
 
     // Names
 
@@ -198,9 +208,7 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
                     if (likely.item.gross % row.count == 0L) likely.item.quantity = row.count
                 }
                 likely is Entry.Sold && row.sure -> {
-                    val unit = row.unitCents
-                    val implied = if (unit != null && unit > 0 && likely.item.gross % unit == 0L) likely.item.gross / unit else 0
-                    likely.item.quantity = if (implied in 1..99) implied.toInt() else row.count
+                    likely.item.quantity = row.unitCents?.let { impliedCount(likely.item.gross, it) } ?: row.count
                     likely.item.weight = row.weight
                     likely.item.doubtful = true
                 }
@@ -249,7 +257,7 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
         const val MAX_GAP = 2.5
         const val EDGE_MARKS = "-\u2013_.,:;|*'\"~=/\\"
         val CODE = Regex("(?=(?:.*\\d){3})[0-9OolISB]{4,14}")
-        val LONG_CODE = Regex("\\d{8,}")
+        val LONG_CODE = Regex("\\d{6,}")
         val SLASH_CODE = Regex("^\\W*(?:[A-Z] )?[\\dOolISB]{4,}\\s?/\\s?([\\dOolISB]{3,})\\b")
 
         fun digits(code: String) = code.map { c ->
@@ -271,10 +279,12 @@ private class Summary(rows: List<PrintedRow>) {
     private val totalTaxes = mutableListOf<Long?>()
     private val totals = mutableListOf<Long>()
     private val paid = mutableListOf<Long>()
+    private var offersAfterTotal = 0L
 
     init {
         for (row in rows) {
             val price = row.price ?: continue
+            if (totals.size == 1 && price.cents != null && price.cents < 0) offersAfterTotal += price.cents
             when (kindOf(row.text)) {
                 RowKind.SUBTOTAL -> subtotals += price.cents
                 RowKind.TAX -> if (totals.isEmpty()) taxes += price.cents
@@ -286,7 +296,11 @@ private class Summary(rows: List<PrintedRow>) {
         }
     }
 
-    private val subtotal: Long? = subtotals.filterNotNull().firstOrNull()
+    /** Some stores print a total, take offers off it, and print what is left to pay. */
+    private val totalBeforeOffers: Long? =
+        totals.firstOrNull()?.takeIf { offersAfterTotal < 0 && it + offersAfterTotal in totals }
+
+    private val subtotal: Long? = subtotals.filterNotNull().firstOrNull() ?: totalBeforeOffers
 
     private val tax: Long? = run {
         val stated = totalTaxes.firstOrNull() ?: if (null in taxes || taxes.isEmpty()) null else taxes.sumOf { it!! }
@@ -306,7 +320,7 @@ private class Summary(rows: List<PrintedRow>) {
             looksAlike(itemCents, subtotal) && itemCents + (tax ?: 0) in totals -> itemCents
             else -> subtotal
         }
-        val expected = base + (tax ?: 0)
+        val expected = base + (tax ?: 0) + if (totalBeforeOffers != null) offersAfterTotal else 0
         val total = readings.firstOrNull { it == expected }
             ?: totals.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
         val contradicted = subtotal != null && tax != null && total != null && looksAlike(total, expected)
