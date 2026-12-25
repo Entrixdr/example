@@ -1,6 +1,7 @@
 package app.aisle.core.shelf
 
 import app.aisle.core.SizeUnit
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -14,17 +15,27 @@ internal class TagNames(private val page: TagPage) {
         val letters: Int = words.sumOf { it.letters }
     }
 
-    fun read(region: Region, taken: Set<Word>, sizes: List<SizeReading> = emptyList()): NameReading {
+    /** Whether the [phrase] could be the first line of a name. */
+    fun isName(phrase: Phrase) = phrase.words.sumOf { it.letters } >= 6 && lineOf(phrase.words, emptySet()) != null
+
+    fun read(region: Region, taken: Set<Word>, sizes: List<SizeReading> = emptyList(), smallPrint: List<Place> = emptyList()): NameReading {
         val h = region.anchor.height
         val price = region.anchor.place
         val inSizes = sizes.flatMap { it.words }.toSet()
         val lines = page.band(region.top, region.bottom).lines.mapNotNull { line -> lineOf(line.filter { it !in taken && region.holds(it.place) }, inSizes) }
             .filter { it.height < h * 0.8 && it.place.centerY < price.centerY + h * 0.35 && price.top - it.place.bottom < h * MAX_DISTANCE }
-        val block = blocks(lines).filter { b -> b.minOf { max(it.place.left - price.right, price.left - it.place.right) } < h * MAX_ASIDE }.filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }
+        val found = blocks(lines).filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }
+        val block = found.filter { b -> b.minOf { max(it.place.left - price.right, price.left - it.place.right) } < h * MAX_ASIDE }
+            .ifEmpty { found.filter { it.last().place.left < price.left && isOver(smallPrint, it, h) } }
             .minByOrNull { b -> max(0.0, price.top - b.maxOf { it.place.bottom }) / h - min(40, b.sumOf { it.letters }) / 40.0 }
-            ?.takeIf { b -> price.top - b.maxOf { it.place.bottom } < h * 0.9 || hasPrintBetween(region, b) }
+            ?.takeIf { b -> price.top - b.maxOf { it.place.bottom } < h * 0.9 || hasPrintBetween(region, b, inSizes) }
             ?: return NameReading("", emptyList())
         return readings.getOrPut(block) { reading(block) }
+    }
+
+    /** A name far to the left of the price is on the same tag as the [smallPrint] that begins right below it. */
+    private fun isOver(smallPrint: List<Place>, block: List<Line>, h: Double) = smallPrint.any { p ->
+        abs(p.left - block.last().place.left) < h * 0.5 && p.top - block.last().place.bottom in -h * 0.3..h * 1.5
     }
 
     /** The same lines come up for every way to split a row, so each is read once. */
@@ -33,6 +44,7 @@ internal class TagNames(private val page: TagPage) {
 
     private fun lineOf(words: List<Word>, inSizes: Set<Word>): Line? {
         if (words.isEmpty()) return null
+        if (inSizes.containsAll(words) && words.sumOf { it.letters } < 8) return null
         // Only a number at the end depends on what the region holds.
         if (words.last().letters == 0 && words.last() in inSizes) return nameLine(words, inSizes)
         if (words !in nameLines) nameLines[words] = nameLine(words, emptySet())
@@ -50,7 +62,7 @@ internal class TagNames(private val page: TagPage) {
      * Words well above a price are the tag's only if other small print (codes, sizes, dates) ties the two together.
      * An empty band below them means that they are on the product above the shelf.
      */
-    private fun hasPrintBetween(region: Region, block: List<Line>): Boolean {
+    private fun hasPrintBetween(region: Region, block: List<Line>, inSizes: Set<Word>): Boolean {
         val h = region.anchor.height
         val price = region.anchor.place
         val name = block.flatMap { it.words }.toSet()
@@ -58,7 +70,7 @@ internal class TagNames(private val page: TagPage) {
         val bottom = block.maxOf { it.place.bottom }
         return page.band(region.top, region.bottom).lines.any { line ->
             line.any { w ->
-                w.digits >= 2 && w.place.top - bottom < h * 0.9 && w.place.height < min(height * 1.6, h * 0.6) && region.holds(w.place) &&
+                (w.digits >= 2 || w.digits == 1 && w in inSizes) && w.place.top - bottom < h * 0.9 && w.place.height < min(height * 1.6, h * 0.6) && region.holds(w.place) &&
                     w.place.centerY in block.first().place.top - h * 1.5..price.bottom + h && w !in name
             }
         }
@@ -102,7 +114,7 @@ internal class TagNames(private val page: TagPage) {
             "UN[A-Z]T\\s*PR|PRICE\\b|\\bONLY\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +
                 "PLANT BASED|FREE FROM|NON.?GMO|\\bNET ?WT|\\bWT\\b|\\bVALID\\b|\\bTHRU\\b|PARTICIPATING|POINTS|\\bAISLE\\b|\\bSHELF\\b|" +
                 "CLUBCARD|LIDL PLUS|WITH (?:YOUR |A )?CARD|\\bWAS\\b|\\bNOW ?[£$€\\d]|\\bFOR [£$€]?\\d|\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES|" +
-                "\\bBUY (?:ONE|TWO|\\d)\\b|\\bBOGOF\\b",
+                "\\bBUY (?:ONE|TWO|\\d)\\b|\\bBOGOF\\b|\\d[P¢]? EACH\\b",
         )
 
         /** [name] without the size at its end. */

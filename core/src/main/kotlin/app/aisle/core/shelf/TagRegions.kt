@@ -9,13 +9,16 @@ internal data class Cut(val x: Double, val lean: Double, val level: Double, val 
     fun xAt(y: Double) = x + lean * (y - level)
 }
 
-/** Something that must be a tag of its own: a price, or a number cut off by a neighbour or the photo's edge. */
-internal class Anchor(val place: Place, val amount: Amount?) {
+/**
+ * Something that must be a tag of its own: a price, or a number cut off by a neighbour or the photo's edge.
+ * [isExtra]: an offer or a card price, which may stand above or below the price on the same label.
+ */
+internal class Anchor(val place: Place, val amount: Amount?, val isExtra: Boolean = false) {
     val height: Double get() = place.height
 }
 
-/** The part of the page that belongs to one anchor. */
-internal class Region(val anchor: Anchor, val left: Cut, val right: Cut, val top: Double, val bottom: Double) {
+/** The part of the page that belongs to one anchor. [endsLabel]: whether the price stands at the right end of its label, null if it may as well begin it. */
+internal class Region(val anchor: Anchor, val left: Cut, val right: Cut, val top: Double, val bottom: Double, val endsLabel: Boolean?) {
     fun holds(place: Place): Boolean {
         val y = place.centerY
         return y in top..bottom && place.centerX > left.xAt(y) && place.centerX < right.xAt(y)
@@ -25,7 +28,7 @@ internal class Region(val anchor: Anchor, val left: Cut, val right: Cut, val top
 }
 
 /** Splits rows of prices into tags by looking for the empty strips between them. */
-internal class TagRegions(private val page: TagPage, private val score: (Region) -> Double) {
+internal class TagRegions(private val page: TagPage, private val startsLabel: (Phrase) -> Boolean, private val score: (Region) -> Double) {
 
     /**
      * Splits every row, largest prices first. [walls] are things that already belong to another tag; [onRow] reports the
@@ -36,8 +39,18 @@ internal class TagRegions(private val page: TagPage, private val score: (Region)
         val rows = rowsOf(anchors).sortedByDescending { row -> row.map { it.height }.median() }
         for (row in rows) {
             val walled = claimed + rows.filter { it !== row }.flatten().map { it.place }
-            for (part in betweenWalls(row, walled)) claimed += onRow(splitRow(part, walled))
+            val others = anchors - row.toSet()
+            for (part in betweenWalls(row, walled)) claimed += onRow(splitRow(part, walled, others))
         }
+    }
+
+    /** Where the label of the [lower] of two prices above each other begins, if both have one: at the first name below the [upper] price. */
+    private fun border(upper: Anchor, lower: Anchor): Double? {
+        if (upper.isExtra || lower.isExtra || upper.place.overlapX(lower.place) <= 0 || min(upper.height, lower.height) < max(upper.height, lower.height) * ALIKE) return null
+        return page.phrases.filter {
+            it.place.centerY > upper.place.bottom && it.place.centerY < lower.place.centerY && it.place.left < lower.place.right &&
+                it.place.right > lower.place.left - SIDE_REACH * lower.height && startsLabel(it)
+        }.minOfOrNull { it.place.top }
     }
 
     /** Neighbours with another tag between them do not share a gap. */
@@ -61,12 +74,22 @@ internal class TagRegions(private val page: TagPage, private val score: (Region)
         return rows.map { row -> row.sortedBy { it.place.left } }
     }
 
-    private fun splitRow(row: List<Anchor>, walls: List<Place>): List<Region> {
-        val tops = row.map { it.place.top - TOP_REACH * it.height }
-        val bottoms = row.map { it.place.bottom + BOTTOM_REACH * it.height }
+    private fun splitRow(row: List<Anchor>, walls: List<Place>, others: List<Anchor>): List<Region> {
+        val tops = row.map { a ->
+            val top = a.place.top - TOP_REACH * a.height
+            others.filter { it.place.bottom in top - BOTTOM_REACH * it.height..a.place.top }.mapNotNull { border(it, a) }.maxOrNull()?.coerceAtLeast(top) ?: top
+        }
+        val bottoms = row.map { a ->
+            val bottom = a.place.bottom + BOTTOM_REACH * a.height
+            others.filter { it.place.top in a.place.bottom..bottom + TOP_REACH * it.height }.mapNotNull { border(a, it) }.minOrNull()?.coerceAtMost(bottom) ?: bottom
+        }
+        val found = page.startsLeftOf(row.map { it.place })
+        val endsLabel = if (found?.isSure == false) null else found != null
+        val starts = found?.takeIf { it.isSure }?.lefts
         fun wall(i: Int, leftSide: Boolean): Double {
             val anchor = row[i]
-            val reach = if (leftSide) anchor.place.left - SIDE_REACH * anchor.height else anchor.place.right + SIDE_REACH * anchor.height
+            val reach = if (leftSide) min(anchor.place.left - SIDE_REACH * anchor.height, starts?.let { it[i] - anchor.height } ?: Double.MAX_VALUE)
+            else anchor.place.right + SIDE_REACH * anchor.height
             val blocking = walls.filter { it.centerY in tops[i]..bottoms[i] }
             return if (leftSide) max(reach, blocking.filter { it.right <= anchor.place.left }.maxOfOrNull { it.right } ?: reach)
             else min(reach, blocking.filter { it.left >= anchor.place.right }.minOfOrNull { it.left } ?: reach)
@@ -84,18 +107,23 @@ internal class TagRegions(private val page: TagPage, private val score: (Region)
             val bottom = listOfNotNull(bottoms.getOrNull(i - 1), bottoms.getOrNull(i)).max()
             cuts(from, to, level, top, bottom, height)
         }
+        // What is right of a price that ends its label is on the next one.
+        val ends = row.indices.map { i ->
+            if (starts != null) gaps[i + 1].filter { it.crossed == 0 }.minOfOrNull { it.x + row[i].height * 0.3 } else null
+        }
 
         // Best total over the row; best[r] is the best split so far whose last region ends at right cut r.
         var best: List<Pair<Double, List<Region>>> = gaps[0].map { 0.0 to emptyList() }
         for (i in row.indices) {
             val anchor = row[i]
             best = gaps[i + 1].map { right ->
+                val isBeyond = ends[i]?.let { right.x > it } == true
                 gaps[i].indices.flatMap { l ->
                     val left = gaps[i][l]
                     // The region may start right of where the previous one ended, leaving stray text to neither.
                     val previous = gaps[i].indices.filter { gaps[i][it].x <= left.x + 1e-6 }.maxBy { best[it].first }
-                    val region = Region(anchor, left, right, tops[i], bottoms[i])
-                    listOf(best[previous].first + total(region) to best[previous].second + region)
+                    val region = Region(anchor, left, right, tops[i], bottoms[i], endsLabel)
+                    listOf(best[previous].first + total(region) - (if (isBeyond) 20.0 else 0.0) to best[previous].second + region)
                 }.maxBy { it.first }
             }
         }
@@ -135,6 +163,9 @@ internal class TagRegions(private val page: TagPage, private val score: (Region)
         const val TOP_REACH = 3.5
         const val BOTTOM_REACH = 1.7
         const val SIDE_REACH = 8.0
+
+        /** Prices of two labels above each other are about this much alike in size. */
+        const val ALIKE = 0.7
         const val MAX_CUTS = 8
         val LEANS = listOf(0.0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3)
     }

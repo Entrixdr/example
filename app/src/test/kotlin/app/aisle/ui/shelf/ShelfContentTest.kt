@@ -168,6 +168,15 @@ class ShelfContentTest {
         shoot("busy")
     }
 
+    @Test fun `without a best value it says which tag to check and asks for more`() {
+        show(live(listOf(tag("Corn Flakes", 89, 720, 0, ReadQuality.DOUBTFUL), tag("Porridge Oats", 145, 1000, 1))))
+        compose.onNodeWithContentDescription("1: Corn Flakes. looks like £0.89", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Check the tag: cheapest, if this is right", substring = true).assertIsDisplayed()
+        row("2: Porridge Oats. £1.45").assertIsDisplayed()
+        compose.onNodeWithText("Point at two or more tags to find the best value.").assertIsDisplayed()
+        shoot("no_best")
+    }
+
     @Test fun `the panel pulls up over the picture`() {
         show(live(busy.map { if (it.name == "Corn Flakes") it.copy(priceCents = 89) else it }))
         row("1: Corn Flakes. looks like £0.89").assertIsDisplayed()

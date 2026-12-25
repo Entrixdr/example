@@ -59,7 +59,7 @@ fun ShelfResultList(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(),
 ) {
-    val compared = results.groups.sumOf { it.rows.size }
+    val compared = results.groups.flatMap { it.rows }
     LazyColumn(
         modifier.pointerInput(onTouch) {
             awaitEachGesture {
@@ -73,7 +73,7 @@ fun ShelfResultList(
             if (results.groups.size > 1) item(contentType = "heading") { GroupHeading(group.dimension.words) }
             rows(group.rows, onChoose)
         }
-        if (compared == 1) {
+        if (compared.isNotEmpty() && compared.none { it.note.isBest }) {
             item { Remark("Point at two or more tags to find the best value.") }
         }
         if (results.notCompared.isNotEmpty()) {

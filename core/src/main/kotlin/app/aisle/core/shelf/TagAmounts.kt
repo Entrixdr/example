@@ -168,6 +168,17 @@ internal class TagAmounts(private val page: TagPage) {
                 used += words
                 out += reading(amount, UnitPrice(0.0, unit.first, 100.0), words)
             }
+            // "16.1p pen 100g": taken for a size, it would be that of every pack.
+            for (i in 0 until line.size - 2) {
+                val words = line.subList(i, i + 3)
+                if (words[0].digits == 0 || words[2].upper.length !in 3..5 || words.any { it in used }) continue
+                val m = perHundred.matchEntire(words.joinToString(" ") { it.upper }) ?: continue
+                val amount = rawAmount(words.take(1)) ?: continue
+                val unitWords = if (m.groupValues[1].isEmpty()) line.subList(i + 3, min(i + 4, line.size)) else emptyList()
+                val unit = perUnitOf(m.groupValues[1] + unitWords.joinToString("") { it.upper }).takeIf { it?.first == SizeUnit.G || it?.first == SizeUnit.ML } ?: continue
+                used += words + unitWords
+                out += reading(amount, UnitPrice(0.0, unit.first, 100.0), words + unitWords)
+            }
             // "46p pe": the rest of "per 100g" is hidden or was not recognized.
             for ((word, next) in line.zipWithNext()) {
                 val m = wholePence.matchEntire(word.upper) ?: continue
@@ -610,6 +621,7 @@ internal class TagAmounts(private val page: TagPage) {
     companion object {
         private val perPattern = Regex("(\\d[\\d.,]*[P¢]?)?[PD][EF]R(.*)")
         private val pencePattern = Regex("(\\d[\\d.,]*)[P¢][A-Z]{0,3}")
+        private val perHundred = Regex("[$€£SE]?\\d[\\d.,]*[P¢]? (?:[PD][A-Z0-9]{1,2}|[A-Z0-9]ER) [1IL][0O]{2}([A-Z]{0,2})")
         private val wholePence = Regex("(\\d{1,2})P")
         private val brokenPer = Regex("P|P[EC][A-Z]?")
         private val caseCounted = Regex("(?<!\\d)(\\d{1,2}) ?1-([.\\d]+)")
@@ -640,7 +652,7 @@ internal class TagAmounts(private val page: TagPage) {
         private val barePrice = Regex("S?([1-9]\\d{0,1})-?(\\d{2})")
         private val raisedCents = Regex("\\d{2}(?:EA)?")
         private val raisedUnits = Regex("([$€£S]?)([1-9]?\\d)([.,€])?")
-        private val rawAmountPattern = Regex("([$€£Ss]?)([\\dOo]*[.,]?[\\dOo]+)([¢ceCEpP€£$,;]?)")
+        private val rawAmountPattern = Regex("([$€£SsE]?)([\\dOo]*[.,]?[\\dOo]+)([¢ceCEpP€£$,;]?)")
         private val perUnitPattern = Regex("(?:(\\d{2,4}|[1-9])\\s*(?=[A-Z]|0[Z2]))?([A-Z0][A-Z0-9]*(?: OZ)?)\\.?")
         val unitPriceTitle = Regex("UN[A-Z]T\\s*PR|PRICE PER|[NMI][ITL]{1,2}\\s*PR[IL1][CO]")
         private val sizeUnitEnd = Regex("\\d\\s*(?:FL\\.?\\s*OZ|FLOZ|FLZ|FZ|WOZ|OZ|OUNCES?|KG|G|GMS?|GRAMS?|LBS?|POUNDS?|ML|CL|L|LT|LTR|LITRES?|LITERS?|PT|QT|GAL|CT|COUNT|PK|PACK)\\.?$|FL\\.? OZ\\.?$")
@@ -650,7 +662,7 @@ internal class TagAmounts(private val page: TagPage) {
         private val pointPrice = Regex("($SIGN?)(\\d{1,3})[.,](\\d{2})([€$£E]?)")
         private val loneNumber = Regex("$SIGN?[\\d.,]{2,6}")
         private val brokenPrice = Regex("$SIGN?\\d{1,3}[.,](?=.*\\d)[\\dA-Z]{2,4}[€$£]?")
-        private val multiBuyPattern = Regex("(?:ANY )?(\\d{1,2}) ?F[O0]R ?(THE PRICE OF ?)?([$€£S]?) ?(\\d{2}P|\\d{1,4}(?:[.,]\\d{2})?)|(\\d{1,2}) ?/ ?[$€£] ?(\\d{1,4}(?:[.,]\\d{2})?)")
+        private val multiBuyPattern = Regex("(?:ANY )?(\\d{1,2}) ?(?:F[O0]R|(?:F[O0].|F.R|.[O0]R)(?= ?[$€£])) ?(THE PRICE OF ?)?([$€£S]?) ?(\\d{2}P|\\d{1,4}(?:[.,]\\d{2})?)|(\\d{1,2}) ?/ ?[$€£] ?(\\d{1,4}(?:[.,]\\d{2})?)")
         private val memberNoun = Regex("PRIME|CARD|CLUBCARD|NECTAR|MEMBER|MEMBERSHIP|LOYALTY")
         private val memberLabel = Regex("\\bME[MR]*N?BER(?:'?S?\\b|\\s?PR)|\\bWITH (?:YOUR |A )?(?:PRIME|CARD|LOYALTY|NECTAR)|" +
             "CARD ?PRICE|CLUB ?PRICE|CLUBCARD|NECTAR ?PRICE|LIDL PLUS|PLUS PRICE|LOYALTY ?PRICE|REWARDS? ?PRICE")
