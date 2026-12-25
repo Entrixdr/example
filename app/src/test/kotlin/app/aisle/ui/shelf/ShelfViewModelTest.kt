@@ -232,6 +232,26 @@ class ShelfViewModelTest {
         assertEquals(listOf(spread), rig.items().filter { it.pickedAtMillis != null }.map { it.id })
     }
 
+    @Test fun `a tag without a name ticks off what was picked from the list, and only something new needs a name`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val beans = rig.shopping.addItem("Baked beans")
+        val vm = viewModel()
+        vm.see(Page().tag("", "£1.20", left = 40).frame(), 3)
+        vm.choose(vm.rows.single().mark)
+        rig.until("the list") { vm.state.value.choice?.matches?.others?.map { it.id } == listOf(beans) }
+        for (add in listOf({ vm.addToTrolley(null) }, vm::addToList)) {
+            vm.setName("")
+            add()
+            assertTrue(vm.state.value.choice!!.nameIsMissing)
+        }
+        vm.addToTrolley(beans)
+        rig.until("the item in the trolley") { vm.state.value.added != null }
+        assertEquals("Baked beans", vm.state.value.added!!.name)
+        val item = rig.items().single()
+        assertEquals("Baked beans" to 120L, item.name to item.priceCents)
+        assertNotNull(item.pickedAtMillis)
+    }
+
     @Test fun `add to list leaves it unticked and notes the price of what is there already`() = rig.run {
         rig.shopping.addStore("Shop")
         rig.shopping.addItem("Raspberry jam", 3)
