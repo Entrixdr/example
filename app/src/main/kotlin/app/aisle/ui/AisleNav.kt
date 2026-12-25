@@ -1,0 +1,53 @@
+package app.aisle.ui
+
+import androidx.navigation.NavController
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import kotlinx.serialization.Serializable
+
+@Serializable data object ListRoute
+@Serializable data object ShelfRoute
+
+/** [barcode] opens the result for that product straight away. */
+@Serializable data class CheckRoute(val barcode: String? = null)
+@Serializable data object MapRoute
+@Serializable data object ReceiptRoute
+@Serializable data object DietRoute
+@Serializable data object SettingsRoute
+
+/** Every way to get from one screen to another. */
+interface AisleNav {
+    fun toList()
+    fun toShelf()
+    fun toCheck(barcode: String? = null)
+    fun toMap()
+    fun toReceipt()
+
+    /** Where allergens, diets and words to avoid are set up. */
+    fun toDiet()
+    fun toSettings()
+    fun back()
+}
+
+internal class ControllerNav(private val controller: NavController) : AisleNav {
+    override fun toList() = tab(ListRoute)
+    override fun toShelf() = tab(ShelfRoute)
+    override fun toCheck(barcode: String?) =
+        if (barcode == null) tab(CheckRoute()) else controller.navigate(CheckRoute(barcode)) { launchSingleTop = true }
+
+    override fun toMap() = tab(MapRoute)
+    override fun toReceipt() = open(ReceiptRoute)
+    override fun toDiet() = open(DietRoute)
+    override fun toSettings() = open(SettingsRoute)
+    override fun back() {
+        controller.popBackStack()
+    }
+
+    private fun open(route: Any) = controller.navigate(route) { launchSingleTop = true }
+
+    /** Each tab keeps its place, and Back from any of them goes to the list. */
+    private fun tab(route: Any) = controller.navigate(route) {
+        popUpTo(controller.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}

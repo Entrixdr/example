@@ -1,5 +1,6 @@
 package app.aisle.data
 
+import app.aisle.core.diet.Nutrition
 import app.aisle.core.diet.ProductFacts
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -12,7 +13,8 @@ import kotlinx.serialization.json.contentOrNull
 /** Reads Open Food Facts replies, where any field can be missing, null, empty or of another type. */
 internal object OpenFoodFactsJson {
     const val FIELDS = "code,product_name,product_name_en,brands,quantity,ingredients_text,ingredients_text_en," +
-        "ingredients_lc,lang,allergens_tags,traces_tags,ingredients_analysis_tags,labels_tags,categories_tags"
+        "ingredients_lc,lang,allergens_tags,traces_tags,ingredients_analysis_tags,labels_tags,categories_tags," +
+        "nutriscore_grade,nova_group,additives_tags,nutriments"
 
     private val json = Json { isLenient = true }
 
@@ -54,7 +56,17 @@ internal object OpenFoodFactsJson {
             analysisTags = p.tags("ingredients_analysis_tags").toSet(),
             labelTags = p.tags("labels_tags").toSet(),
             categoryTags = p.tags("categories_tags"),
+            nutriScore = p.text("nutriscore_grade")?.lowercase()?.singleOrNull()?.takeIf { it in 'a'..'e' },
+            novaGroup = p.text("nova_group")?.toDoubleOrNull()?.toInt()?.takeIf { it in 1..4 },
+            additiveTags = p.tags("additives_tags").toSet(),
+            nutrition = nutrition(p["nutriments"] as? JsonObject),
         )
+    }
+
+    private fun nutrition(n: JsonObject?): Nutrition {
+        /** More than 100 g in 100 g is a typing mistake by whoever entered it. */
+        fun grams(name: String) = n?.text("${name}_100g")?.toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
+        return Nutrition(grams("sugars"), grams("salt"), grams("saturated-fat"), grams("fiber"), grams("proteins"))
     }
 
     /**

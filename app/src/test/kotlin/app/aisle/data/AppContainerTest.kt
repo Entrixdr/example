@@ -2,6 +2,7 @@ package app.aisle.data
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.XmlResourceParser
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.R
@@ -31,6 +32,10 @@ class AppContainerTest {
         assertEquals(ProductResult.NotFound, container.products.lookup("not a barcode"))
         container.settings.setLimit(5_000)
         assertEquals(5_000L, container.settings.settings.first().limitCents)
+        val store = container.shopping.stores.first().single().id
+        container.storeMap.sawOnShelf(listOf(SeenProduct("Custard", 200)))
+        assertEquals("Custard", container.storeMap.traces(store).first().single().sightings.single().name)
+        assertEquals("Digestive Biscuits", (container.products.lookup("5000168198491") as ProductResult.Found).facts.name)
     }
 
     @Test
@@ -49,6 +54,12 @@ class AppContainerTest {
         val flags = app.applicationInfo.flags
         assertEquals(0, flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
         assertEquals(0, flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
+    }
+
+    @Test
+    fun `nothing in the app can report usage to Google`() {
+        val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SERVICES)
+        assertEquals(emptyList<String>(), info.services.orEmpty().map { it.name }.filter { "TransportBackendDiscovery" in it })
     }
 
     @Test

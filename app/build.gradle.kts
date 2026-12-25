@@ -35,6 +35,7 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all { it.maxParallelForks = 2 }
         }
     }
 }

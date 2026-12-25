@@ -14,6 +14,9 @@ import kotlinx.serialization.json.Json
         ConfirmedPriceEntity::class,
         ProductEntity::class,
         ProductCategoryEntity::class,
+        SightingEntity::class,
+        WalkEntity::class,
+        WalkPointEntity::class,
     ],
     version = 1,
     exportSchema = true,
@@ -22,6 +25,7 @@ import kotlinx.serialization.json.Json
 abstract class AisleDatabase : RoomDatabase() {
     abstract fun shopping(): ShoppingDao
     abstract fun products(): ProductDao
+    abstract fun storeMap(): StoreMapDao
 }
 
 class StringListConverter {

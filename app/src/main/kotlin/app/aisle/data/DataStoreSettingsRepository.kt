@@ -55,6 +55,8 @@ class DataStoreSettingsRepository(
 
     override suspend fun setDietNoticeSeen() = save { it[DIET_NOTICE_SEEN] = true }
 
+    override suspend fun setStepTracking(on: Boolean) = save { it[STEP_TRACKING] = on }
+
     private suspend fun save(change: (MutablePreferences) -> Unit) {
         store.edit { change(it) }
     }
@@ -68,6 +70,7 @@ class DataStoreSettingsRepository(
         limitCents = p[LIMIT_CENTS],
         currencySymbol = p[CURRENCY_SYMBOL] ?: localSymbol(locale()),
         dietNoticeSeen = p[DIET_NOTICE_SEEN] ?: false,
+        stepTracking = p[STEP_TRACKING] ?: false,
     )
 
     companion object {
@@ -81,6 +84,7 @@ class DataStoreSettingsRepository(
         private val LIMIT_CENTS = longPreferencesKey("limit_cents")
         private val CURRENCY_SYMBOL = stringPreferencesKey("currency_symbol")
         private val DIET_NOTICE_SEEN = booleanPreferencesKey("diet_notice_seen")
+        private val STEP_TRACKING = booleanPreferencesKey("step_tracking")
 
         /** A file may only be open in one store at a time. A damaged file is replaced by an empty one. */
         fun openStore(scope: CoroutineScope, file: () -> File): DataStore<Preferences> =
@@ -92,9 +96,15 @@ class DataStoreSettingsRepository(
     }
 }
 
-/** A locale can have no country, or a country without a currency of its own such as Antarctica. */
-private fun localSymbol(locale: Locale): String = try {
-    Currency.getInstance(locale)?.getSymbol(locale)
-} catch (_: IllegalArgumentException) {
-    null
-} ?: "$"
+/**
+ * Phones used in the UK are often left on US English, so only the euro is taken from the region. A locale can have no
+ * country, or a country without a currency of its own such as Antarctica.
+ */
+private fun localSymbol(locale: Locale): String {
+    val code = try {
+        Currency.getInstance(locale)?.currencyCode
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+    return if (code == "EUR") "€" else "£"
+}

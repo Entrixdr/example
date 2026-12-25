@@ -46,12 +46,16 @@ class RoomShoppingRepository(
 
     override suspend fun renameStore(id: Long, name: String) = dao.renameStore(id, cleanName(name))
 
+    override suspend fun setStoreCard(id: Long, hasCard: Boolean) = dao.setStoreCard(id, hasCard)
+
     override suspend fun deleteStore(id: Long) = db.withTransaction {
         if (dao.store(id) == null) return@withTransaction
         val heir = checkNotNull(dao.lastVisitedStoreId(exceptId = id)) { "the last store cannot be deleted" }
         val trip = dao.activeTrip()
         if (trip?.storeId == id) {
             dao.updateTrip(trip.copy(storeId = heir))
+            db.storeMap().deleteSightings(trip.id)
+            db.storeMap().deleteWalks(trip.id)
             dao.deleteStore(id)
             refreshRememberedPrices()
         } else {
@@ -168,7 +172,8 @@ class RoomShoppingRepository(
             }
         }
         dao.deleteUntickedItems(trip.id)
-        if (ticked.isEmpty()) dao.deleteTrip(trip.id) else dao.updateTrip(trip.copy(finishedAtMillis = now))
+        val isWorthKeeping = ticked.isNotEmpty() || db.storeMap().hasMapData(trip.id)
+        if (isWorthKeeping) dao.updateTrip(trip.copy(finishedAtMillis = now)) else dao.deleteTrip(trip.id)
     }
 
     /** Runs [change] on an item of the active trip. */
@@ -235,7 +240,7 @@ private val TripItemEntity.singlePrice get() = priceCents ?: CartMath.lineCents(
 
 private fun TripItemEntity.withoutOffer() = copy(multiBuyQuantity = null, multiBuyTotalCents = null)
 
-private fun StoreEntity.toStore() = Store(id, name)
+private fun StoreEntity.toStore() = Store(id, name, hasCard)
 
 private fun TripWithItems.toActiveTrip() = ActiveTrip(
     id = trip.id,
@@ -257,7 +262,7 @@ private fun ListItem.toEntity(tripId: Long) = TripItemEntity(
 )
 
 /** An emoji-only name has an empty [itemKey], which would make all such items the same one. */
-private fun keyOf(name: String): String = itemKey(name).ifEmpty { name.trim().lowercase() }
+internal fun keyOf(name: String): String = itemKey(name).ifEmpty { name.trim().lowercase() }
 
 /** Pasted text can hold characters that take no space on screen, so a name of only those counts as blank. */
 private fun cleanName(name: String): String = name.trim().also {

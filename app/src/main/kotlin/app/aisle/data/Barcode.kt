@@ -5,6 +5,9 @@ internal class Barcode private constructor(val code: String) {
     /** The same for UPC-A, EAN-13 and GTIN-14 forms of one number: they differ only in leading zeros. */
     val cacheKey: String = if (code.length == 8) code else code.trimStart('0').padStart(13, '0')
 
+    /** Numbers set aside for shops to use as they like. Eight-digit ones are not: discounters sell own brands under 2. */
+    val isPrintedInShop: Boolean = cacheKey.length == 13 && (cacheKey.startsWith("2") || cacheKey.startsWith("02"))
+
     companion object {
         /** What [raw] can stand for, most likely first. Empty when it is not a barcode. */
         fun readings(raw: String): List<Barcode> {

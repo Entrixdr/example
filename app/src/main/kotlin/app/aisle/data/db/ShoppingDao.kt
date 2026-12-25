@@ -42,6 +42,9 @@ interface ShoppingDao {
     @Query("UPDATE stores SET name = :name WHERE id = :id")
     suspend fun renameStore(id: Long, name: String)
 
+    @Query("UPDATE stores SET hasCard = :hasCard WHERE id = :id")
+    suspend fun setStoreCard(id: Long, hasCard: Boolean)
+
     @Query("DELETE FROM stores WHERE id = :id")
     suspend fun deleteStore(id: Long)
 

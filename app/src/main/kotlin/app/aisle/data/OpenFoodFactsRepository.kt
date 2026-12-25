@@ -1,18 +1,25 @@
 package app.aisle.data
 
+import app.aisle.core.diet.Nutrition
 import app.aisle.core.diet.ProductFacts
+import app.aisle.data.builtin.BuiltInProducts
 import app.aisle.data.db.ProductDao
 import app.aisle.data.db.ProductEntity
 
 internal class OpenFoodFactsRepository(
     private val dao: ProductDao,
     private val client: OpenFoodFactsClient,
+    private val builtIn: BuiltInProducts,
     private val clock: () -> Long,
 ) : ProductRepository {
     override suspend fun lookup(barcode: String): ProductResult {
         val readings = Barcode.readings(barcode)
+        if (readings.any { it.isPrintedInShop }) return ProductResult.PackedInShop
         val cached = readings.firstNotNullOfOrNull { dao.product(it.cacheKey) }
         if (cached != null && clock() - cached.fetchedAtMillis in 0 until FRESH_MILLIS) return cached.toResult()
+        readings.firstNotNullOfOrNull { builtIn.find(it.cacheKey) }?.let {
+            return ProductResult.Found(it, BuiltInProducts.AS_OF_MILLIS, fromCache = true)
+        }
         for (reading in readings.sortedByDescending { it.cacheKey == cached?.barcode }) {
             when (val fetched = client.product(reading.code)) {
                 is Fetched.Ok -> {
@@ -27,11 +34,15 @@ internal class OpenFoodFactsRepository(
         return ProductResult.NotFound
     }
 
-    override suspend fun swapCandidates(facts: ProductFacts): SwapResult {
+    override suspend fun swapCandidates(facts: ProductFacts): List<ProductFacts> {
+        val tags = usefulCategories(facts.categoryTags)
         val self = facts.barcode?.let(Barcode::readings).orEmpty().map { it.cacheKey }
-        return SwapResult.Candidates(
-            dao.sharing(usefulCategories(facts.categoryTags), except = self, limit = MAX_SWAPS).map { it.toFacts() },
-        )
+        val cached = dao.sharing(tags, except = self, limit = MAX_SWAPS).map { it.toFacts() }
+        val shipped = builtIn.similarTo(facts.copy(categoryTags = tags), MAX_SWAPS)
+        return (cached + shipped)
+            .distinctBy { p -> p.barcode?.let(Barcode::readings)?.firstOrNull()?.cacheKey ?: p.barcode }
+            .filter { p -> p.barcode?.let(Barcode::readings).orEmpty().none { it.cacheKey in self } }
+            .sortedByDescending { p -> p.categoryTags.toSet().count { it in tags } }
     }
 
     private companion object {
@@ -70,11 +81,15 @@ private fun ProductEntity.toFacts() = ProductFacts(
     barcode = listedCode, name = name, brand = brand, quantityText = quantityText, ingredientsText = ingredientsText,
     ingredientsLanguage = ingredientsLanguage, allergenTags = allergenTags.toSet(), tracesTags = tracesTags.toSet(),
     analysisTags = analysisTags.toSet(), labelTags = labelTags.toSet(), categoryTags = categoryTags,
+    nutriScore = nutriScore?.singleOrNull(), novaGroup = novaGroup, additiveTags = additiveTags.toSet(),
+    nutrition = Nutrition(sugars, salt, saturatedFat, fiber, protein),
 )
 
 private fun ProductFacts.toEntity(cacheKey: String, now: Long) = ProductEntity(
     barcode = cacheKey, listedCode = barcode.orEmpty(), name = name, brand = brand, quantityText = quantityText,
     ingredientsText = ingredientsText, ingredientsLanguage = ingredientsLanguage, allergenTags = allergenTags.toList(),
     tracesTags = tracesTags.toList(), analysisTags = analysisTags.toList(), labelTags = labelTags.toList(),
-    categoryTags = categoryTags, fetchedAtMillis = now,
+    categoryTags = categoryTags, nutriScore = nutriScore?.toString(), novaGroup = novaGroup,
+    additiveTags = additiveTags.toList(), sugars = nutrition.sugars, salt = nutrition.salt,
+    saturatedFat = nutrition.saturatedFat, fiber = nutrition.fiber, protein = nutrition.protein, fetchedAtMillis = now,
 )

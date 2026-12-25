@@ -22,7 +22,7 @@ import kotlin.math.abs
 fun PriceText(
     cents: Long,
     modifier: Modifier = Modifier,
-    symbol: String = "$",
+    symbol: String = LocalCurrency.current,
     style: TextStyle = MaterialTheme.typography.headlineMedium,
     color: Color = LocalContentColor.current,
     prefix: String = "",

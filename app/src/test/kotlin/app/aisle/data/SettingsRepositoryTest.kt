@@ -97,10 +97,11 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `the currency symbol follows the phone until one is chosen`() = runBlocking {
+    fun `the currency is pounds, or euros where the phone's region uses them, until one is chosen`() = runBlocking {
         val expected = mapOf(
-            Locale.UK to "\u00a3", Locale.GERMANY to "\u20ac", Locale.US to "$",
-            Locale.ENGLISH to "$", Locale.forLanguageTag("en-ZZ") to "$", Locale.forLanguageTag("en-AQ") to "$",
+            Locale.UK to "\u00a3", Locale.GERMANY to "\u20ac", Locale.US to "\u00a3",
+            Locale.forLanguageTag("en-IE") to "\u20ac", Locale.ENGLISH to "\u00a3",
+            Locale.forLanguageTag("en-ZZ") to "\u00a3", Locale.forLanguageTag("en-AQ") to "\u00a3",
         )
         for ((l, symbol) in expected) {
             locale = l
@@ -111,6 +112,13 @@ class SettingsRepositoryTest {
         assertEquals("$", repo.settings.first().currencySymbol)
         repo.setCurrencySymbol("  ")
         assertEquals("\u00a3", repo.settings.first().currencySymbol)
+    }
+
+    @Test
+    fun `step tracking is off until it is turned on`() = runBlocking {
+        assertEquals(false, repo.settings.first().stepTracking)
+        repo.setStepTracking(true)
+        assertEquals(true, repo.settings.first().stepTracking)
     }
 
     /** Fails to read [failures] times, then works. */

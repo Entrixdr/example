@@ -1,0 +1,89 @@
+package app.aisle.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import app.aisle.data.AppContainer
+import app.aisle.data.Settings
+import app.aisle.ui.check.CheckScreen
+import app.aisle.ui.components.AisleIcons
+import app.aisle.ui.components.LocalCurrency
+import app.aisle.ui.list.ListScreen
+import app.aisle.ui.map.MapScreen
+import app.aisle.ui.receipt.ReceiptScreen
+import app.aisle.ui.settings.DietScreen
+import app.aisle.ui.settings.SettingsScreen
+import app.aisle.ui.shelf.ShelfScreen
+import app.aisle.ui.theme.AisleTheme
+import kotlin.reflect.KClass
+
+private class Tab(val label: String, val icon: ImageVector, val route: KClass<*>, val open: AisleNav.() -> Unit)
+
+private val tabs = listOf(
+    Tab("List", AisleIcons.List, ListRoute::class) { toList() },
+    Tab("Shelf", AisleIcons.Tag, ShelfRoute::class) { toShelf() },
+    Tab("Check", AisleIcons.Barcode, CheckRoute::class) { toCheck() },
+    Tab("Map", AisleIcons.Map, MapRoute::class) { toMap() },
+)
+
+@Composable
+fun AisleRoot(container: AppContainer) {
+    val settings by container.settings.settings.collectAsStateWithLifecycle(Settings())
+    AisleTheme {
+        CompositionLocalProvider(LocalCurrency provides settings.currencySymbol) {
+            val controller = rememberNavController()
+            val nav = remember(controller) { ControllerNav(controller) }
+            val here = controller.currentBackStackEntryAsState().value?.destination
+            Scaffold(
+                bottomBar = {
+                    if (tabs.any { here?.hasRoute(it.route) == true }) {
+                        NavigationBar {
+                            for (tab in tabs) {
+                                NavigationBarItem(
+                                    selected = here?.hasRoute(tab.route) == true,
+                                    onClick = { tab.open(nav) },
+                                    icon = { Icon(tab.icon, contentDescription = null) },
+                                    label = { Text(tab.label) },
+                                )
+                            }
+                        }
+                    }
+                },
+            ) { inner ->
+                // Only the bottom bar is taken off here. Screens deal with the status bar, so a camera can fill it.
+                val bottom = PaddingValues(bottom = inner.calculateBottomPadding())
+                Box(Modifier.fillMaxSize().padding(bottom).consumeWindowInsets(bottom)) {
+                    NavHost(controller, startDestination = ListRoute) {
+                        composable<ListRoute> { ListScreen(container, nav) }
+                        composable<ShelfRoute> { ShelfScreen(container, nav) }
+                        composable<CheckRoute> { CheckScreen(container, nav, it.toRoute<CheckRoute>().barcode) }
+                        composable<MapRoute> { MapScreen(container, nav) }
+                        composable<ReceiptRoute> { ReceiptScreen(container, nav) }
+                        composable<DietRoute> { DietScreen(container, nav) }
+                        composable<SettingsRoute> { SettingsScreen(container, nav) }
+                    }
+                }
+            }
+        }
+    }
+}

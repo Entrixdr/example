@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.room.Room
 import app.aisle.BuildConfig
+import app.aisle.data.builtin.BuiltInProducts
 import app.aisle.data.db.AisleDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,8 +25,10 @@ class AppContainer(context: Context, private val clock: () -> Long = System::cur
             userAgent = "Aisle/${BuildConfig.VERSION_NAME} (Android)",
             clock = clock,
         )
-        OpenFoodFactsRepository(database.products(), client, clock)
+        OpenFoodFactsRepository(database.products(), client, BuiltInProducts(app, BuildConfig.VERSION_CODE), clock)
     }
+
+    val storeMap: StoreMapRepository by lazy { RoomStoreMapRepository(database, clock) }
 
     val settings: SettingsRepository by lazy {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())

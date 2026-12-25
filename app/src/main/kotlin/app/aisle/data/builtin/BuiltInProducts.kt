@@ -100,8 +100,10 @@ class BuiltInProducts(
 
     private fun Cursor.tags(column: String): List<String> = text(column)?.split(',').orEmpty()
 
-    private companion object {
-        const val ASSET = "products.bin"
-        const val MAX_CATEGORIES = 4
+    companion object {
+        /** The day the data was downloaded, 25 December 2026. Change it whenever the asset is rebuilt. */
+        const val AS_OF_MILLIS = 1_798_156_800_000L
+        private const val ASSET = "products.bin"
+        private const val MAX_CATEGORIES = 4
     }
 }

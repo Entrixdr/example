@@ -3,7 +3,10 @@ package app.aisle.data
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.aisle.core.diet.Nutrition
 import app.aisle.core.diet.ProductFacts
+import app.aisle.data.builtin.BuiltInProducts
+import app.aisle.data.builtin.packProducts
 import app.aisle.data.db.AisleDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -22,7 +25,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -35,6 +40,9 @@ class OpenFoodFactsRepositoryTest {
     private val http = OpenFoodFactsClient.httpClient()
     private lateinit var db: AisleDatabase
     private lateinit var repo: ProductRepository
+    private var shipped = emptyList<ProductFacts>()
+
+    @get:Rule val folder = TemporaryFolder()
     private var now = 1_800_000_000_000L
 
     @Before
@@ -47,7 +55,7 @@ class OpenFoodFactsRepositoryTest {
 
     private fun repository(http: OkHttpClient): ProductRepository {
         val client = OpenFoodFactsClient(http, server.url("/"), "Aisle/1.2.3 (Android)") { now }
-        return OpenFoodFactsRepository(db.products(), client) { now }
+        return OpenFoodFactsRepository(db.products(), client, builtIn(shipped)) { now }
     }
 
     @After
@@ -82,8 +90,18 @@ class OpenFoodFactsRepositoryTest {
         server.takeRequest()
     }
 
-    private fun candidates(r: SwapResult) = (r as SwapResult.Candidates).products.map { it.barcode }
+    private fun candidates(products: List<ProductFacts>) = products.map { it.barcode }
     private fun askedFor() = server.takeRequest(0, TimeUnit.SECONDS)?.url?.encodedPath?.substringAfterLast('/')
+
+    private fun builtIn(products: List<ProductFacts>): BuiltInProducts {
+        val packed = packProducts(folder.newFolder(), products)
+        return BuiltInProducts(folder.newFolder(), 1) { packed.inputStream() }
+    }
+
+    private fun ship(vararg products: ProductFacts) {
+        shipped = products.toList()
+        repo = repository(http)
+    }
 
     // Lookup
 
@@ -518,10 +536,10 @@ class OpenFoodFactsRepositoryTest {
     fun `sharing only a category as wide as snacks or plant-based food does not make a swap`() = runBlocking {
         cache("3017620425035", "en:plant-based-foods-and-beverages", "en:snacks", "en:crisps", "en:Food")
         assertEquals(
-            SwapResult.Candidates(emptyList()),
+            emptyList<ProductFacts>(),
             repo.swapCandidates(facts(NUTELLA, "en:plant-based-foods-and-beverages", "en:snacks", "en:biscuits", "en:Food")),
         )
-        assertEquals(SwapResult.Candidates(emptyList()), repo.swapCandidates(facts(NUTELLA)))
+        assertEquals(emptyList<ProductFacts>(), repo.swapCandidates(facts(NUTELLA)))
     }
 
     @Test
@@ -547,6 +565,85 @@ class OpenFoodFactsRepositoryTest {
             cache("$body$check", "en:sodas")
         }
         assertEquals(40, candidates(repo.swapCandidates(facts(NUTELLA, "en:sodas"))).toSet().size)
+    }
+
+    // Ratings
+
+    private val rated = """"product_name":"Thing","nutriscore_grade":"d","nova_group":4,"additives_tags":["en:e129","en:e330"],
+        "nutriments":{"sugars_100g":12.5,"salt_100g":"0.3","saturated-fat_100g":0,"fiber_100g":null,"proteins_100g":250}"""
+
+    @Test
+    fun `what the ratings need is read, and values that cannot be right are dropped`() = runBlocking {
+        val p = read(rated)
+        assertEquals('d', p.nutriScore)
+        assertEquals(4, p.novaGroup)
+        assertEquals(setOf("en:e129", "en:e330"), p.additiveTags)
+        assertEquals(Nutrition(sugars = 12.5, salt = 0.3, saturatedFat = 0.0, fiber = null, protein = null), p.nutrition)
+    }
+
+    @Test
+    fun `what the ratings need is still there when read back from the cache`() = runBlocking {
+        val fetched = read(rated)
+        val cached = found(repo.lookup(NUTELLA))
+        assertTrue(cached.fromCache)
+        assertEquals(fetched, cached.facts)
+    }
+
+    @Test
+    fun `a grade or group outside its scale counts as unknown`() = runBlocking {
+        val p = read(""""product_name":"Thing","nutriscore_grade":"not-applicable","nova_group":7""")
+        assertNull(p.nutriScore)
+        assertNull(p.novaGroup)
+        assertEquals(Nutrition(), p.nutrition)
+    }
+
+    // Built-in products and numbers printed in the shop
+
+    @Test
+    fun `a built-in product is found without the network`() = runBlocking {
+        val crisps = facts("5060042641000", "en:crisps").copy(nutriScore = 'c', novaGroup = 3)
+        ship(crisps)
+        val calls = server.requestCount
+        assertEquals(ProductResult.Found(crisps, BuiltInProducts.AS_OF_MILLIS, fromCache = true), repo.lookup("5060042641000"))
+        assertEquals(calls, server.requestCount)
+    }
+
+    @Test
+    fun `a newer cached copy goes before the built-in one`() = runBlocking {
+        cache(NUTELLA, "en:spreads", name = "Newer")
+        ship(facts(NUTELLA, "en:spreads"))
+        assertEquals("Newer", found(repo.lookup(NUTELLA)).facts.name)
+    }
+
+    @Test
+    fun `swaps come from both the built-in and the cached products, each product once, the most alike first`() = runBlocking {
+        cache("3017620425035", "en:spreads", name = "Cached")
+        cache("3017620429484", "en:spreads", "en:nut-spreads", name = "In both")
+        ship(
+            facts("3017620429484", "en:spreads", "en:nut-spreads"),
+            facts("5060042641000", "en:spreads"),
+            facts(NUTELLA, "en:spreads", "en:nut-spreads"),
+        )
+        val swaps = repo.swapCandidates(facts(NUTELLA, "en:spreads", "en:nut-spreads"))
+        assertEquals("3017620429484", swaps.first().barcode)
+        assertEquals("In both", swaps.first().name)
+        assertEquals(setOf("3017620429484", "3017620425035", "5060042641000"), swaps.map { it.barcode }.toSet())
+        assertEquals(3, swaps.size)
+    }
+
+    @Test
+    fun `a number printed in the shop is never looked up`() = runBlocking {
+        val calls = server.requestCount
+        for (code in listOf("2012345012349", "200000000004", "0200000000004")) {
+            assertEquals(code, ProductResult.PackedInShop, repo.lookup(code))
+        }
+        assertEquals(calls, server.requestCount)
+    }
+
+    @Test
+    fun `an eight-digit own-brand number starting with 2 is a normal product`() = runBlocking {
+        ship(facts("20724696", "en:almonds"))
+        assertEquals("20724696", found(repo.lookup("20724696")).facts.barcode)
     }
 
     private companion object {

@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 data class StoreEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
+    val hasCard: Boolean = false,
 )
 
 /** The active trip is the only one without [finishedAtMillis]. Ids only grow, so they give the order of trips. */
@@ -84,6 +85,14 @@ data class ProductEntity(
     val analysisTags: List<String>,
     val labelTags: List<String>,
     val categoryTags: List<String>,
+    val nutriScore: String?,
+    val novaGroup: Int?,
+    val additiveTags: List<String>,
+    val sugars: Double?,
+    val salt: Double?,
+    val saturatedFat: Double?,
+    val fiber: Double?,
+    val protein: Double?,
     val fetchedAtMillis: Long,
 )
 
@@ -96,3 +105,50 @@ data class ProductEntity(
     indices = [Index("tag")],
 )
 data class ProductCategoryEntity(val barcode: String, val tag: String)
+
+/** A product noticed on a shelf or scanned. Ticks are not repeated here: trip_items has them. */
+@Entity(
+    tableName = "sightings",
+    foreignKeys = [
+        ForeignKey(TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tripId", "viewId", "itemKey", unique = true)],
+)
+data class SightingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long,
+    val itemKey: String,
+    val name: String,
+    val priceCents: Long?,
+    val atMillis: Long,
+    val viewId: Long?,
+)
+
+/** One unbroken stretch of step tracking. Its points share an origin; those of another walk do not. */
+@Entity(
+    tableName = "walks",
+    foreignKeys = [
+        ForeignKey(TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tripId")],
+)
+data class WalkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long,
+    val startedAtMillis: Long,
+)
+
+@Entity(
+    tableName = "walk_points",
+    primaryKeys = ["walkId", "atMillis"],
+    foreignKeys = [
+        ForeignKey(WalkEntity::class, parentColumns = ["id"], childColumns = ["walkId"], onDelete = ForeignKey.CASCADE),
+    ],
+)
+data class WalkPointEntity(
+    val walkId: Long,
+    val atMillis: Long,
+    val x: Double,
+    val y: Double,
+    val driftMetres: Double,
+)

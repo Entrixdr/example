@@ -4,7 +4,8 @@ import app.aisle.core.MultiBuy
 import app.aisle.core.trip.FinishedTrip
 import kotlinx.coroutines.flow.Flow
 
-data class Store(val id: Long, val name: String)
+/** [hasCard] is whether the user has this store's loyalty card, so its member prices apply to them. */
+data class Store(val id: Long, val name: String, val hasCard: Boolean = false)
 
 data class ListItem(
     val id: Long,
@@ -48,8 +49,10 @@ interface ShoppingRepository {
 
     suspend fun renameStore(id: Long, name: String)
 
+    suspend fun setStoreCard(id: Long, hasCard: Boolean)
+
     /**
-     * Deletes the store with its history and prices. If it is active, the most recently visited other store becomes
+     * Deletes the store with its history, prices and map. If it is active, the most recently visited other store becomes
      * active and takes over the current list. Throws [IllegalStateException] for the last store.
      */
     suspend fun deleteStore(id: Long)
@@ -100,7 +103,7 @@ interface ShoppingRepository {
 
     /**
      * Closes the trip and starts a new one at the same store. Unticked items carry over when [keepUnticked], with the
-     * same ids. A trip with nothing ticked leaves no history entry.
+     * same ids. A trip with nothing ticked leaves no history entry, but what was seen on it stays on the map.
      */
     suspend fun finishTrip(keepUnticked: Boolean)
 }
