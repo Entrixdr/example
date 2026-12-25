@@ -76,6 +76,10 @@ internal fun ListSheets(ready: ListState.Ready, actions: ListActions) {
             val shop = ready.shops.find { it.id == sheet.id } ?: return
             AisleSheet("Rename this shop", toShops) { ShopName(shop.name, "Rename") { actions.renameShop(shop.id, it) } }
         }
+        is ListSheet.ChangeShop -> {
+            val shop = ready.shops.find { it.id == sheet.id } ?: return
+            AisleSheet("Moving on to ${shop.name}?", close) { ChangeShop(ready.shop, shop, actions) }
+        }
         is ListSheet.DeleteShop -> ready.shops.find { it.id == sheet.id }?.let { DeleteShop(it, it == ready.shop, actions) }
     }
 }
@@ -152,6 +156,19 @@ private fun ShopName(name: String, action: String, onDone: (String) -> Unit) {
         keyboardActions = KeyboardActions { if (text.isNotBlank()) onDone(text) },
     )
     MainButton(action, { onDone(text) }, Modifier.fillMaxWidth(), enabled = text.isNotBlank())
+}
+
+@Composable
+private fun ColumnScope.ChangeShop(from: Store, to: Store, actions: ListActions) {
+    Text(
+        "You ticked or scanned things at ${from.name}. Moving on ends that trip. What is left on your list comes with you.",
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SideButton("Stay at ${from.name}", { actions.open(null) }, Modifier.fillMaxWidth())
+        SideButton("No, I was at ${to.name} all along", { actions.correctShop(to.id) }, Modifier.fillMaxWidth())
+        MainButton("Yes, moving on", { actions.moveOn(to.id) }, Modifier.fillMaxWidth())
+    }
 }
 
 @Composable

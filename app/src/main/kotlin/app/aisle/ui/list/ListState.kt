@@ -42,6 +42,9 @@ internal sealed interface ListSheet {
     @Serializable data object AddShop : ListSheet
     @Serializable data class RenameShop(val id: Long) : ListSheet
     @Serializable data class DeleteShop(val id: Long) : ListSheet
+
+    /** Whether the user is going on to this shop, or was there all along. */
+    @Serializable data class ChangeShop(val id: Long) : ListSheet
     @Serializable data class EditItem(val id: Long) : ListSheet
     @Serializable data object FinishTrip : ListSheet
 }
@@ -50,6 +53,9 @@ internal sealed interface ListSheet {
 internal sealed interface Notice {
     data class Deleted(val item: ListItem) : Notice
     data class Finished(val items: Int, val cents: Long) : Notice
+
+    /** The phone has no space left. */
+    data object NotSaved : Notice
 }
 
 /** Everything the list can ask for. */
@@ -75,6 +81,8 @@ internal class ListActions(
     val renameShop: (id: Long, name: String) -> Unit = { _, _ -> },
     val deleteShop: (id: Long) -> Unit = {},
     val switchShop: (id: Long) -> Unit = {},
+    val moveOn: (id: Long) -> Unit = {},
+    val correctShop: (id: Long) -> Unit = {},
     val finishTrip: (keepUnticked: Boolean) -> Unit = {},
     val checkReceipt: () -> Unit = {},
     val openSettings: () -> Unit = {},

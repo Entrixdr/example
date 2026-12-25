@@ -202,6 +202,18 @@ class ListScreenshots {
         shootWith("list_add_shop_large", "Add a shop")
     }
 
+    @Test fun `another shop in the middle of a trip`() {
+        show(ready().copy(sheet = ListSheet.ChangeShop(2)))
+        shootWith("list_change_shop", "Moving on to Big Barn?")
+    }
+
+    @Config(qualifiers = SMALL_PHONE)
+    @LargeText
+    @Test fun `another shop in the middle of a trip, small phone, large letters`() {
+        show(ready().copy(sheet = ListSheet.ChangeShop(2)), dark = true)
+        shootWith("list_change_shop_large", "Moving on to Big Barn?")
+    }
+
     @Test fun `finish`() {
         show(ready().copy(sheet = ListSheet.FinishTrip))
         shootWith("list_finish", "Finish this trip?")

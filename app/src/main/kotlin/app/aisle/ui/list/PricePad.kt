@@ -7,7 +7,9 @@ import kotlinx.serialization.Serializable
 /** What saving the pad does. */
 internal sealed interface PadResult {
     data class Price(val cents: Long) : PadResult
-    data class Offer(val offer: MultiBuy) : PadResult
+
+    /** [price] is what one costs without the offer, if that was typed as well. */
+    data class Offer(val offer: MultiBuy, val price: Long? = null) : PadResult
     data object RemovePrice : PadResult
     data object RemoveOffer : PadResult
 }
@@ -44,7 +46,7 @@ internal data class PricePad(
     fun result(item: ListItem): PadResult? {
         val cents = amount?.takeIf { it > 0 }
         return when {
-            isOffer && cents != null -> PadResult.Offer(MultiBuy(offerCount, cents))
+            isOffer && cents != null -> PadResult.Offer(MultiBuy(offerCount, cents), price?.takeIf { isPriceTyped && it > 0 })
             isOffer -> PadResult.RemoveOffer.takeIf { item.multiBuy != null }
             cents != null -> PadResult.Price(cents)
             else -> PadResult.RemovePrice.takeIf { item.priceCents != null }

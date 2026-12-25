@@ -1,6 +1,8 @@
 package app.aisle.ui.list
 
+import android.database.sqlite.SQLiteException
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +14,7 @@ import app.aisle.core.CartTotals
 import app.aisle.core.PricedItem
 import app.aisle.core.map.StoreMap
 import app.aisle.core.map.StoreMapper
+import app.aisle.core.map.TripTrace
 import app.aisle.core.trip.FinishedTrip
 import app.aisle.data.ActiveTrip
 import app.aisle.data.ListItem
@@ -58,6 +61,8 @@ internal class ListViewModel(
     private val uptime: () -> Long = SystemClock::uptimeMillis,
     /** How long the list may stay away for the sake of a better order. */
     private val patienceMillis: Long = 300L,
+    /** Only different in tests. */
+    private val buildMap: (List<TripTrace>, Long) -> StoreMap = StoreMapper::build,
 ) : ViewModel() {
     /** What is open. Kept when the phone closes the app in the background. */
     @Serializable
@@ -95,7 +100,7 @@ internal class ListViewModel(
         .filter { (trip, history, map) -> !map.isOld || trip == null || order.isStillGood(trip, history.second) }
         .map { (trip, history, map) ->
             if (trip == null) return@map null
-            order = order.next(trip, history.second, map.map, clock())
+            order = unlessMapFails { order.next(trip, history.second, map.map, clock()) } ?: order.next(trip, history.second, null, clock())
             SortedTrip(trip, order.sorted(trip.items))
         }
         .flowOn(Dispatchers.Default)
@@ -112,7 +117,7 @@ internal class ListViewModel(
             send(Drawn(shop, last?.map))
         }
         storeMap.traces(shop).conflate().collect { traces ->
-            val now = Drawn(shop, StoreMapper.build(traces, clock()))
+            val now = Drawn(shop, unlessMapFails { buildMap(traces, clock()) } ?: lastDrawn?.takeIf { it.shop == shop }?.map)
             lastDrawn = now
             // Otherwise an older map could arrive after this one.
             meanwhile.cancelAndJoin()
@@ -164,7 +169,7 @@ internal class ListViewModel(
 
     /** Takes the quantity that was typed, and adds what was typed before a comma as well. */
     fun addSuggestion(name: String) {
-        val entries = ItemEntry.beforeCurrent(draft) + ItemEntry.current(draft).copy(name = name)
+        val entries = ItemEntry.beforeCurrent(draft) + ItemEntry.completed(draft, name)
         changeDraft("")
         add(entries)
     }
@@ -219,11 +224,12 @@ internal class ListViewModel(
 
     private fun save(item: ListItem, result: PadResult) = write {
         when (result) {
-            is PadResult.Price -> shopping.tick(item.id, result.cents)
-            is PadResult.Offer -> shopping.tick(item.id, null, result.offer)
+            // A tick keeps the offer, but the pad opens on the offer, so whoever saves one price has turned that down.
+            is PadResult.Price ->
+                if (item.multiBuy == null) shopping.tick(item.id, result.cents) else shopping.setPrice(item.id, result.cents)
+            is PadResult.Offer -> shopping.tick(item.id, result.price, result.offer)
             PadResult.RemovePrice -> shopping.setPrice(item.id, null)
-            // Setting a price confirms it, and last time's price was not confirmed.
-            PadResult.RemoveOffer -> shopping.setPrice(item.id, item.priceCents.takeUnless { item.priceIsRemembered })
+            PadResult.RemoveOffer -> shopping.removeOffer(item.id)
         }
     }
 
@@ -254,12 +260,14 @@ internal class ListViewModel(
 
     fun noticeSeen() = passing.update { it.copy(notice = null) }
 
-    fun addFirstShop(name: String) = write { if (name.isNotBlank()) shopping.addStore(name) }
+    fun addFirstShop(name: String) = write {
+        if (name.isNotBlank() && shopping.stores.first().isEmpty()) shopping.addStore(name)
+    }
 
     /** Someone who adds a shop is on the way there, so the list goes with them. */
     fun addShop(name: String) {
         open(null)
-        write { if (name.isNotBlank()) shopping.switchStore(shopping.addStore(name)) }
+        write { if (name.isNotBlank()) goTo(shopping.addStore(name)) }
     }
 
     fun renameShop(id: Long, name: String) {
@@ -274,15 +282,39 @@ internal class ListViewModel(
 
     fun switchShop(id: Long) {
         open(null)
+        write { goTo(id) }
+    }
+
+    /** What was ticked and scanned so far belongs to one shop, and only the user knows to which. */
+    private suspend fun goTo(shop: Long) {
+        val isHere = shopping.activeTrip.first()?.store?.id == shop
+        if (!isHere && shopping.isTripUnderway()) open(ListSheet.ChangeShop(shop)) else shopping.switchStore(shop)
+    }
+
+    fun correctShop(id: Long) {
+        open(null)
         write { shopping.switchStore(id) }
     }
 
-    fun finishTrip(keepUnticked: Boolean) {
+    fun moveOn(id: Long) {
+        // The second tap of a double tap would say that a trip without anything in it was finished.
+        if (open.value.sheet is ListSheet.ChangeShop) finish { shopping.moveOn(id) }
+    }
+
+    fun finishTrip(keepUnticked: Boolean) = finish { shopping.finishTrip(keepUnticked) }
+
+    fun checkReceipt() = leavePad()
+
+    private fun leavePad() {
         saveTyped()
         setOpen { it.copy(sheet = null, pad = null) }
+    }
+
+    private fun finish(how: suspend () -> Unit) {
+        leavePad()
         write {
             val trolley = shopping.activeTrip.first()?.items.orEmpty().filter { it.pickedAtMillis != null }
-            shopping.finishTrip(keepUnticked)
+            how()
             passing.update { it.copy(notice = Notice.Finished(trolley.size, totals(trolley, null).inCartCents)) }
         }
     }
@@ -300,7 +332,18 @@ internal class ListViewModel(
 
     /** One after the other, and to the end even when the user leaves the screen. */
     private fun write(change: suspend () -> Unit) {
-        viewModelScope.launch { withContext(NonCancellable) { writes.withLock { change() } } }
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                writes.withLock {
+                    try {
+                        change()
+                    } catch (e: SQLiteException) {
+                        Log.w("Aisle", "The list could not be saved", e)
+                        passing.update { it.copy(notice = Notice.NotSaved) }
+                    }
+                }
+            }
+        }
     }
 
     private companion object {
@@ -308,6 +351,12 @@ internal class ListViewModel(
         const val OPEN = "open"
         const val DOUBLE_TAP_MILLIS = 300L
     }
+}
+
+/** The list has to open whatever is wrong with the map. The log leaves the message out, because it can name what was bought. */
+private fun <T : Any> unlessMapFails(work: () -> T): T? = runCatching(work).getOrElse { failure ->
+    Log.w("Aisle", (listOf("The map failed: ${failure.javaClass.name}") + failure.stackTrace.take(5)).joinToString("\n    at "))
+    null
 }
 
 private class SortedTrip(val trip: ActiveTrip, val items: List<ListItem>)
@@ -333,6 +382,7 @@ private fun ActiveTrip.waitingKeys(): Set<String> = items.filter { it.pickedAtMi
 private fun ListSheet.isPossible(items: List<ListItem>, shops: List<Store>): Boolean = when (this) {
     is ListSheet.EditItem -> items.any { it.id == id }
     is ListSheet.RenameShop -> shops.any { it.id == id }
+    is ListSheet.ChangeShop -> shops.any { it.id == id }
     is ListSheet.DeleteShop -> shops.size > 1 && shops.any { it.id == id }
     ListSheet.FinishTrip -> items.isNotEmpty()
     ListSheet.Shops, ListSheet.AddShop -> true

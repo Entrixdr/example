@@ -80,9 +80,11 @@ fun ListScreen(container: AppContainer, nav: AisleNav) {
             renameShop = model::renameShop,
             deleteShop = model::deleteShop,
             switchShop = model::switchShop,
+            moveOn = model::moveOn,
+            correctShop = model::correctShop,
             finishTrip = model::finishTrip,
             checkReceipt = {
-                model.open(null)
+                model.checkReceipt()
                 nav.toReceipt()
             },
             openSettings = nav::toSettings,
@@ -164,6 +166,7 @@ private fun Notices(notice: Notice?, actions: ListActions, modifier: Modifier) {
         val answer = when (notice) {
             null -> return@LaunchedEffect
             is Notice.Deleted -> host.showSnackbar("${notice.item.name} deleted", "Undo", duration = SnackbarDuration.Long)
+            Notice.NotSaved -> host.showSnackbar("That was not saved. Your phone may be full.", duration = SnackbarDuration.Long)
             is Notice.Finished -> host.showSnackbar(finishedText(notice, symbol), duration = SnackbarDuration.Long)
         }
         if (answer == SnackbarResult.ActionPerformed) latest.undoDelete() else latest.noticeSeen()
