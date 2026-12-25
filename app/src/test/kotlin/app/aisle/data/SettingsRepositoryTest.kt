@@ -1,0 +1,117 @@
+package app.aisle.data
+
+import android.app.Application
+import app.aisle.core.diet.Allergen
+import app.aisle.core.diet.Diet
+import app.aisle.core.diet.DietProfile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.Locale
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SettingsRepositoryTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var file: File
+    private lateinit var scope: CoroutineScope
+    private lateinit var repo: SettingsRepository
+    private var locale = Locale.US
+
+    @Before
+    fun setUp() {
+        file = File(folder.root, "settings.preferences_pb")
+        open()
+    }
+
+    @After
+    fun tearDown() = runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+
+    private fun open() {
+        scope = CoroutineScope(Dispatchers.IO + Job())
+        repo = DataStoreSettingsRepository(DataStoreSettingsRepository.openStore(scope) { file }) { locale }
+    }
+
+    private suspend fun restart() {
+        scope.coroutineContext.job.cancelAndJoin()
+        open()
+    }
+
+    @Test
+    fun `a new install has the defaults`() = runBlocking {
+        assertEquals(Settings(), repo.settings.first())
+    }
+
+    @Test
+    fun `everything survives a restart`() = runBlocking {
+        val profile = DietProfile(setOf(Allergen.MILK, Allergen.SESAME), setOf(Diet.VEGAN), setOf("palm oil", "E120"))
+        repo.setProfile(profile)
+        repo.setLimit(8_000)
+        repo.setCurrencySymbol(" kr ")
+        repo.setDietNoticeSeen()
+        restart()
+        assertEquals(Settings(profile, 8_000, "kr", dietNoticeSeen = true), repo.settings.first())
+    }
+
+    @Test
+    fun `the profile and the limit can be cleared`() = runBlocking {
+        repo.setProfile(DietProfile(setOf(Allergen.MILK), setOf(Diet.VEGAN), setOf("palm oil")))
+        repo.setLimit(8_000)
+        repo.setProfile(DietProfile())
+        repo.setLimit(null)
+        assertTrue(repo.settings.first().profile.isEmpty)
+        assertNull(repo.settings.first().limitCents)
+    }
+
+    @Test
+    fun `words to avoid are trimmed and blank ones dropped`() = runBlocking {
+        repo.setProfile(DietProfile(avoidWords = setOf(" palm oil ", "palm oil", " ")))
+        assertEquals(setOf("palm oil"), repo.settings.first().profile.avoidWords)
+    }
+
+    @Test
+    fun `the currency symbol follows the phone until one is chosen`() = runBlocking {
+        val expected = mapOf(
+            Locale.UK to "\u00a3", Locale.GERMANY to "\u20ac", Locale.US to "$",
+            Locale.ENGLISH to "$", Locale.forLanguageTag("en-ZZ") to "$", Locale.forLanguageTag("en-AQ") to "$",
+        )
+        for ((l, symbol) in expected) {
+            locale = l
+            assertEquals(l.toString(), symbol, repo.settings.first().currencySymbol)
+        }
+        locale = Locale.UK
+        repo.setCurrencySymbol("$")
+        assertEquals("$", repo.settings.first().currencySymbol)
+        repo.setCurrencySymbol("  ")
+        assertEquals("\u00a3", repo.settings.first().currencySymbol)
+    }
+
+    @Test
+    fun `a damaged file falls back to the defaults and can be written again`() = runBlocking {
+        repo.setLimit(8_000)
+        scope.coroutineContext.job.cancelAndJoin()
+        file.writeBytes(byteArrayOf(0x7f, 0x13, 0x55, 0x01, 0x02))
+        open()
+        assertEquals(Settings(), repo.settings.first())
+        repo.setLimit(5_000)
+        assertEquals(5_000L, repo.settings.first().limitCents)
+    }
+}

@@ -1,0 +1,64 @@
+package app.aisle.data
+
+import android.app.Application
+import android.content.pm.ApplicationInfo
+import android.content.res.XmlResourceParser
+import androidx.test.core.app.ApplicationProvider
+import app.aisle.R
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.xmlpull.v1.XmlPullParser
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class AppContainerTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `the container wires up working storage and uses the given clock`() = runBlocking {
+        val container = AppContainer(app) { 42 }
+        container.shopping.addStore("Market")
+        container.shopping.addItem("Milk")
+        assertEquals(42L, container.shopping.activeTrip.first()!!.items.single().addedAtMillis)
+        assertEquals(ProductResult.NotFound, container.products.lookup("not a barcode"))
+        container.settings.setLimit(5_000)
+        assertEquals(5_000L, container.settings.settings.first().limitCents)
+    }
+
+    @Test
+    fun `nothing is backed up and nothing is sent unencrypted`() {
+        val flags = app.applicationInfo.flags
+        assertEquals(0, flags and ApplicationInfo.FLAG_ALLOW_BACKUP)
+        assertEquals(0, flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC)
+    }
+
+    @Test
+    fun `cloud backup and phone-to-phone transfer leave everything out`() {
+        val all = setOf(
+            "root", "file", "database", "sharedpref", "external",
+            "device_root", "device_file", "device_database", "device_sharedpref",
+        )
+        assertEquals(mapOf("cloud-backup" to all, "device-transfer" to all), excludedDomains())
+    }
+
+    private fun excludedDomains(): Map<String, Set<String>> {
+        val found = mutableMapOf<String, MutableSet<String>>()
+        var section = ""
+        val xml: XmlResourceParser = app.resources.getXml(R.xml.data_extraction_rules)
+        while (xml.next() != XmlPullParser.END_DOCUMENT) {
+            if (xml.eventType != XmlPullParser.START_TAG) continue
+            when (xml.name) {
+                "cloud-backup", "device-transfer" -> section = xml.name
+                "exclude" -> if (xml.getAttributeValue(null, "path") == ".") {
+                    found.getOrPut(section, ::mutableSetOf) += xml.getAttributeValue(null, "domain")
+                }
+            }
+        }
+        return found
+    }
+}
