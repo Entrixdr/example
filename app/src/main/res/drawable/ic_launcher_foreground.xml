@@ -1,0 +1,16 @@
+<!-- Products on two shelves each side, on shelf-tag yellow price rails. All edges run to one point, 54,46. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#D5E8DB"
+        android:pathData="M44,34.5L36.5,25.88L36.5,36.9L44,40.8z M64,34.5L71.5,25.88L71.5,36.9L64,40.8z M44,47.4L36.5,48.45L36.5,57.2L44,52.4z M64,47.4L71.5,48.45L71.5,57.2L64,52.4z" />
+    <path
+        android:fillColor="#9AD3B1"
+        android:pathData="M33.5,22.43L0,-16.1L0,17.92L33.5,35.34z M74.5,22.43L108,-16.1L108,17.92L74.5,35.34z M33.5,48.87L0,53.56L0,80.56L33.5,59.12z M74.5,48.87L108,53.56L108,80.56L74.5,59.12z" />
+    <path
+        android:fillColor="#FFD43B"
+        android:pathData="M44,40.8L0,17.92L0,36.28L44,44.2z M64,40.8L108,17.92L108,36.28L64,44.2z M44,52.4L0,80.56L0,98.92L44,55.8z M64,52.4L108,80.56L108,98.92L64,55.8z" />
+</vector>

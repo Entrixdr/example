@@ -1,0 +1,6 @@
+<resources>
+    <!-- Android puts the app icon in the middle by itself. -->
+    <style name="Theme.Aisle" parent="Base.Theme.Aisle">
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+    </style>
+</resources>
