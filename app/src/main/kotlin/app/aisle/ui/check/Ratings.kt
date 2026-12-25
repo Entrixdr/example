@@ -37,14 +37,13 @@ import app.aisle.core.quality.Leaning
 import app.aisle.core.quality.ProcessingLevel
 import app.aisle.core.quality.RankBy
 import app.aisle.core.quality.RatedProduct
-import app.aisle.ui.theme.AisleTheme
 import app.aisle.ui.theme.Tone
 import java.util.Locale
 
 /** One neutral ink for both ratings: next to a diet result, any of its colours would look like one. */
 private val ink: Tone
     @Composable @ReadOnlyComposable
-    get() = AisleTheme.colors.unknown.let { Tone(container = it.content, content = it.container) }
+    get() = Tone(container = MaterialTheme.colorScheme.onSurface, content = MaterialTheme.colorScheme.surface)
 
 @Composable
 internal fun HealthSection(rating: HealthRating, modifier: Modifier = Modifier) {

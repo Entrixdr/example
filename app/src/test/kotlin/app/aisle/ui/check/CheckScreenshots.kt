@@ -2,8 +2,11 @@ package app.aisle.ui.check
 
 import android.Manifest
 import android.app.Application
+import android.graphics.BitmapFactory
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -35,6 +38,7 @@ import app.aisle.ui.list.PHONE
 import app.aisle.ui.list.SMALL_PHONE
 import app.aisle.ui.list.shoot
 import app.aisle.ui.theme.AisleTheme
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -159,6 +163,24 @@ class CheckScreenshots {
         compose.onNode(hasText("What does this mean?")).performScrollTo().performClick()
         compose.onNode(hasScrollAction()).performTouchInput { swipeUp() }
         shoot("check_artificial")
+    }
+
+    @Test fun `the ratings have none of the colours of a diet result`() {
+        var colours = emptySet<Color>()
+        compose.setContent {
+            AisleTheme(dark = false) {
+                // White is also the colour of the page's own buttons.
+                colours = AisleTheme.colors.run { listOf(conflict, mayContain, unknown, nothingFound) }.flatMap { listOf(it.container, it.content) }.toSet() - Color.White
+                Surface(color = MaterialTheme.colorScheme.background) { CheckContent(result(porridge, profile = null), TypedBarcode(), FakeCamera(), CheckActions()) }
+            }
+        }
+        for (text in listOf("How healthy", "What does this mean?")) {
+            scrollTo(text)
+            shootWith("ratings_ink", text)
+            val picture = BitmapFactory.decodeFile("build/shots/check_ratings_ink.png")
+            val seen = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }.toSet()
+            assertEquals(emptyList<Color>(), colours.filter { it.toArgb() in seen })
+        }
     }
 
     @Test fun `nothing found`() {
