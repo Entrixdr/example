@@ -74,6 +74,41 @@ internal object GridPull {
         return angles
     }
 
+    /** A straight piece of a walk. [metres] counts less where the direction was guessed. */
+    class Piece(val angle: Double, val metres: Double)
+
+    fun straightPieces(dx: DoubleArray, dy: DoubleArray, minutes: DoubleArray, guessed: DoubleArray, part: IntRange): List<Piece> =
+        stretches(dx, dy, minutes, guessed, part).map { Piece(it.angle, it.weight) }
+
+    /** The direction modulo a quarter turn that most pieces run along, and how much that says. */
+    class Aisles(val angle: Double, private val clearness: Double, private val metres: Double) {
+        /**
+         * Whether that many [trips] show them. Also when they go every way after so many metres: then the shop has none, and
+         * any direction will do.
+         */
+        fun areKnown(trips: Int) = clearness > (if (trips < SEVERAL_TRIPS) CROWDED_AT_FIRST else CROWDED) || metres > ENOUGH_METRES
+    }
+
+    /**
+     * People cut corners and cross wide aisles at an angle, so the aisles run where the [pieces] crowd together, which is
+     * not their average.
+     */
+    fun aislesOf(pieces: List<Piece>): Aisles? {
+        val total = pieces.sumOf { it.metres }
+        if (total < LEAST_METRES) return null
+        fun off(piece: Piece, angle: Double) = foldAngle(4 * (piece.angle - angle)) / 4
+        fun near(piece: Piece, angle: Double) = piece.metres * exp(-square(off(piece, angle) / CROWD) / 2)
+        fun crowd(angle: Double) = pieces.sumOf { near(it, angle) }
+        var angle = (0 until 90).map { it * PI / 180 }.maxBy(::crowd)
+        repeat(5) { angle += pieces.sumOf { near(it, angle) * off(it, angle) } / crowd(angle) }
+
+        val count = total * total / pieces.sumOf { square(it.metres) }
+        val byChance = CROWD * sqrt(2 * PI) / (PI / 2)
+        return Aisles(angle, (crowd(angle) / total - byChance) * sqrt(count), total)
+    }
+
+    private fun square(v: Double) = v * v
+
     /** Runs of steps with the phone carried one way: the doubt stays the same and they did not stop. */
     private fun parts(minutes: DoubleArray, guessed: DoubleArray): List<IntRange> {
         val parts = mutableListOf<IntRange>()
@@ -172,6 +207,17 @@ internal object GridPull {
 
     private const val CLEAR = 0.45
     private const val CLEAR_OF_CHANCE = 2.0
+
+    private const val CROWD = 9 * PI / 180
+
+    // Above these fewer than 1 in 100 simulated plans lay more than 15 degrees askew, and about 1 in 100 shops ever had such
+    // a plan. A few walks can crowd together by chance, so at first they have to do so more clearly.
+    private const val CROWDED = 1.5
+    private const val CROWDED_AT_FIRST = 2.5
+    private const val SEVERAL_TRIPS = 8
+
+    /** Shops where people really walk every way never get that clear, so after this the best guess has to do. */
+    private const val ENOUGH_METRES = 600.0
 
     private const val SMOOTH_MINUTES = 1.5
     private const val HOLD_METRES = 4.0

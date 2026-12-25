@@ -222,9 +222,29 @@ internal class TripEvidence(line: TripLine, sectionIndex: Map<String, Int>) {
         return if (aligned) ways else ways.filterIndexed { i, way -> (0 until i).none { apart(ways[it].state.angle, way.state.angle) < 0.3 } }
     }
 
-    /** The directions of the legs on the plan and their lengths. */
-    fun directions(): List<Pair<Double, Double>> =
-        legs.map { atan2(it.dy, it.dx) + angle to hypot(it.dx, it.dy) }
+    /**
+     * The straight pieces of the walk as they lie on a plan with its sections at [placeX], [placeY]. Each leg is turned to
+     * lead from the one section to the other, which takes out the drift of the motion sensors and wrong guesses. That
+     * drift is slow, so where nothing was guessed the legs around a leg help to tell how far.
+     */
+    fun piecesOn(placeX: DoubleArray, placeY: DoubleArray): List<GridPull.Piece> {
+        val c = DoubleArray(legs.size)
+        val s = DoubleArray(legs.size)
+        val guessed = BooleanArray(legs.size) { hypot(legs[it].guessedX, legs[it].guessedY) > 1 }
+        for (i in legs.indices) {
+            val dx = placeX[sections[i + 1]] - placeX[sections[i]]
+            val dy = placeY[sections[i + 1]] - placeY[sections[i]]
+            if (weights[i] < 0.5 || weights[i + 1] < 0.5) continue
+            c[i] = legs[i].dx * dx + legs[i].dy * dy
+            s[i] = legs[i].dx * dy - legs[i].dy * dx
+        }
+        return legs.indices.flatMap { i ->
+            val near = if (guessed[i]) listOf(i) else legs.indices.filter { !guessed[it] && abs(it - i) <= 3 * NEAR_LEGS }
+            fun around(v: DoubleArray) = near.sumOf { v[it] * exp(-square((it - i) / NEAR_LEGS) / 2) }
+            val (x, y) = around(c) to around(s)
+            if (hypot(x, y) < TELLING) emptyList() else legs[i].pieces.map { GridPull.Piece(it.angle + atan2(y, x), it.metres) }
+        }
+    }
 
     /** Sets the weights from how far each stop is from its section after smoothing the walk through all of them. */
     private fun weigh(wantedX: DoubleArray, wantedY: DoubleArray): Double {
@@ -281,6 +301,10 @@ internal class TripEvidence(line: TripLine, sectionIndex: Map<String, Int>) {
 
         /** Odds of about 1 to 12 that someone turned while they put the phone away. */
         private const val TURNED_PRICE = 5.0
+
+        /** Square metres. Legs between closer sections say more about where people stood than about how the trip is turned. */
+        private const val TELLING = 16.0
+        private const val NEAR_LEGS = 3.0
 
         /** Variances a leg may be off before it counts as a wrong one. */
         private const val WRONG_LEG = 4.0

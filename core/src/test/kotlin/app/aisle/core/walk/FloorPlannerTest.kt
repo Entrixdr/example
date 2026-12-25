@@ -108,8 +108,10 @@ class FloorPlannerTest {
             "e" to Place(15.0, 1.0), "f" to Place(9.0, 11.0), "g" to Place(17.0, 10.0),
         )
         val routes = listOf("abcdefg", "acbedgf", "abdcfge").map { r -> r.map { it.toString() } }
-        val trips = routes.mapIndexed { i, r -> walk(r, turn = 50.0 * i, startedAt = i * day, places = stalls, diagonal = true) }
+        val trips = List(24) { i -> walk(routes[i % 3], turn = 50.0 * i, startedAt = i * day, places = stalls, diagonal = true) }
         assertLikeTheShop(ready(trips), 0.6, stalls)
+        // After three trips there may still be aisles that nobody happened to walk along.
+        assertTrue(FloorPlanner.plan(trips.take(3)) is FloorPlan.NotYet)
     }
 
     @Test fun `the section they usually start at is at the bottom and nothing is below zero`() {
@@ -137,8 +139,11 @@ class FloorPlannerTest {
             assertTrue(plans.size >= 6)
             for ((before, after) in plans.zipWithNext()) {
                 val both = before.spots.map { it.sectionId }.filter { id -> after.spots.any { it.sectionId == id } }
-                val moved = both.map { before.at(it).to(after.at(it)) }.average()
-                assertTrue("seed $seed moved $moved m", moved < 3)
+                // A new section at the edge moves the origin, which only shifts the plan.
+                val dx = both.map { after.at(it).x - before.at(it).x }.average()
+                val dy = both.map { after.at(it).y - before.at(it).y }.average()
+                val moved = both.map { Place(before.at(it).x + dx, before.at(it).y + dy).to(after.at(it)) }.average()
+                assertTrue("seed $seed moved $moved m", moved < 1)
             }
         }
     }
@@ -157,6 +162,29 @@ class FloorPlannerTest {
             else good.copy(visits = good.visits.mapIndexed { i, v -> if (i == 2 + trip) v.copy(sectionId = round[(i + 5) % 9]) else v })
         }
         assertLikeTheShop(ready(trips), 1.0)
+    }
+
+    @Test fun `a section waits for a second trip before it is drawn`() {
+        val trips = listOf(walk(round), walk(round - "soap", 70.0, startedAt = 2 * day))
+        assertTrue(ready(trips).spots.none { it.sectionId == "soap" })
+        assertTrue(ready(trips + walk(round, 10.0, startedAt = 3 * day)).spots.any { it.sectionId == "soap" })
+    }
+
+    @Test fun `a section that the trips put in two places is left out`() {
+        val elsewhere = shop + ("soap" to Place(1.0, 9.0))
+        val plan = ready(walk(round), walk(round, 70.0, startedAt = 2 * day, places = elsewhere))
+        assertEquals(round.toSet() - "soap", plan.spots.map { it.sectionId }.toSet())
+        assertLikeTheShop(plan, 1.5)
+    }
+
+    @Test fun `the longer the trips do not agree the more are asked for`() {
+        val random = Random(3)
+        val trips = List(6) { trip ->
+            val places = shop.values.zip(round.shuffled(random)).associate { it.second to it.first }
+            walk(round.shuffled(random), startedAt = trip * day, places = places)
+        }
+        val more = (0..6).map { (FloorPlanner.plan(trips.take(it)) as FloorPlan.NotYet).moreTrips }
+        assertTrue("$more", more[1] >= 3 && more[6] > more[1])
     }
 
     @Test fun `the first trips are not enough`() {
