@@ -31,6 +31,7 @@ class ItemEntryTest {
         for (name in listOf(
             "2 pints milk", "500 g mince", "2 litre squash", "4 pack crisps", "7 up", "3 in 1 coffee", "5 a day bar", "0 sugar cola",
             "2% milk", "500g mince", "6 x 330ml cola", "4 x 125g yogurt", "00 flour", "100 tea bags", "Vitamin B 12",
+            "80 tea bags", "9 toilet rolls", "10 fish fingers", "24 cans of cola",
         )) {
             assertReads(name, 1 to name)
         }
@@ -42,6 +43,18 @@ class ItemEntryTest {
         assertReads("12 free range eggs", 1 to "12 free range eggs")
         assertReads("2 eggs", 2 to "Eggs")
         assertReads("eggs x2", 2 to "Eggs")
+    }
+
+    @Test
+    fun `a number that can only be the size of a pack is not a quantity, unless an x says so`() {
+        assertReads("6 rolls", 1 to "6 rolls")
+        assertReads("8 baby wipes", 1 to "8 baby wipes")
+        assertReads("2 toilet rolls", 2 to "Toilet rolls")
+        assertReads("12 yogurts", 12 to "Yogurts")
+        assertReads("6 bags of crisps", 6 to "Bags of crisps")
+        assertReads("80 x tea bags", 80 to "Tea bags")
+        assertReads("tea bags x80", 80 to "Tea bags")
+        assertReads("9x toilet rolls", 9 to "Toilet rolls")
     }
 
     @Test
