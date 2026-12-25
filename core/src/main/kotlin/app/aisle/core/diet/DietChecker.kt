@@ -93,6 +93,7 @@ private class Sources(facts: ProductFacts) {
             else -> null
         } ?: when {
             unreadable != null -> "An allergen entry could not be read: ${unreadable.words}"
+            concern is Concern.ForAllergen && ingredients?.warnsOfUnnamed == true -> "Other allergens are warned of but not named"
             concern is Concern.ForAllergen && isOnlyInName(concern.allergen) -> "The name suggests ${concern.label} but the ingredients do not"
             else -> null
         }

@@ -60,10 +60,12 @@ class DamagedTextTest {
         "Allergens: none", "Refer to packaging for ingredients",
         "Contains live cultures: Lactobacillus bulgaricus, Streptococcus thermophilus.", "Contain Live Culture, Bufidobacterium Lactis",
         "A T Energy Fat", "V VEGETARIAN For best before date: see lid. Keep refrigerated.", "omega3 protein salt",
-        "in bold, no artificial colours, flavours or hydrogenated fat, 500g")
+        "in bold, no artificial colours, flavours or hydrogenated fat, 500g",
+        "Live cultures: L. bulgaricus, S. thermophilus, Bifidobacterium", "Contains bio cultures: Bifidobacterium lactis, L. casei", "With live cultures, bifidus, acidophilus.",
+        "High in protein, low fat, source of calcium", "British, fresh, organic", "Semi skimmed, 2 pints, British, pasteurised")
 
     @Test fun `cultures and nutrients next to a food are still a list`() {
-        for (t in listOf("Skimmed milk, cream. Contains live cultures: Lactobacillus bulgaricus, Streptococcus thermophilus.", "Milk. Contains live cultures.", "Pea protein, salt", "Dates, salt")) {
+        for (t in listOf("Skimmed milk, cream. Contains live cultures: Lactobacillus bulgaricus, Streptococcus thermophilus.", "Milk. Contains live cultures.", "Pea protein, salt", "Dates, salt", "Organic oats, live cultures: L. casei.", "Fresh British strawberries, sugar")) {
             assertEquals(t, NOTHING_FOUND, finding(EGGS, facts(t)).verdict)
         }
     }

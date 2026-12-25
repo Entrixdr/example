@@ -88,6 +88,15 @@ internal object Vocabulary {
         """,
     )
 
+    /** Bacteria, and what packs say about a food. A text of nothing else does not say what is in it. */
+    val notFoods = words(
+        """
+        culture cultures live bio probiotic bacteria bifidus bifidobacterium acidophilus lactobacillus bulgaricus thermophilus streptococcus casei lactis rhamnosus
+        high low rich source calcium vitamin vitamins british fresh organic semi skimmed pasteurised homogenised pint pints litre litres
+        delicious deliciously food enjoyed part diet sold photo cooking grown strict
+        """,
+    )
+
     /** What a British nutrition table is made of. Most of these also turn up in lists, so only several together mean a table. */
     val nutritionSummary = words(
         """

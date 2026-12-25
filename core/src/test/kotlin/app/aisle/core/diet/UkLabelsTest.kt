@@ -129,9 +129,47 @@ class UkLabelsTest {
         assertAfterList(MILK, NOTHING_FOUND, "May contain vegan mozzarella cheese.")
     }
 
+    @Test fun `a free from mark after a warning cancels only its own allergen`() {
+        assertAfterList(TREE_NUTS, MAY_CONTAIN, "May contain nuts Gluten free", "MAY CONTAIN NUTS WHEAT FREE.", "May contain nuts and milk Dairy free.", "MAY CONTAIN NUTS WHEAT & GLUTEN FREE", "Made in a factory that handles nuts gluten free")
+        assertAfterList(MILK, MAY_CONTAIN, "May contain nuts and milk Dairy free.", "May contain nuts, milk Gluten free.", "May contain milk egg free", "Free from gluten and wheat, milk may be present.", "Contains no gluten or wheat, milk may be present")
+        assertAfterList(MILK, CONFLICT, "CONTAINS MILK GLUTEN FREE", "Contains: soya, milk Gluten free.", "Contains soya and milk gluten free", "Allergens: milk gluten free")
+        assertEach(MILK, CONFLICT, "skimmed milk gluten free")
+        assertEach(PEANUTS, CONFLICT, "peanuts gluten free")
+        for (a in listOf(MILK, EGGS)) assertAfterList(a, NOTHING_FOUND, "Milk and egg free.", "Milk & egg free", "Milk or egg free")
+        assertAfterList(SULPHITES, NOTHING_FOUND, "Sulphur dioxide free.")
+        for (a in listOf(MILK, GLUTEN)) assertAfterList(a, NOTHING_FOUND, "MILK WHEAT GLUTEN FREE FREE FREE", "Wheat gluten free. Milk free.")
+    }
+
+    @Test fun `a vegan mark read into a warning does not cancel it`() {
+        for (a in listOf(MILK, EGGS)) assertAfterList(a, MAY_CONTAIN, "May contain vegan milk and egg.", "MAY CONTAIN VEGAN EGG, VEGAN MILK")
+        assertAfterList(MILK, NOTHING_FOUND, "Contains no vegan milk.")
+        assertEach(MILK, NOTHING_FOUND, "vegan milk", "plant milk")
+    }
+
+    @Test fun `a pack that says it is not free from something is a warning`() {
+        assertAfterList(TREE_NUTS, MAY_CONTAIN, "Not nut free.", "This is not a nut free product.", "Our bakery is not nut free.", "Not made in a nut free factory.", "Not suitable for a nut free diet.")
+        assertAfterList(MILK, MAY_CONTAIN, "Not dairy free.", "This product is not milk free")
+        assertAfterList(GLUTEN, NOTHING_FOUND, "Not suitable for home freezing, gluten free.", "Does not contain nuts and is gluten free.")
+    }
+
+    @Test fun `seeds and cereals that a warning does not name may mean sesame and gluten`() {
+        assertAfterList(SESAME, MAY_CONTAIN, "May contain traces of nuts and/or seeds.", "May contain nuts and seeds", "May also contain milk, nuts and other seeds.")
+        assertAfterList(SESAME, NOTHING_FOUND, "May contain mustard seeds.", "May contain nuts and mustard seed.", "May contain strawberry seeds.", "May contain seeds, stones or stems.", "Contains nuts and seeds.")
+        assertAfterList(GLUTEN, MAY_CONTAIN, "May contain cereals and nuts.", "May contain celery, cereals", "May Contain milk, sesame, cereals, peanut and tree nuts.")
+        assertAfterList(GLUTEN, NOTHING_FOUND, "May contain cereal bar pieces.")
+    }
+
+    @Test fun `a warning about other allergens that it does not name leaves the rest in doubt`() {
+        assertAfterList(MILK, UNKNOWN, "May contain other allergens.", "Allergy advice: may contain nuts, egg and other allergens.", "Prepared in a kitchen where nuts and other allergens may be present.")
+        assertEquals("Other allergens are warned of but not named", finding(MILK, facts("Rice, sugar, salt. May contain other allergens.")).evidence)
+        assertAfterList(EGGS, MAY_CONTAIN, "May contain egg and other allergens.")
+        assertAfterList(MILK, NOTHING_FOUND, "May contain nuts. For other allergens, see ingredients in bold.", "May contain nuts for other allergens see ingredients in bold", "Contains no other allergens.", "For allergens, see ingredients in bold.")
+    }
+
     @Test fun `milk after another allergen in a statement counts although a comma is missing`() {
         assertAfterList(MILK, MAY_CONTAIN,
             "May contain nuts, sesame milk and fish.", "Contains: wheat soya milk.", "May contain traces of nuts and soya milk", "Allergy advice: contains wheat, soya milk.",
+            "Allergen information: soya milk wheat.", "Allergy advice: wheat, soya milk.",
             "Not suitable for nut soya milk allergy sufferers.")
         assertEach(MILK, NOTHING_FOUND, "soya milk", "almond milk", "sesame milk")
         assertAfterList(MILK, NOTHING_FOUND, "May contain coconut milk.", "Contains less than 2% of soya milk, sugar.", "Contains no soya milk.")
@@ -307,8 +345,8 @@ class UkLabelsTest {
         val bread = "Wheat flour, water, salt, emulsifier (mono- and diglycerides of fatty acids), yeast."
         for (diet in listOf(VEGAN, VEGETARIAN)) {
             assertEquals("$diet", MAY_CONTAIN, finding(diet, photo(bread)).verdict)
-            assertEach(diet, MAY_CONTAIN, "emulsifier (E471)", "emulsifiers: E472e, E481", "mono- & diglycerides of fatty acids", "distilled monoglycerides", "mono and di-glycerides")
-            assertEach(diet, NOTHING_FOUND, "vegetable mono- and diglycerides", "mono- and diglycerides of fatty acids (vegetable)", "E471 (palm)", "E471 of plant origin", "medium chain triglycerides", "no E471")
+            assertEach(diet, MAY_CONTAIN, "emulsifier (E471)", "emulsifiers: E472e, E481", "mono- & diglycerides of fatty acids", "distilled monoglycerides", "mono and di-glycerides", "monodiglycerides", "vegetable oil (palm, emulsifier: E471)")
+            assertEach(diet, NOTHING_FOUND, "vegetable mono- and diglycerides", "mono- and diglycerides of fatty acids (vegetable)", "E471 (palm)", "E471 of plant origin", "vegetable emulsifier (471)", "emulsifier of vegetable origin [472e]", "mono- and diglycerides of fatty acids - vegetable", "medium chain triglycerides", "no E471")
             for (t in listOf("Suitable for vegetarians.", "Suitable for vegans", "Suitable for coeliacs and vegetarians.")) {
                 assertEquals("$diet $t", NOTHING_FOUND, finding(diet, facts("$bread $t")).verdict)
             }

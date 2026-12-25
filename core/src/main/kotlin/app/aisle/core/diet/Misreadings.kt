@@ -11,7 +11,9 @@ internal object Misreadings {
         (Vocabulary.english + Vocabulary.neutral + lexiconWords).filter { it.length >= 3 }.associateBy(::shape)
 
     /** In texts people typed: makers and foods one letter away from an allergen, and common slips in "regulator", "serving" and "coconut". */
-    private val harmless = setOf("bailey", "carley", "conut", "lacto", "mallet", "muller", "pantry", "pedano", "pigeon", "proline", "regator", "sering")
+    private val harmless = setOf(
+        "bailey", "binder", "carley", "carlin", "carlsberg", "conut", "foxtail", "kinder", "lacto", "mallet", "muller", "oignon", "pantry", "pedano", "pigeon", "proline", "regator", "sering", "sheese", "sulphide",
+    )
 
     fun isKnown(word: String): Boolean = Vocabulary.isKnown(word) || singulars(word).any { it in lexiconWords }
 

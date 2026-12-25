@@ -142,6 +142,22 @@ internal object Lexicons {
     private const val PLANT_BUTTER =
         "{peanut|cocoa|cacao|shea|almond|nut|cashew|hazelnut|pistachio|walnut|pecan|macadamia|sunflower|seed|parkii|parki|soy|soya|soynut|mango|apple|pumpkin|coconut|sesame|illipe|kokum|cupuacu|murumuru|cookie|vegan|plant|groundnut}"
 
+    private const val MILK_LOOK_ALIKES = """
+        $PLANT_MILK milk, plant based milk, coconutmilk, almondmilk, soymilk, soyamilk, oatmilk, ricemilk, nutmilk, milk thistle, milkweed, milkfish
+        $PLANT_BUTTER butter, plant based butter, butter {bean|lettuce}, butter nut squash, butternut*, butterkist, butterfly, butterhead, butterfish, butterbean, buttercup
+        sunbutter, peanutbutter, cocoabutter, sheabutter, almondbutter
+        cream of {tartar|tarter|coconut|wheat|rice}, cream {style|corn|cracker|soda|sherry}, {coconut|cashew|oat|soy|soya|almond|hemp|rice|vegan|shaving|plant} cream, salad cream
+        {coconut|cashew|oat|soy|soya|almond} {yogurt|yoghurt|yoghourt|kefir}, {coconut|cashew|oat|soy|soya|almond} ice cream, water kefir, leite de {coco|amendoa|amendoas|soja|aveia}, {soy|soya|tofu} paneer, vegetable ghee
+        {coco|ocoa} butter, dairy {alternative|substitute}
+        {vegan|cashew|almond|plant|head} cheese, plant based {cheese|cream}, headcheese, {vegan|cashew|almond|plant} cream cheese, vegan sour cream, vegan {yogurt|yoghurt|gelato}
+        dairy free {cheese|cream|butter|yogurt|yoghurt|milk}, non dairy {cheese|cream|butter|yogurt|yoghurt|milk}, {bean|soy|soya|soybean|tofu} curd, *galactose*, romano {bean|pepper}
+        lait {de|d} {coco|amande|amandes|avoine|soja|riz|noisette|noisettes|cajou|epeautre|chanvre}, beurre {de|d} {cacao|cacahuete|cacahuetes|arachide|arachides|karite|coco|amande|amandes}
+        leche de {coco|almendra|almendras|avena|soja|soya|arroz}, mantequilla de {cacao|cacahuete|cacahuetes|cacahuate|mani|almendra|almendras|karite}, nata de coco
+        {creme|crema} {de|di} {cacahuete|cacahuetes|cacahuate|coco|cocco|arachidi|nocciole|nocciola|cacao|mani|almendras|tartaro|tartre|mandorle|marrons}
+        latte di {cocco|mandorla|mandorle|soia|riso|avena|nocciola|nocciole}, burro di {cacao|arachidi|karite|cocco|mandorle}
+        kokosmilch*, mandelmilch*, sojamilch*, hafermilch*, reismilch*, milchsaure*, kakaobutter*, kokosbutter*, erdnussbutter*, mandelbutter*, nussbutter*, cashewbutter*
+    """
+
     /** Anything else in front of "flour", a misread grain included, leaves open whether it is wheat. */
     private const val GLUTEN_FREE_GRAIN =
         "{rice|maize|corn|soya|soy|soybean|soyabean|mustard|gram|chickpea|chickpeas|pea|peas|lentil|lentils|bean|beans|faba|fava|tapioca|potato|buckwheat|peanut|quinoa|millet|carob|sorghum|teff|" +
@@ -165,22 +181,18 @@ internal object Lexicons {
             custard, white chocolate, butterscotch, toffee, ganache, bechamel, alfredo, pesto, ranch, tzatziki, margarine, brioche, caesar dressing, fudge, yorkshire pudding, rice pudding,
             champ, colcannon, scone, quiche, {cheese|milk|butter|cream} {substitute|analogue|alternative|replacer}
         """,
-        lookAlikes = """
-            $PLANT_MILK milk, plant based milk, coconutmilk, almondmilk, soymilk, soyamilk, oatmilk, ricemilk, nutmilk, milk thistle, milkweed, milkfish
-            $PLANT_BUTTER butter, plant based butter, butter {bean|lettuce}, butter nut squash, butternut*, butterkist, butterfly, butterhead, butterfish, butterbean, buttercup
-            sunbutter, peanutbutter, cocoabutter, sheabutter, almondbutter
-            cream of {tartar|tarter|coconut|wheat|rice}, cream {style|corn|cracker|soda|sherry}, {coconut|cashew|oat|soy|soya|almond|hemp|rice|vegan|shaving|plant} cream, salad cream
-            {coconut|cashew|oat|soy|soya|almond} {yogurt|yoghurt|yoghourt|kefir}, {coconut|cashew|oat|soy|soya|almond} ice cream, water kefir, leite de {coco|amendoa|amendoas|soja|aveia}, {soy|soya|tofu} paneer, vegetable ghee
-            {coco|ocoa} butter, dairy {alternative|substitute}
-            {vegan|cashew|almond|plant|head} cheese, plant based {cheese|cream}, headcheese, {vegan|cashew|almond|plant} cream cheese, vegan sour cream, vegan {yogurt|yoghurt|gelato}
-            dairy free {cheese|cream|butter|yogurt|yoghurt|milk}, non dairy {cheese|cream|butter|yogurt|yoghurt|milk}, {bean|soy|soya|soybean|tofu} curd, *galactose*, romano {bean|pepper}
-            lait {de|d} {coco|amande|amandes|avoine|soja|riz|noisette|noisettes|cajou|epeautre|chanvre}, beurre {de|d} {cacao|cacahuete|cacahuetes|arachide|arachides|karite|coco|amande|amandes}
-            leche de {coco|almendra|almendras|avena|soja|soya|arroz}, mantequilla de {cacao|cacahuete|cacahuetes|cacahuate|mani|almendra|almendras|karite}, nata de coco
-            {creme|crema} {de|di} {cacahuete|cacahuetes|cacahuate|coco|cocco|arachidi|nocciole|nocciola|cacao|mani|almendras|tartaro|tartre|mandorle|marrons}
-            latte di {cocco|mandorla|mandorle|soia|riso|avena|nocciola|nocciole}, burro di {cacao|arachidi|karite|cocco|mandorle}
-            kokosmilch*, mandelmilch*, sojamilch*, hafermilch*, reismilch*, milchsaure*, kakaobutter*, kokosbutter*, erdnussbutter*, mandelbutter*, nussbutter*, cashewbutter*
-        """,
+        lookAlikes = MILK_LOOK_ALIKES,
         foreignNames = "creme",
+        isAnimal = true,
+    )
+
+    /** What dairy products are called. Biscuits, sweets, coffees and curries are called "cream", "crema" and "butter chicken" too. */
+    val dairyProducts = Lexicon(
+        names = """
+            milk, buttermilk, {milky|milkybar}, dairy, whey, ghee, *yogurt*, *yoghurt*, yoghourt, skyr, kefir, quark, butter, buttered, *cheese*, cheddar, mozzarella, parmesan, mascarpone, ricotta, feta, gouda, edam, brie, camembert, halloumi,
+            stilton, paneer, gruyere, emmental, manchego, burrata, red leicester, double gloucester, wensleydale, panna cotta, {ice|fresh|single|double|whipping|whipped|clotted|sour|soured} cream
+        """,
+        lookAlikes = "$MILK_LOOK_ALIKES, milk {bottle|teeth|shake}, golden milk, ice cream soda, butter chicken, bread and butter, {black|maple|nutter} butter, for cheese, cheese {board|lover}",
         isAnimal = true,
     )
 
@@ -209,7 +221,7 @@ internal object Lexicons {
 
     val treeNuts = Lexicon(
         names = """
-            nut, nutmeat, *almond*, *hazelnut*, *walnut*, *cashew*, *pistach*, pistachio, *pistacchi*, *pecan*, *macadamia*, chestnut, beechnut, pinenut, pine kernel, treenut, cobnut, candlenut, pignoli, pinon, filbert, hazel, hazels, *marzipan*,
+            nut, nutmeat, *almond*, *hazelnut*, *walnut*, *cashew*, *pistach*, pistachio, *pistacchi*, *pecan*, *macadamia*, chestnut, beechnut, pinenut, pine kernel, pinekernel, treenut, cobnut, candlenut, pignoli, pinon, filbert, hazel, hazels, *marzipan*,
             praline*, gianduja, gianduia, frangipane, nutella
             amendoa*, avela*, nozes, noix, noisette*, amande*, cajou, chataigne*, pignon, fruits a coque, almendra*, avellana*, nuez, nueces, anacardo*, pinones, frutos de cascara, frutos secos, mazapan
             nuss*, *nusse*, *haselnuss*, *walnuss*, paranuss*, pekannuss*, *mandel*, *pistazi*, schalenfruchte*, *esskastani*, mandorl*, nocciol*, noce, noci, anacardi, pinoli
@@ -367,7 +379,7 @@ internal object Lexicons {
     /** Emulsifiers made from the fat of plants or of animals. */
     val glycerides = Lexicon(
         names = "",
-        sourceUnstated = "monoglyceride, diglyceride, {mono|di} glyceride, {e471|e472|e472a|e472b|e472c|e472d|e472e|e472f}",
+        sourceUnstated = "monoglyceride, diglyceride, monodiglyceride, {mono|di} glyceride, {e471|e472|e472a|e472b|e472c|e472d|e472e|e472f}",
         statedSources = setOf("vegetable", "plant", "vegan", "vegetarian", "palm", "rapeseed", "sunflower", "soya", "soy", "coconut", "olive"),
         isAnimal = true,
     )
