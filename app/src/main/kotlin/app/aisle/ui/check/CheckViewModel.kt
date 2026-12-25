@@ -1,5 +1,6 @@
 package app.aisle.ui.check
 
+import android.database.sqlite.SQLiteException
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -237,7 +238,7 @@ internal class CheckViewModel(
     private fun lookUp(place: Place.Lookup) {
         lookup?.cancel()
         passing.update { it.copy(trouble = null) }
-        lookup = viewModelScope.launch {
+        lookup = launch({ it.copy(trouble = Trouble.PHONE_FULL) }) {
             val result = products.lookup(place.barcode)
             val photographed = compare.checked.first().find { it.facts.source == FactsSource.LABEL_PHOTO && isSameBarcode(it.facts.barcode, place.barcode) }
             val id = when (result) {
@@ -274,7 +275,7 @@ internal class CheckViewModel(
         val place = open.value.here as? Place.Label ?: return
         if (passing.value.isReading) return
         passing.update { it.copy(isReading = true, labelProblem = null) }
-        labelReading = viewModelScope.launch {
+        labelReading = launch({ it.copy(isReading = false, notice = CheckNotice.NotSaved) }) {
             val label = try {
                 val frame = read()
                 withContext(Dispatchers.Default) { LabelText.toFacts(frame) }
@@ -405,7 +406,7 @@ internal class CheckViewModel(
                     is UndoAdd.PutBack -> shopping.untick(undo.itemId)
                     is UndoAdd.Quantity -> shopping.updateItem(undo.item.id, undo.item.name, undo.item.quantity)
                 }
-                CheckNotice.NoShop -> Unit
+                CheckNotice.NoShop, CheckNotice.NotSaved -> Unit
             }
         }
     }
@@ -447,7 +448,17 @@ internal class CheckViewModel(
 
     /** One after the other, and to the end even when the user leaves the screen. */
     private fun write(change: suspend () -> Unit) {
-        viewModelScope.launch { withContext(NonCancellable) { writes.withLock { change() } } }
+        launch({ it.copy(notice = CheckNotice.NotSaved) }) { withContext(NonCancellable) { writes.withLock { change() } } }
+    }
+
+    /** What was checked is kept on the phone, and a full one must not close the app. */
+    private fun launch(whenFull: (Passing) -> Passing, work: suspend () -> Unit): Job = viewModelScope.launch {
+        try {
+            work()
+        } catch (e: SQLiteException) {
+            Log.w("Aisle", "What was checked could not be saved", e)
+            passing.update(whenFull)
+        }
     }
 
     private companion object {

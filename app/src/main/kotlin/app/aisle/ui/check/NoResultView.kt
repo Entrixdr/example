@@ -85,7 +85,7 @@ internal fun NoResultView(view: CheckView.NoResult, notices: SnackbarHostState, 
     }
 }
 
-private val Trouble.mayPass get() = this == Trouble.NO_SIGNAL || this == Trouble.BUSY || this == Trouble.SERVER
+private val Trouble.mayPass get() = this == Trouble.NO_SIGNAL || this == Trouble.BUSY || this == Trouble.SERVER || this == Trouble.PHONE_FULL
 
 private fun Trouble.inWords(barcode: String): Pair<String, String> = when (this) {
     Trouble.NOT_LISTED -> "Not in the product list" to
@@ -98,4 +98,6 @@ private fun Trouble.inWords(barcode: String): Pair<String, String> = when (this)
         "The product list only answers a few a minute. Wait a minute and try again, or photograph the ingredients on the packet."
     Trouble.SERVER -> "The product list is not answering" to
         "The trouble is at their end, not on your phone. Try again later, or photograph the ingredients on the packet."
+    Trouble.PHONE_FULL -> "Your phone may be full" to
+        "Aisle could not keep this product. Make some space on your phone, and then try again."
 }

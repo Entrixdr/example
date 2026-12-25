@@ -228,6 +228,31 @@ class CheckViewModelTest {
     }
 
     @Test
+    fun `a full phone is said when a product cannot be kept, and it can be checked once there is room`() {
+        fun mostPages(count: Int) = db.openHelper.writableDatabase.query("PRAGMA max_page_count = $count").use { it.moveToFirst() }
+        runBlocking { shopping.addStore("Corner Shop") }
+        products.list(chocolateBiscuits.copy(name = "Biscuits " + "x".repeat(50_000)))
+        mostPages(1)
+        val model = open()
+        model.await<CheckView.Scan>()
+        repeat(2) { model.see(listOf(BISCUITS)) }
+        assertEquals(CheckView.NoResult(BISCUITS, Trouble.PHONE_FULL), model.await<CheckView.NoResult>())
+        model.photographLabel()
+        model.await<CheckView.Label>()
+        model.readLabel { frame("INGREDIENTS: Pork (72%), water, " + "WHEAT flour, ".repeat(5_000), "salt.") }
+        assertEquals(CheckNotice.NotSaved, model.awaitNotice())
+        assertFalse(model.await<CheckView.Label> { !it.isReading }.isReading)
+        mostPages(100_000)
+        model.back()
+        model.tryAgain()
+        model.await<CheckView.Result>()
+        mostPages(1)
+        model.addToTrolley()
+        assertEquals(CheckNotice.NotSaved, model.awaitNotice())
+        assertTrue(items().isEmpty())
+    }
+
+    @Test
     fun `leaving a slow lookup stops it from opening a result later`() {
         products.gate = CompletableDeferred()
         val model = open()

@@ -72,7 +72,7 @@ internal enum class Naming { NOTHING_ELSE, ADD_TO_TROLLEY, ADD_TO_LIST }
 internal data class ComparedProduct(val id: Long, val product: RatedProduct)
 
 /** Why there is no result for a barcode. */
-internal enum class Trouble { NOT_LISTED, PACKED_IN_SHOP, NO_SIGNAL, BUSY, SERVER }
+internal enum class Trouble { NOT_LISTED, PACKED_IN_SHOP, NO_SIGNAL, BUSY, SERVER, PHONE_FULL }
 
 internal enum class LabelProblem { NO_LIST, NO_PICTURE }
 
@@ -93,6 +93,9 @@ internal sealed interface CheckNotice {
 
     /** Nothing can be added before there is a shop. */
     data object NoShop : CheckNotice
+
+    /** The phone has no space left. */
+    data object NotSaved : CheckNotice
 }
 
 internal sealed interface UndoAdd {
