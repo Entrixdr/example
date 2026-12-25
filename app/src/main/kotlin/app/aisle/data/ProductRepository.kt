@@ -28,3 +28,12 @@ interface ProductRepository {
      */
     suspend fun swapCandidates(facts: ProductFacts): List<ProductFacts>
 }
+
+/** The part of the product list that needs no signal and never asks for any. */
+fun interface ProductsOnPhone {
+    /**
+     * From the cache, however old, or the built-in list. Null for numbers that shops print themselves and for anything that is not a
+     * valid retail barcode.
+     */
+    suspend fun find(barcode: String): ProductFacts?
+}

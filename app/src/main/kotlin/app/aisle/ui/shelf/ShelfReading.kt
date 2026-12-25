@@ -3,11 +3,14 @@ package app.aisle.ui.shelf
 import androidx.compose.ui.geometry.Rect
 import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
+import app.aisle.core.shelf.ListedProduct
 import app.aisle.core.shelf.ReadQuality
+import app.aisle.core.shelf.SeenBarcode
 import app.aisle.core.shelf.ShelfComparer
 import app.aisle.core.shelf.ShelfTag
 import app.aisle.core.shelf.ShelfTagParser
 import app.aisle.core.shelf.ShelfTracker
+import app.aisle.core.shelf.withProducts
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -24,6 +27,17 @@ interface OnScreen {
 /** A photo as text. [scale] is how much larger or smaller to make it before reading; boxes come back in that size. */
 fun interface PhotoText {
     suspend fun read(scale: Double): OcrFrame
+}
+
+/** The picture a frame of text came from. */
+fun interface LivePicture {
+    /** Copies it, since it is gone once the frame has been dealt with. */
+    fun keep(): KeptPicture
+}
+
+/** A picture to find barcodes in, with their boxes in the same pixels as the text. */
+fun interface KeptPicture {
+    suspend fun barcodes(): List<SeenBarcode>
 }
 
 /** What a set of tags looks like in the list and on the picture. [tags] has the tag behind each mark. */
@@ -88,21 +102,30 @@ fun ShelfTag.priceFor(hasCard: Boolean): Long? = when {
 }
 
 /** What a photo says. [sure] holds the tags that read the same at both sizes; the others are marked as doubtful. */
-class PhotoTags(val all: List<ShelfTag>, val sure: List<ShelfTag>)
+class PhotoTags(val sure: List<ShelfTag>, val others: List<ShelfTag>) {
+    val all = sure + others
+
+    fun with(products: Map<ShelfTag, ListedProduct?>): PhotoTags {
+        val named = withProducts(all, products)
+        return PhotoTags(named.take(sure.size), named.drop(sure.size))
+    }
+}
 
 suspend fun readTwice(photo: PhotoText): PhotoTags {
     val full = photo.read(1.0)
     val scale = secondScale(full)
     val tags = ShelfTagParser.parse(full)
-    val again = ShelfTagParser.parse(photo.read(scale)).map { it.copy(box = it.box.dividedBy(scale)) }
+    val again = ShelfTagParser.parse(photo.read(scale)).map { tag ->
+        tag.copy(box = tag.box.dividedBy(scale), print = tag.print?.map { it.dividedBy(scale) })
+    }
     val tracker = ShelfTracker(needed = 2, window = 2)
     tracker.add(again)
     val sure = tracker.add(tags)
     val once = mutableListOf<ShelfTag>()
     for (tag in tags + again) {
-        if ((sure + once).none { it.box.isSamePlaceAs(tag.box) }) once += tag.copy(quality = ReadQuality.DOUBTFUL)
+        if ((sure + once).none { it.box.isSamePlaceAs(tag.box) }) once += tag.copy(quality = ReadQuality.DOUBTFUL, isBare = false)
     }
-    return PhotoTags(sure + once, sure)
+    return PhotoTags(sure, once)
 }
 
 /** Letters lower than this are hard to recognize. */

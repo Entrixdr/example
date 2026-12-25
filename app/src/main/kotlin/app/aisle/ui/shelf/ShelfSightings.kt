@@ -61,6 +61,22 @@ class ShelfSightings(private val map: StoreMapRepository) {
         }
     }
 
+    /** Tags that were seen under one name and now have another, old names to new ones. They stay one product each. */
+    fun rename(names: Map<String, String>) {
+        for ((before, now) in names) {
+            val from = itemKey(before)
+            val to = itemKey(now)
+            if (from == to || to.isEmpty()) continue
+            for (seen in views.map { it.start } + listOf(strangers)) {
+                seen.remove(from)?.let { seen.putIfAbsent(to, it.copy(name = now)) }
+            }
+            for (view in views) {
+                val waiting = view.pending.remove(from) ?: continue
+                if (to !in view.written) view.pending.putIfAbsent(to, Waiting(waiting.product.copy(name = now), waiting.since))
+            }
+        }
+    }
+
     private fun settleStrangers(atMillis: Long) {
         if (strangers.isNotEmpty()) begin(strangers.toMap(), atMillis)
     }
@@ -89,7 +105,9 @@ class ShelfSightings(private val map: StoreMapRepository) {
         if (!isLast && lastWriteAt.let { it != null && atMillis - it < WRITE_MILLIS }) return@withLock
         for (view in views.toList()) {
             val isOver = isLast || view !== views.last()
-            val due = view.pending.filterValues { isOver || it.product.priceCents != null || atMillis - it.since >= PRICE_MILLIS }
+            val due = view.pending.filterValues {
+                isOver || atMillis - it.since >= if (it.product.priceCents != null) NAME_MILLIS else PRICE_MILLIS
+            }
             if (due.isEmpty()) continue
             view.pending -= due.keys
             view.written += due.keys
@@ -111,6 +129,9 @@ class ShelfSightings(private val map: StoreMapRepository) {
         const val WRITE_MILLIS = 1_000L
         const val SETTLING_MILLIS = 2_000L
         const val REPLACED_MILLIS = 1_000L
+
+        /** How long a tag may take to get a better name from its barcode. The map cannot take a name back. */
+        const val NAME_MILLIS = 1_000L
 
         /** How long an uncertain price may become certain. */
         const val PRICE_MILLIS = 3_000L

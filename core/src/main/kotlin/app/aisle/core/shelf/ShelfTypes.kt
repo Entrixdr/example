@@ -13,6 +13,18 @@ enum class ReadQuality {
     DOUBTFUL,
 }
 
+/** The [words] a tag was read from. [slope] is how much the shelf drops towards the right, null when the text did not tell. */
+data class TagPrint(
+    val price: OcrBox,
+    val words: List<OcrBox>,
+    val slope: Double?,
+    /** False when it has two prices and nothing says why. One may be from the next label. */
+    val isOneLabel: Boolean = true,
+) {
+    internal operator fun plus(other: TagPrint) = copy(words = words + other.words)
+    fun map(change: (OcrBox) -> OcrBox) = copy(price = change(price), words = words.map(change))
+}
+
 /** One price tag as read from one frame. */
 data class ShelfTag(
     /** Best guess at the product name; empty when none was readable. */
@@ -29,6 +41,12 @@ data class ShelfTag(
     val quality: ReadQuality,
     /** Lower price that needs a store card or membership ("Member Price", "with Prime"), when it was printed. */
     val memberPriceCents: Long? = null,
+    /** The price itself read clearly: it is [ReadQuality.DOUBTFUL] only because nothing else on the tag could be read. */
+    val isBare: Boolean = false,
+    /** Null when only [box] is known. */
+    val print: TagPrint? = null,
+    /** What was read as the name, where [name] is from the product list instead. */
+    val readAs: String? = null,
 )
 
 /** A tag with the price per unit used for ranking. */

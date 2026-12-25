@@ -39,6 +39,7 @@ class AppContainerTest {
         assertEquals("Digestive Biscuits", biscuits.name)
         container.compare.add(biscuits, asOfMillis = 1)
         assertEquals(biscuits, container.compare.checked.first().single().facts)
+        assertEquals("Digestive Biscuits", container.productsOnPhone.find("5000168198491")?.name)
     }
 
     @Test

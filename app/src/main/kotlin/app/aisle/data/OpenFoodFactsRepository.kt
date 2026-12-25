@@ -11,12 +11,12 @@ internal class OpenFoodFactsRepository(
     private val client: OpenFoodFactsClient,
     private val builtIn: BuiltInProducts,
     private val clock: () -> Long,
-) : ProductRepository {
+) : ProductRepository, ProductsOnPhone {
     override suspend fun lookup(barcode: String): ProductResult {
         val readings = Barcode.readings(barcode)
         if (readings.any { it.isPrintedInShop }) return ProductResult.PackedInShop
         val cached = readings.firstNotNullOfOrNull { dao.product(it.cacheKey) }
-        if (cached != null && clock() - cached.fetchedAtMillis in 0 until FRESH_MILLIS) return cached.toResult()
+        if (cached != null && cached.isFresh()) return cached.toResult()
         readings.firstNotNullOfOrNull { builtIn.find(it.cacheKey) }?.let {
             return ProductResult.Found(it, BuiltInProducts.AS_OF_MILLIS, fromCache = true)
         }
@@ -33,6 +33,16 @@ internal class OpenFoodFactsRepository(
         }
         return ProductResult.NotFound
     }
+
+    override suspend fun find(barcode: String): ProductFacts? {
+        val readings = Barcode.readings(barcode)
+        if (readings.any { it.isPrintedInShop }) return null
+        val cached = readings.firstNotNullOfOrNull { dao.product(it.cacheKey) }
+        if (cached != null && cached.isFresh()) return cached.toFacts()
+        return readings.firstNotNullOfOrNull { builtIn.find(it.cacheKey) } ?: cached?.toFacts()
+    }
+
+    private fun ProductEntity.isFresh() = clock() - fetchedAtMillis in 0 until FRESH_MILLIS
 
     override suspend fun swapCandidates(facts: ProductFacts): List<ProductFacts> {
         val tags = usefulCategories(facts.categoryTags)

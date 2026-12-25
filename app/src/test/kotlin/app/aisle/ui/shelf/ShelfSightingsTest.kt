@@ -123,6 +123,33 @@ class ShelfSightingsTest {
         assertEquals(mapOf(1L to listOf("Jam"), 2L to listOf("Bleach")), map.byView)
     }
 
+    @Test fun `a tag that gets a better name before it is written is one product`() = runBlocking {
+        look(0, 750, "HARTLEYS", "Honey")
+        assertTrue("there is time for a better name", map.writes.isEmpty())
+        sightings.rename(mapOf("HARTLEYS" to "Hartley's Raspberry Jam"))
+        sightings.saw(listOf(SeenProduct("Hartley's Raspberry Jam", 108)), 1000)
+        sightings.write(1000)
+        assertEquals(mapOf(1L to listOf("Honey", "Hartley's Raspberry Jam")), map.byView)
+    }
+
+    @Test fun `a better name does not make it another shelf`() = runBlocking {
+        look(0, 3000, "XK ZR")
+        sightings.rename(mapOf("XK ZR" to "Hartley's Raspberry Jam"))
+        for (at in 3000L until 6000 step 250) {
+            sightings.saw(listOf(SeenProduct("Hartley's Raspberry Jam", 170)), at)
+            sightings.write(at)
+        }
+        assertEquals(setOf(1L), map.byView.keys)
+    }
+
+    @Test fun `a better name that was written already is not written again`() = runBlocking {
+        look(0, 2000, "Custard")
+        look(2000, 2250, "Custard", "CUSTD")
+        sightings.rename(mapOf("CUSTD" to "Custard"))
+        sightings.write(9000, isLast = true)
+        assertEquals(mapOf(1L to listOf("Custard")), map.byView)
+    }
+
     @Test fun `tags without a name are not for the map`() = runBlocking {
         look(0, 2000, "", " - ")
         assertTrue(map.writes.isEmpty())

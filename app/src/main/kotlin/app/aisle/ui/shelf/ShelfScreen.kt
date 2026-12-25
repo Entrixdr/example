@@ -23,9 +23,11 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.aisle.camera.BarcodeReader
 import app.aisle.camera.CameraGate
 import app.aisle.camera.CameraState
 import app.aisle.camera.CameraView
+import app.aisle.camera.LiveFrame
 import app.aisle.camera.TextReader
 import app.aisle.camera.map
 import app.aisle.camera.rememberCameraState
@@ -42,7 +44,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun ShelfScreen(container: AppContainer, nav: AisleNav) {
-    val model = viewModel { ShelfViewModel(container.shopping, container.storeMap, createSavedStateHandle()) }
+    val model = viewModel { ShelfViewModel(container.shopping, container.storeMap, container.productsOnPhone, createSavedStateHandle()) }
     CameraGate("Compare the prices on a shelf", withoutCamera = "Go to my list" to nav::toList) { ShelfCamera(model, nav) }
 }
 
@@ -51,6 +53,7 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
     val state by model.state.collectAsStateWithLifecycle()
     val camera = rememberCameraState()
     val reader = rememberTextReader()
+    val barcodes = rememberBarcodeReader()
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf(IntSize.Zero) }
 
@@ -59,7 +62,13 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
         onStopOrDispose { model.onHidden() }
     }
     val unread = state.photo?.takeIf { it.status == PhotoStatus.READING }?.image
-    LaunchedEffect(unread) { unread?.let { model.readPhoto(BitmapText(it.asAndroidBitmap(), reader)) } }
+    LaunchedEffect(unread) {
+        unread?.asAndroidBitmap()?.let { photo -> model.readPhoto({ barcodes.locate(photo) }, BitmapText(photo, reader)) }
+    }
+    suspend fun read(live: LiveFrame) = model.onFrame(reader.read(live.image), CameraWindow(live.toView, view)) {
+        val copy = live.copy()
+        KeptPicture { barcodes.locate(copy) }
+    }
 
     ShelfContent(
         state = state,
@@ -81,7 +90,7 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
         CameraView(
             camera,
             Modifier.fillMaxSize().keepScreenOn().onSizeChanged { view = it },
-            onFrame = if (state.mode == ShelfMode.LIVE) ({ live -> model.onFrame(reader.read(live.image), CameraWindow(live.toView, view)) }) else null,
+            onFrame = if (state.mode == ShelfMode.LIVE) ({ live -> read(live) }) else null,
         )
     }
 }
@@ -90,6 +99,13 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
 @Composable
 fun rememberTextReader(): TextReader {
     val reader = remember { TextReader() }
+    DisposableEffect(reader) { onDispose { reader.close() } }
+    return reader
+}
+
+@Composable
+private fun rememberBarcodeReader(): BarcodeReader {
+    val reader = remember { BarcodeReader() }
     DisposableEffect(reader) { onDispose { reader.close() } }
     return reader
 }

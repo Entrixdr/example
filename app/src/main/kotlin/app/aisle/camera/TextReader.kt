@@ -40,7 +40,7 @@ private fun Text.toFrame(width: Int, height: Int) = OcrFrame(
     },
 )
 
-private fun Rect.toBox() = OcrBox(left, top, right, bottom)
+internal fun Rect.toBox() = OcrBox(left, top, right, bottom)
 
 internal suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { waiting ->
     addOnSuccessListener { waiting.resume(it) }

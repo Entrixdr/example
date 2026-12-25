@@ -41,7 +41,9 @@ internal fun List<Double>.median(): Double = sorted().let { if (it.isEmpty()) 0.
 
 /** The frame's words with the shelf's slope removed. */
 internal class TagPage(val frame: OcrFrame) {
-    val slope: Double = shelfSlope(frame.lines)
+    /** Null when no line is long enough to tell. */
+    val printedSlope: Double? = shelfSlope(frame.lines)
+    val slope: Double = (printedSlope ?: 0.0).coerceIn(-0.25, 0.25)
     val lines: List<List<Word>> = frame.lines.mapIndexed { i, line -> wordsOf(line, i) }.filter { it.isNotEmpty() }
     val words: List<Word> = lines.flatten()
     val phrases: List<Phrase> = lines.flatMap(::phrasesOf)
@@ -93,7 +95,7 @@ internal class TagPage(val frame: OcrFrame) {
 
     private companion object {
         private val wordPattern = Regex("\\S+")
-        fun shelfSlope(lines: List<OcrLine>): Double {
+        fun shelfSlope(lines: List<OcrLine>): Double? {
             val slopes = lines.mapNotNull { line ->
                 val first = line.words.minByOrNull { it.box.left }?.box ?: return@mapNotNull null
                 val last = line.words.maxByOrNull { it.box.left }?.box ?: return@mapNotNull null
@@ -105,7 +107,7 @@ internal class TagPage(val frame: OcrFrame) {
             }.sortedBy { it.value }
             // Long lines count for more: a pixel of rounding matters less on them.
             var left = slopes.sumOf { it.run } / 2
-            return (slopes.firstOrNull { left -= it.run; left < 0 }?.value ?: 0.0).coerceIn(-0.25, 0.25)
+            return slopes.firstOrNull { left -= it.run; left < 0 }?.value
         }
 
         class Slope(val value: Double, val run: Int)

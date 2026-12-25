@@ -44,7 +44,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** One frame of the live view. [toView] maps boxes of the upright image onto the view, in pixels. */
-class LiveFrame(val image: InputImage, val toView: Matrix)
+class LiveFrame internal constructor(val image: InputImage, val toView: Matrix, private val source: ImageProxy) {
+    /** Without its colours. Unlike [image] it can still be read when the next frame has come. */
+    fun copy(): InputImage {
+        val light = source.planes[0]
+        val picture = greyPicture(light.buffer, light.rowStride, source.width, source.height)
+        return InputImage.fromByteArray(picture, source.width, source.height, source.imageInfo.rotationDegrees, InputImage.IMAGE_FORMAT_NV21)
+    }
+}
 
 /** Handle on the camera of one [CameraView]. */
 class CameraState internal constructor(private val context: Context) {
@@ -179,6 +186,7 @@ private class FrameAnalyzer(
         val frame = LiveFrame(
             InputImage.fromMediaImage(image, degrees),
             uprightToView(upright, proxy.imageInfo.sensorToBufferTransformMatrix, toView),
+            proxy,
         )
         // Started even when the scope is already gone, or the camera would wait for this frame forever.
         scope.launch(start = CoroutineStart.ATOMIC) {
