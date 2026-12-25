@@ -43,7 +43,7 @@ data class MapProduct(
 )
 
 enum class Certainty {
-    /** Seen on one trip. */
+    /** Seen on one trip, or on several that do not agree on where it is. */
     SKETCH,
 
     /** Two trips agree on where it is. */

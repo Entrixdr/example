@@ -17,7 +17,7 @@ internal fun names(names: List<String>, most: Int = names.size): String {
 }
 
 internal fun Certainty.inWords() = when (this) {
-    Certainty.SKETCH -> "Seen on one trip, so this is a sketch."
+    Certainty.SKETCH -> "No two trips agree it is here yet, so this is a sketch."
     Certainty.LIKELY -> "Two trips agree it is here."
     Certainty.SETTLED -> "Three or more trips agree it is here."
 }

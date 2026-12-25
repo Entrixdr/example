@@ -133,7 +133,7 @@ private fun Offer(refusal: Refusal?, actions: MapActions) = Page {
         null -> {
             Title("See the shop’s real shape")
             Words("Aisle counts your steps and turns during a trip to work out where the shelves are, without using your location.")
-            Words("A notification shows while it counts, and you can stop it there.")
+            Words("The phone can show a notification while it counts. You can stop it there or here.")
             MainButton("Turn on step tracking", actions.turnOnTracking, Modifier.fillMaxWidth())
         }
         Refusal.CAN_ASK_AGAIN -> {

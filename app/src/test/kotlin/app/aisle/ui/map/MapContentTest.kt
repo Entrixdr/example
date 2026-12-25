@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.core.walk.FloorPlan
+import app.aisle.data.ListItem
 import app.aisle.ui.list.LargeText
 import app.aisle.ui.list.LargeTextRule
 import app.aisle.ui.list.PHONE
@@ -44,8 +45,8 @@ import app.aisle.ui.map.MadeUpShop.Companion.afterEightTrips
 import app.aisle.ui.map.MadeUpShop.Companion.afterOneTrip
 import app.aisle.ui.map.MadeUpShop.Companion.list
 import app.aisle.ui.theme.AisleTheme
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -112,6 +113,12 @@ class MapContentTest {
     }
 
     @Test
+    fun `the key calls a sketch a sketch, because more than one trip can have been there`() {
+        show(afterOneTrip().state(list))
+        compose.onNodeWithText("Still a sketch").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun `the strip names the next stop and brings it into view`() {
         val shop = MadeUpShop.big().state(list)
         show(shop.copy(next = shop.stops.last { it.toGet.isNotEmpty() }.let { Next(it, 9) }))
@@ -139,13 +146,6 @@ class MapContentTest {
     }
 
     @Test
-    fun `it opens where the user was last`() {
-        val shop = MadeUpShop.big().state(list)
-        val far = shop.stops[shop.stops.size - 3]
-        show(shop.copy(map = shop.map.copy(lastHere = far.id)))
-        stop(far.section.label).assertIsDisplayed()
-    }
-    @Test
     fun `what the strip pointed at goes dark again, whatever is tapped meanwhile`() {
         show(shop())
         val before = compose.onRoot().captureToImage().toPixelMap().buffer
@@ -157,6 +157,13 @@ class MapContentTest {
         assertArrayEquals(before, compose.onRoot().captureToImage().toPixelMap().buffer)
     }
 
+    @Test
+    fun `it opens where the user was last`() {
+        val shop = MadeUpShop.big().state(list)
+        val far = shop.stops[shop.stops.size - 3]
+        show(shop.copy(map = shop.map.copy(lastHere = far.id)))
+        stop(far.section.label).assertIsDisplayed()
+    }
 
     @Test
     fun `a map that grows moves its stops into place`() {
@@ -203,6 +210,18 @@ class MapContentTest {
         show(ready.copy(stops = stops, sheet = MapSheet.Section(dairy.id)))
         compose.onNodeWithText("£2.00, 6 weeks ago").performScrollTo().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("seen today").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `only a price from another trip is last time's`() {
+        fun priced(isRemembered: Boolean) = MadeUpShop.item(1, "Rice pudding").copy(priceCents = 150, priceIsRemembered = isRemembered)
+        val ready = shop()
+        val dairy = ready.stops.single { it.section.label == "Dairy" }
+        fun with(item: ListItem) = ready.copy(stops = ready.stops.map { if (it == dairy) it.copy(toGet = listOf(item)) else it }, sheet = MapSheet.Section(dairy.id))
+        show(with(priced(isRemembered = true)))
+        compose.onNodeWithText("£1.50 last time").assertIsDisplayed()
+        state = with(priced(isRemembered = false))
+        compose.onNodeWithText("£1.50").assertIsDisplayed()
     }
 
     @Test
@@ -306,7 +325,7 @@ class MapContentTest {
     @Test
     fun `without tracking the shape offers it, and says what to do after a refusal`() {
         show(shapeWith(Tracking.OFF))
-        compose.onNodeWithText("A notification shows while it counts, and you can stop it there.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("The phone can show a notification while it counts. You can stop it there or here.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Turn on step tracking").performClick()
         state = shapeWith(Tracking.OFF, refusal = Refusal.CAN_ASK_AGAIN)
         compose.onNodeWithText("Route works without it.", substring = true).assertIsDisplayed()

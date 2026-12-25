@@ -69,7 +69,7 @@ class MapWordsTest {
     @Test
     fun `a stop is described in words, with what matters first`() {
         assertEquals(
-            "Section 6, stop 6 of 7. 2 on your list: Bleach, Foil. You were last here. Seen on one trip, so this is a sketch. Not seen lately.",
+            "Section 6, stop 6 of 7. 2 on your list: Bleach, Foil. You were last here. No two trips agree it is here yet, so this is a sketch. Not seen lately.",
             spoken(stop(6, "Bleach", "Foil", certainty = Certainty.SKETCH, isStale = true), 7, isHere = true),
         )
         assertEquals("Section 2, stop 2 of 7. Three or more trips agree it is here.", spoken(stops[1], 7, isHere = false))

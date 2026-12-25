@@ -84,7 +84,7 @@ class MapScreenshots {
 
     @Test fun `after eight trips, at the end`() {
         show(afterEightTrips().state(list))
-        compose.onNode(hasText("Seen on one trip") or hasText("Two trips agree")).performScrollTo()
+        compose.onNode(hasText("Still a sketch") or hasText("Two trips agree")).performScrollTo()
         shoot("map_eight_trips_end")
     }
 
