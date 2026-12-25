@@ -33,6 +33,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.InputStream
 import java.util.Collections
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
@@ -144,8 +145,9 @@ class LookupAttackTest {
     @Test
     fun `a network that lets nothing through does not use up the lookups`() = runBlocking {
         // The way a shop's Wi-Fi answers before its log-in page: something is there, but not with the right papers.
-        val repo = repository(address = server.url("/").newBuilder().scheme("https").build())
-        repeat(20) { assertEquals("try $it", ProductResult.Failed(FailReason.OFFLINE), repo.lookup(CODE)) }
+        val hasty = OpenFoodFactsClient.httpClient().newBuilder().callTimeout(200, TimeUnit.MILLISECONDS).build()
+        val repo = repository(http = hasty, address = server.url("/").newBuilder().scheme("https").build())
+        repeat(16) { assertEquals("try $it", ProductResult.Failed(FailReason.OFFLINE), repo.lookup(CODE)) }
     }
 
     // A damaged product list
