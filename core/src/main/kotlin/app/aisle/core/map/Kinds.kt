@@ -30,7 +30,7 @@ internal object Kinds {
         """),
         Kind("Bread", BAKERY, """
             bread, loaf, sourdough, baguette, veda, wheaten, soda farl, farl, potato bread, soda bread, batch, toastie,
-            nutty krust, wholemeal, bloomer, tiger bloomer, hovis, kingsmill, warburtons, brennans, irwins
+            nutty krust, wholemeal, bloomer, tiger bloomer, hovis, kingsmill, warburtons, brennans, irwins, baker street
         """),
         Kind("Rolls and wraps", BAKERY, """
             roll, bap, bun, burger bun, bagel, wrap, pitta, naan, tortilla, tortilla wrap, brioche
@@ -38,7 +38,7 @@ internal object Kinds {
         Kind("Cakes and pastries", BAKERY, """
             cake, cupcake, muffin, croissant, doughnut, donut, brownie, traybake, scone, tart, eclair, flapjack, pastry,
             pancake, crumpet, swiss roll, pain au chocolat, angel slice, french fancy, barmbrack, fruit loaf, malt loaf, gravy
-            ring, caramel square, mince pie, christmas pudding, christmas cake
+            ring, caramel square, mince pie, christmas pudding, christmas cake, victoria sponge, trifle sponge
         """),
         Kind("Cooked meats", DELI, """
             ham, cooked ham, salami, chorizo, pastrami, corned beef, cooked chicken, roast beef, sliced turkey, pepperoni,
@@ -47,7 +47,7 @@ internal object Kinds {
         Kind("Dips and salads", DELI, """
             houmous, hummus, coleslaw, potato salad, tzatziki, guacamole, dip, pasta salad, egg mayonnaise, egg mayo
         """),
-        Kind("Picnic food", DELI, "scotch egg, sausage roll, pork pie, cocktail sausage, quiche, savoury egg, mini savoury egg"),
+        Kind("Picnic food", DELI, "scotch egg, sausage roll, pork pie, cocktail sausage, quiche, onion quiche, savoury egg, mini savoury egg"),
         Kind("Bacon and sausages", MEAT, """
             bacon, rasher, back bacon, sausage, pork sausage, black pudding, white pudding, vegetable roll, gammon
         """),
@@ -73,7 +73,7 @@ internal object Kinds {
         """),
         Kind("Cheese", DAIRY, """
             cheese, cheddar, mozzarella, brie, parmesan, feta, halloumi, camembert, red leicester, cheestring, babybel,
-            philadelphia, dairylea, edam, gouda, stilton, cheese slice, grated cheese, cream cheese, mature
+            philadelphia, dairylea, edam, gouda, stilton, cheese slice, grated cheese, cream cheese, salad cheese, mature
         """),
         Kind("Butter and spreads", DAIRY, """
             butter, margarine, lurpak, flora, dairygold, kerrygold, stork, buttery spread, dairy spread, slightly salted
@@ -83,7 +83,7 @@ internal object Kinds {
             cream, double cream, single cream, whipping cream, soured cream, creme fraiche, custard, elmlea
         """),
         Kind("Eggs", EGGS, "egg, free range egg"),
-        Kind("Ice cream", FROZEN, "ice cream, ice lolly, lolly, magnum, cornetto, ben jerry, choc ice, viennetta, sorbet"),
+        Kind("Ice cream", FROZEN, "ice cream, ice lolly, lolly, magnum, cornetto, ben jerry, haagen dazs, choc ice, viennetta, sorbet"),
         Kind("Frozen pizza", FROZEN, "pizza, pepperoni pizza, margherita"),
         Kind("Frozen chips", FROZEN, """
             chip, oven chip, mccain, french fry, fry, potato waffle, waffle, hash brown, wedge, roast potato, croquette
@@ -99,7 +99,9 @@ internal object Kinds {
             pea
         """),
         Kind("Tinned tomatoes", CANNED, "chopped tomato, plum tomato, passata, tomato puree"),
-        Kind("Tinned fish", CANNED, "tuna, tuna chunk, tuna steak in brine, sardine, tinned salmon, pilchard"),
+        Kind("Tinned fish", CANNED, """
+            tuna, tuna chunk, tuna steak in brine, sardine, tinned salmon, pilchard, in spring water, in sunflower oil, in olive oil
+        """),
         Kind("Pasta", PASTA_RICE, """
             pasta, spaghetti, penne, fusilli, macaroni, lasagne, lasagne sheet, tagliatelle, conchiglie, farfalle,
             linguine
@@ -108,8 +110,8 @@ internal object Kinds {
         Kind("Noodles", PASTA_RICE, "noodle, pot noodle, egg noodle, super noodle"),
         Kind("Cooking oils", OILS_SAUCES, "oil, olive oil, sunflower oil, vegetable oil, rapeseed oil, coconut oil"),
         Kind("Table sauces", OILS_SAUCES, """
-            ketchup, mayonnaise, mayo, brown sauce, hp sauce, mustard, salad cream, relish, bbq sauce, vinegar, cider
-            vinegar, pickle
+            ketchup, tomato ketchup, mayonnaise, mayo, brown sauce, hp sauce, mustard, salad cream, relish, bbq sauce, vinegar, cider
+            vinegar, wine vinegar, pickle
         """),
         Kind("Cooking sauces", OILS_SAUCES, """
             pasta sauce, curry sauce, pesto, soy sauce, dolmio, homepride, cooking sauce, bolognese sauce, korma sauce,
@@ -126,18 +128,21 @@ internal object Kinds {
         """),
         Kind("Cereals", BREAKFAST, """
             cereal, corn flake, cornflake, weetabix, krave, rice krispie, coco pop, muesli, granola, porridge, porridge oat, oat,
-            cheerio, shreddies, crunchy nut, country crisp, special k, bran flake, shredded wheat, frosties, alpen, ready brek, sugar puff
+            cheerio, shreddies, crunchy nut, country crisp, special k, bran flake, shredded wheat, frosties, alpen, ready brek, sugar puff,
+            wheat biscuit, wholewheat biscuit, rice pop
         """),
         Kind("Jams and spreads", BREAKFAST, """
             jam, marmalade, honey, peanut butter, nutella, marmite, lemon curd, chocolate spread, strawberry jam
         """),
         Kind("Crisps", SNACKS, """
             crisp, tayto, walkers, doritos, pringles, hula hoop, quavers, wotsits, monster munch, popcorn, tortilla chip,
-            cheese onion, salt vinegar, kettle chip, sensations, skips, mccoys, hunky dorys, ready salted, prawn cocktail
+            cheese onion, salt vinegar, kettle chip, sensations, skips, mccoys, hunky dorys, ready salted, prawn cocktail,
+            prawn cracker, mini cheddar
         """),
         Kind("Biscuits", SNACKS, """
             biscuit, digestive, chocolate digestive, hobnob, bourbon, custard cream, shortbread, cookie, jaffa cake, rich tea,
-            cracker, cream cracker, crunch cream, bourbon cream, jammie dodger, wafer, caramel wafer, oatcake, oreo, ginger nut, penguin, club biscuit, malted milk, digestive biscuit
+            cracker, cream cracker, crunch cream, bourbon cream, jammie dodger, wafer, caramel wafer, oatcake, oreo, ginger nut, penguin, club biscuit, malted milk, digestive biscuit, digestive milk chocolate,
+            digestive dark chocolate, fig roll
         """),
         Kind("Chocolate", SNACKS, """
             chocolate, dairy milk, galaxy, mars, mars bar, snickers, twix, maltesers, kitkat, kit kat, quality street,
@@ -151,7 +156,7 @@ internal object Kinds {
         Kind("Nuts", SNACKS, "nut, mixed nut, cashew, peanut, salted peanut, almond, pistachio, walnut, raisin, sultana"),
         Kind("Tea and coffee", DRINKS, """
             tea, tea bag, teabag, green tea, coffee, instant coffee, nescafe, punjana, nambarrie, barrys, tetley, pg tip, kenco,
-            hot chocolate, drinking chocolate, twinings, earl grey, douwe egberts, typhoo, decaf, cappuccino, latte, ground coffee
+            hot chocolate, drinking chocolate, twinings, earl grey, douwe egberts, typhoo, decaf, cappuccino, latte, ground coffee, coffee bean
         """),
         Kind("Fizzy drinks", DRINKS, """
             coke, diet coke, coke zero, coca cola, coca cola zero, pepsi, pepsi max, diet pepsi, fanta, sprite, 7up, lemonade,
@@ -218,7 +223,7 @@ internal object Kinds {
         lurpak flora dairygold kerrygold stork magnum cornetto viennetta beanz dolmio homepride weetabix krave
         cheerio shreddies frosties alpen nutella marmite tayto doritos pringles quavers wotsits sensations
         skips mccoys hobnob bourbon oreo penguin galaxy snickers twix maltesers kitkat wispa crunchie lindt twirl
-        aero haribo starburst skittles starmix tangfastics nescafe punjana nambarrie barrys tetley kenco coke pepsi
+        aero bounty haribo starburst skittles starmix tangfastics nescafe punjana nambarrie barrys tetley kenco coke pepsi
         fanta sprite 7up lucozade ribena robinsons vimto tropicana miwadi ballygowan volvic evian guinness heineken
         magners carlsberg tennents budweiser smirnoff bushmills jameson baileys gordons persil ariel daz lenor
         vanish andrex cushelle kleenex regina domestos cif dettol zoflora febreze colgate listerine radox lemsip
@@ -252,6 +257,9 @@ internal object Kinds {
         "Pet food" to setOf("Dog food", "Cat food"),
     )
 
+    /** Whatever comes before it is the flavour: "butternut squash soup", "cheddar and red onion crisps". */
+    private val neverFlavours = setOf("soup", "crisps", "biscuits", "cookies")
+
     private class Match(val kind: Kind, val isCertain: Boolean, val isLastWord: Boolean)
 
     /** On its own this is the frozen kind; "Kettle Chips" and "choc chip" are not. */
@@ -270,7 +278,8 @@ internal object Kinds {
             for (length in minOf(LONGEST_PHRASE, end) downTo 1) {
                 val phrase = singular.subList(end - length, end).joinToString(" ")
                 val kind = phrases[phrase] ?: continue
-                val match = Match(kind, length > 1 || phrase in certain, end == words.size)
+                val isLast = end == words.size
+                val match = Match(kind, length > 1 || phrase in certain || isLast && words.last() in neverFlavours, isLast)
                 if (match.isCertain) return match
                 possible = possible ?: match
             }

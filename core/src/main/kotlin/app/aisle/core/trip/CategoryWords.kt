@@ -17,8 +17,8 @@ internal object CategoryWords {
         else -> word
     }
 
-    /** Words whose plural means something else than their singular: pepper is a spice, peppers are vegetables. */
-    val pluralOnly: Map<String, Category> = mapOf("peppers" to PRODUCE, "greens" to PRODUCE)
+    /** Words whose plural means something else than their singular: pepper is a spice, peppers are vegetables, wheats are a cereal. */
+    val pluralOnly: Map<String, Category> = mapOf("peppers" to PRODUCE, "greens" to PRODUCE, "wheats" to BREAKFAST)
 
     private val HERBS = "basil, parsley, cilantro, coriander, dill, thyme, rosemary, sage, mint, chives, tarragon"
 
@@ -207,7 +207,7 @@ internal object CategoryWords {
             dish brush, scouring pad, steel wool, mop, broom, rubber glove, battery, light bulb, lightbulb, candle,
             match, lighter, air freshener, febreze, drain cleaner, bug spray, ant trap, duct tape, charcoal,
             tide, tide pod, downy, cascade, swiffer, swiffer pad, charmin, bounty, magic eraser, pine sol, oxiclean,
-            air filter, furnace filter, rock salt, paper bowl, plastic spoon
+            air filter, furnace filter, paper bowl, plastic spoon
         """,
         PERSONAL_CARE to """
             toothpaste, toothbrush, floss, dental floss, mouthwash, shampoo, conditioner, deodorant, soap, bar soap,

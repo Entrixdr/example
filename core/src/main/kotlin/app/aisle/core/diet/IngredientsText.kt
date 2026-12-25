@@ -35,17 +35,20 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         markContainsStatements()
     }
 
+    private val table by lazy(LazyThreadSafetyMode.NONE) { nutritionTable() }
+    private val listed by lazy(LazyThreadSafetyMode.NONE) {
+        tokens.indices.filter {
+            tokens[it].isWord && !aside[it] && !negated[it] && !table[it] && tokens[it].norm !in STATEMENT_WORDS && tokens[it].norm !in Vocabulary.packaging
+        }
+    }
+    private val isOneItem get() = listed.isEmpty() || (listed.first() + 1..listed.last()).none { tokens[it].startsItem }
+
     /** Why the absence of a match would prove nothing, or null when this is a complete, readable list. */
     val problem: String? by lazy(LazyThreadSafetyMode.NONE) {
         val words = tokens.filter { it.isWord }
-        val table = nutritionTable()
-        val listed = tokens.indices.filter {
-            tokens[it].isWord && !aside[it] && !negated[it] && !table[it] && tokens[it].norm !in STATEMENT_WORDS && tokens[it].norm !in Vocabulary.packaging
-        }
         // A bacterium, a nutrient or a claim on its own does not mean that the list was entered.
         val cultures = cultures()
         val foods = listed.filterNot { tokens[it].norm.length == 1 || AMOUNT.matches(tokens[it].norm) || tokens[it].norm in NUTRIENTS || tokens[it].norm in CLAIMED || tokens[it].norm in Vocabulary.notFoods || cultures[it] || isPrintedDate(it) }
-        val isOneItem = listed.isEmpty() || (listed.first() + 1..listed.last()).none { tokens[it].startsItem }
         when {
             words.all { it.norm in Vocabulary.placeholder } || (listed.isEmpty() || listed.size > 1 && foods.isEmpty()) && !isCutOff() -> NO_LIST
             tokens.indices.count { !table[it] && tokens[it].norm in Vocabulary.nutritionTable } >= 4 -> SCRAMBLED
@@ -58,6 +61,17 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
             else -> null
         }
     }
+
+    /** Every word, in the plural too where that is how it stands. */
+    val singulars: Set<String> get() = tokens.flatMapTo(HashSet()) { it.singulars }
+
+    /**
+     * The words of the only ingredient. Empty when there are more, when it says that it is all of the food, and when there are enough words for
+     * a list that lost its commas: "sugar pasteurised egg white".
+     */
+    val onlyIngredient: Set<String> get() =
+        if (!isOneItem || listed.size > 3 || "100%" in text) emptySet()
+        else listed.filter { tokens[it].norm !in Vocabulary.notFoods }.flatMapTo(HashSet()) { tokens[it].singulars }
 
     /** "May contain nuts and other allergens" does not say which. "For other allergens, see ingredients in bold" says where to look. */
     val warnsOfUnnamed: Boolean get() = tokens.indices.any {

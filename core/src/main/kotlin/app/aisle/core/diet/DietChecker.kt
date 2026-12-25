@@ -17,7 +17,7 @@ object DietChecker {
             profile.avoidWords.map { it.trim() }.filter { tokenize(it).isNotEmpty() }.distinctBy(::normalizeWord).map(Concern::ForWord)
 }
 
-private class Sources(facts: ProductFacts) {
+private class Sources(private val facts: ProductFacts) {
     private class Tag(raw: String) {
         val language: String? = raw.substringBefore(':', "").trim().lowercase().ifEmpty { null }
         val words: String = raw.substringAfter(':').replace('-', ' ').trim().lowercase()
@@ -38,6 +38,14 @@ private class Sources(facts: ProductFacts) {
         // The analysis is of the listed ingredients, which a photo can contradict.
         val marks = if (facts.source == FactsSource.LABEL_PHOTO) labels else analysis + labels
         marks.any { it == "vegan" || it == "vegetarian" } || ingredients?.isSuitableForVegetarians == true
+    }
+
+    /** Some records stop after one ingredient: "wheat flour" for biscuits. A food named after its ingredient, such as rice cakes, needs no more. */
+    private val isOnlyAPart by lazy(LazyThreadSafetyMode.NONE) {
+        val only = ingredients?.onlyIngredient.orEmpty()
+        if (only.isEmpty() || name.singulars.any { it in only }) return@lazy false
+        val kinds = name.singulars + facts.categoryTags.flatMap { singulars(it.lowercase().split(':', '-', ' ').last()) }
+        only.any { it in Vocabulary.additions } || kinds.any { it in Vocabulary.takesSeveral }
     }
 
     private fun lexicons(diet: Diet): List<Lexicon> = if (isVegetarian) Lexicons.of(diet) - Lexicons.glycerides else Lexicons.of(diet)
@@ -97,6 +105,7 @@ private class Sources(facts: ProductFacts) {
         val missing = when {
             ingredients == null -> IngredientsText.NO_LIST
             ingredients.problem != null -> ingredients.problem
+            isOnlyAPart -> IngredientsText.SINGLE
             concern is Concern.ForAllergen -> ingredients.unclearWord(listOf(Lexicons.of(concern.allergen)))
             concern is Concern.ForDiet -> ingredients.unclearWord(Lexicons.of(concern.diet))
             else -> null
