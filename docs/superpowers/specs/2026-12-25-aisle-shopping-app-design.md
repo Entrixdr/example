@@ -25,6 +25,13 @@ kept because they work, but when the two pull apart the UK wins.
   half price, "was £3 now £2". Unit prices are per 100 g, kg, 100 ml or litre ("46p per 100g",
   "£1.25 per litre"). "Clubcard Price", "Nectar price", "Lidl Plus" and similar are member prices.
   Independent shops also use handwritten tags ("3-50 each"), which often will not read.
+- **Electronic shelf labels** are common in small shops too: grey screen in a white frame, tiny name on
+  top, big price ("£145.00", "£2.50", "99p"), then "£145.00 per ITEM" and a barcode number. Offers are white on dark
+  red: "ONLY £2", "ONLY £1.40". "ONLY" is part of the offer, not the name. Many sit behind reflective fridge
+  doors, so the live view has to cope with glare: move closer, or use the shutter button.
+- **Packs labelled in the shop** (butcher, deli, bakery) carry the shop's name in a black band, then the product
+  name, then the price of that pack ("Turkey Fillet, £42.79"). The shop's name is not the product name. The same
+  product at different prices is different packs, not a misread. Several identical labels in view count once.
 - **Units:** g, kg, ml, l, cl, pints; "4 x 125g", "6 x 330ml", "4 pack", "24s". Loose items are per kg or each.
   Compare per 100 g or 100 ml.
 - **Receipts:** often quantity, description, unit price and amount in columns; VAT letters (A, B, D, F, Z, `*`,
@@ -39,8 +46,8 @@ kept because they work, but when the two pull apart the UK wins.
 - **Shopping words:** mince, gammon, courgettes, aubergine, rocket, crisps, biscuits, squash, fizzy drinks, loo roll,
   kitchen roll, tin foil, washing-up liquid, nappies, tea bags, and local ones: soda farls, potato bread, wheaten
   bread, Veda, vegetable roll, champ.
-- **Barcodes** starting with 2 are printed in the shop for weighed items and mean nothing elsewhere: say so
-  instead of looking them up.
+- **Barcodes** starting with 2 are printed in the shop for weighed items and mean nothing elsewhere. Don't look them
+  up: say the shop packed it, and offer to read the label with the camera for its price and ingredients.
 
 ## Goals
 
