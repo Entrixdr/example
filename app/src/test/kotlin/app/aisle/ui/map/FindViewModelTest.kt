@@ -283,7 +283,8 @@ class FindViewModelTest {
         val taken = model.await { it.chosen?.taken?.size == 1 && it.chosen.found == null }.chosen!!.taken.single()
         nextRound()
         baking()
-        val again = model.await { it.answered?.answers?.found?.size == 1 }.answered!!.answers!!.found.single()
+        // The answer from before it was taken out may still be there for a moment.
+        val again = model.await { it.answered?.answers?.found?.singleOrNull()?.place?.lastSeenAtMillis == now }.answered!!.answers!!.found.single()
         assertEquals("Aisle 3" to now, again.place.aisle!!.name to again.place.lastSeenAtMillis)
         assertFalse(again.place.mayHaveMoved)
         model.putBack(taken)
