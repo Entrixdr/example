@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -104,6 +105,8 @@ class WalkController(
             merge(
                 isSwitchedOn.filter { isOn -> !isOn },
                 shopping.activeTrip.filter { it?.id != trip.id },
+                // A shop that is deleted takes the walk with it, and the next scan or tick has to find none running.
+                shopping.activeTrip.map { it?.store?.id }.distinctUntilChanged().drop(1).filter { !walk.isThere() },
                 _stopped.filter { it == trip.id },
                 nothingNoticed(idle),
                 flow {
@@ -156,6 +159,13 @@ class WalkController(
                     _live.value = _live.value?.copy(path = tracker.path)
                 }
             } while (save())
+        }
+
+        /** Not once its shop was deleted. */
+        suspend fun isThere(): Boolean {
+            var isThere = true
+            isStored { isThere = storeMap.addSteps(walkId, emptyList()) }
+            return isThere
         }
 
         /** False when the walk is gone. What does not fit on the phone is tried again the next time. */

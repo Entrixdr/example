@@ -10,6 +10,7 @@ import app.aisle.data.AppContainer
 import app.aisle.data.SeenProduct
 import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
+import app.aisle.data.StoreMapRepository
 import app.aisle.ui.shelf.refusingWhenFull
 import app.aisle.walk.FakeSensors
 import app.aisle.walk.FakeStop
@@ -103,6 +104,23 @@ class SettingsViewModelTest {
         }
         model.setCurrencySymbol("€")
         assertEquals("€", model.await { it.currencySymbol == "€" }.currencySymbol)
+    }
+
+    @Test
+    fun `steps that a full phone cannot delete go on being tracked`() = runBlocking {
+        container.shopping.addStore("Corner Shop")
+        container.settings.setStepTracking(true)
+        var isFull = true
+        val model = SettingsViewModel(container.settings, container.shopping, refusingWhenFull<StoreMapRepository>(container.storeMap) { isFull }, walk)
+        watching.launch { model.state.collect {} }
+        model.await { it.isTrackingSteps }
+        model.deleteSteps()
+        assertEquals(false, model.await { it.isNotSaved }.areStepsDeleted)
+        assertNull(walk.stopped.value)
+        isFull = false
+        model.deleteSteps()
+        model.await { it.areStepsDeleted }
+        assertEquals(container.shopping.activeTrip.first()!!.id, walk.stopped.value)
     }
 
     @Test

@@ -78,9 +78,9 @@ internal class SettingsViewModel(
     }
 
     fun deleteSteps() = write {
+        storeMap.deleteSteps()
         // The walk that is going on is deleted too, and otherwise the next scan or tick would start one on the same trip.
         if (settings.settings.first().stepTracking) walk.stop(shopping.activeTrip.first()?.id)
-        storeMap.deleteSteps()
         stepsDeleted.value = true
     }
 
