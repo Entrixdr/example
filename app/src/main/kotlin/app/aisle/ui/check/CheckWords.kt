@@ -51,7 +51,8 @@ internal fun DietReport.inWords(): DietWords {
 /** For a row in a list: "Contains milk and eggs. May contain nuts. Not vegan". */
 internal fun DietReport.inShort(): String {
     if (overall == Verdict.UNKNOWN) return CANNOT_TELL
-    if (overall == Verdict.NOTHING_FOUND) return if (findings.leaveOutPeanuts()) "$NOTHING_FOUND. Not checked for peanuts" else NOTHING_FOUND
+    val notLookedFor = "Not checked for peanuts".takeIf { findings.leaveOutPeanuts() }
+    if (overall == Verdict.NOTHING_FOUND) return listOfNotNull(NOTHING_FOUND, notLookedFor).joinToString(". ")
     val (diets, things) = findings.filter { it.verdict >= Verdict.MAY_CONTAIN }.partition { it.concern is Concern.ForDiet }
     fun all(start: String, verdict: Verdict) =
         things.filter { it.verdict == verdict }.takeIf { it.isNotEmpty() }?.let { "$start ${it.map { f -> f.concern.label }.joined("and")}" }
@@ -59,7 +60,7 @@ internal fun DietReport.inShort(): String {
     val open = if (unknown.size > MOST_NAMED) "${unknown.size} others" else unknown.concerns("or")
     return (
         listOfNotNull(all("Contains", Verdict.CONFLICT), all("May contain", Verdict.MAY_CONTAIN)) + diets.map { it.headline() } +
-            listOfNotNull("$CANNOT_TELL about $open".takeIf { unknown.isNotEmpty() })
+            listOfNotNull("$CANNOT_TELL about $open".takeIf { unknown.isNotEmpty() }, notLookedFor)
         ).joinToString(". ")
 }
 
@@ -90,7 +91,10 @@ private fun List<Finding>.lookedFor(last: String): String {
 
 /** People also call peanuts nuts, so finding no nuts must not sound as if there were no peanuts. */
 private fun List<Finding>.leaveOutPeanuts() =
-    any { it.concern == Concern.ForAllergen(Allergen.TREE_NUTS) } && none { it.concern == Concern.ForAllergen(Allergen.PEANUTS) }
+    any { it.concern == Concern.ForAllergen(Allergen.TREE_NUTS) && it.verdict == Verdict.NOTHING_FOUND } && none { it.concern.isPeanuts }
+
+private val Concern.isPeanuts: Boolean
+    get() = this == Concern.ForAllergen(Allergen.PEANUTS) || this is Concern.ForWord && word.lowercase().removeSuffix("s") == "peanut"
 
 private val Concern.inWords: String get() = if (this is Concern.ForDiet) "anything not $label" else label
 

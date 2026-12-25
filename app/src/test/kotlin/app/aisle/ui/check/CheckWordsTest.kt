@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneOffset
+import kotlin.random.Random
 
 class CheckWordsTest {
     private val biscuits = ProductFacts(
@@ -117,6 +118,51 @@ class CheckWordsTest {
             "May contain milk. Can’t tell about 4 others",
             report(trace, Allergen.MILK, Allergen.EGGS, Allergen.FISH, Allergen.SOY, Allergen.SESAME).inShort(),
         )
+    }
+
+    @Test
+    fun `whatever the diet and the data, a row leaves out nothing that its page warns about`() {
+        val texts = listOf(
+            null, "", "Oats, sugar, salt.", "Peanuts, sugar, salt.", "Oats, honey, skimmed milk powder. May contain nuts.", "Wheat flour, sugar, skimm",
+            "Sugar, palm oil, almonds. May contain peanuts.", "Rice, salt. May contain other allergens.", "Wheat flour, emulsifier (E471), egg white, salt.",
+        )
+        val tags = listOf("en:milk", "en:nuts", "en:peanuts", "en:gluten", "nl:melk")
+        val random = Random(20)
+        fun <T> some(all: List<T>, chance: Double) = all.filter { random.nextDouble() < chance }.toSet()
+        repeat(5_000) {
+            val facts = ProductFacts(
+                "1", listOf("Bar", "Peanut bar", "Mixed nuts").random(random), ingredientsText = texts.random(random), ingredientsLanguage = "en",
+                allergenTags = some(tags, 0.1), tracesTags = some(tags, 0.1), analysisTags = some(listOf("en:vegan", "en:maybe-vegan", "en:non-vegetarian"), 0.1),
+                source = FactsSource.entries.random(random),
+            )
+            val report = DietChecker.check(DietProfile(some(Allergen.entries, random.nextDouble()) + Allergen.TREE_NUTS, some(Diet.entries, 0.3), some(listOf("palm oil", "peanuts"), 0.2)), facts)
+            val row = report.inShort()
+            val page = report.inWords()
+            val case = "$row, for $page"
+            assertEquals(case, page.verdict == Verdict.NOTHING_FOUND, NOTHING_FOUND in row)
+            assertEquals(case, page.verdict == Verdict.UNKNOWN || page.others.any { it.verdict == Verdict.UNKNOWN }, CANNOT_TELL in row)
+            for (finding in report.findings) if (finding.verdict >= Verdict.MAY_CONTAIN) assertTrue(case, finding.concern.label in row)
+            if ("nuts (not peanuts)" in page.toString() && page.verdict != Verdict.UNKNOWN) assertTrue(case, "peanuts" in row)
+        }
+    }
+
+    @Test
+    fun `a row that finds something else still says that it did not look for peanuts`() {
+        val bar = ProductFacts("1", "Peanut bar", ingredientsText = "Peanuts, sugar, salt. May contain milk.", ingredientsLanguage = "en")
+        assertEquals("May contain milk. Not checked for peanuts", report(bar, Allergen.TREE_NUTS, Allergen.MILK).inShort())
+        assertEquals("Contains peanuts. May contain milk", report(bar, Allergen.TREE_NUTS, Allergen.PEANUTS, Allergen.MILK).inShort())
+        assertEquals("Contains nuts. May contain milk", report(bar.copy(ingredientsText = "Almonds, salt. May contain milk."), Allergen.TREE_NUTS, Allergen.MILK).inShort())
+        assertEquals("Can’t tell", report(bar.copy(ingredientsText = null), Allergen.TREE_NUTS, Allergen.MILK).inShort())
+    }
+
+    @Test
+    fun `peanuts as a word to avoid were looked for`() {
+        val rice = ProductFacts("1", "Rice cakes", ingredientsText = "Rice, sunflower oil, salt.", ingredientsLanguage = "en")
+        for (word in listOf("peanuts", " Peanut")) {
+            assertEquals("Nothing found, check the label", report(rice, Allergen.TREE_NUTS, avoid = setOf(word)).inShort())
+            assertEquals("Aisle looked for nuts and ${word.trim()}.", words(rice, Allergen.TREE_NUTS, avoid = setOf(word)).detail)
+        }
+        assertEquals("Nothing found, check the label. Not checked for peanuts", report(rice, Allergen.TREE_NUTS, avoid = setOf("peanut butter")).inShort())
     }
 
     @Test

@@ -35,7 +35,9 @@ private class Sources(facts: ProductFacts) {
     private val labels = facts.labelTags.map { it.substringAfter(':').lowercase() }.toSet()
     private val name by lazy(LazyThreadSafetyMode.NONE) { IngredientsText(facts.name, "en", photo = false) }
     private val isVegetarian by lazy(LazyThreadSafetyMode.NONE) {
-        (analysis + labels).any { it == "vegan" || it == "vegetarian" } || ingredients?.isSuitableForVegetarians == true
+        // The analysis is of the listed ingredients, which a photo can contradict.
+        val marks = if (facts.source == FactsSource.LABEL_PHOTO) labels else analysis + labels
+        marks.any { it == "vegan" || it == "vegetarian" } || ingredients?.isSuitableForVegetarians == true
     }
 
     private fun lexicons(diet: Diet): List<Lexicon> = if (isVegetarian) Lexicons.of(diet) - Lexicons.glycerides else Lexicons.of(diet)

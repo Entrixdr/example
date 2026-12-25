@@ -259,6 +259,16 @@ class CheckContentTest {
     }
 
     @Test
+    @Config(qualifiers = "w640dp-h320dp-land-xhdpi")
+    fun `on a small phone on its side the buttons leave the result in view`() {
+        show(result(bare, listed = item("Wheaten bread")))
+        assertTrue(compose.onNodeWithText("Can’t tell").getUnclippedBoundsInRoot().bottom < top("On your list"))
+        for (button in listOf("Photograph the ingredients", "Scan next", "Add to trolley")) tap(button)
+        assertEquals(listOf("photograph", "scan", "trolley"), heard)
+        assertEverythingIsBigEnoughToHit()
+    }
+
+    @Test
     fun `what could not be checked can be photographed, also beside something that was found`() {
         show(result(bare.copy(tracesTags = setOf("en:milk"))))
         compose.onNodeWithText("May contain milk").assertIsDisplayed()

@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -191,7 +192,10 @@ private fun ColumnScope.NextStep(view: CheckView.Result, actions: CheckActions) 
     val add = if (isPicked) "Add one more" else "Add to trolley"
     val verdict = view.diet?.verdict
     val isUnknown = verdict == Verdict.UNKNOWN
-    if (isUnknown) MainButton(photograph(view.product.facts.source == FactsSource.LABEL_PHOTO), actions.photographLabel, Modifier.fillMaxWidth())
+    val photograph = photograph(view.product.facts.source == FactsSource.LABEL_PHOTO)
+    // On a phone on its side another row of buttons would cover the result.
+    val isLow = LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp >= 600 }
+    if (isUnknown && !isLow) MainButton(photograph, actions.photographLabel, Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (verdict == Verdict.CONFLICT || verdict == Verdict.MAY_CONTAIN) {
             MainButton("Scan next", actions.scanAnother, Modifier.weight(1f))
@@ -203,6 +207,7 @@ private fun ColumnScope.NextStep(view: CheckView.Result, actions: CheckActions) 
         } else {
             SideButton(add, actions.addToTrolley, Modifier.weight(1f))
         }
+        if (isUnknown && isLow) MainButton(photograph, actions.photographLabel, Modifier.weight(1.4f))
     }
 }
 

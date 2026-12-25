@@ -120,6 +120,16 @@ class DietCheckerTest {
         assertEquals(NOTHING_FOUND, finding(VEGETARIAN, facts("sugar, water, salt", analysis = setOf("en:non-vegan"))).verdict)
     }
 
+    @Test fun `what was worked out from the listed ingredients does not clear those in a photo`() {
+        fun bread(source: FactsSource, labels: Set<String> = emptySet()) =
+            facts("Wheat flour, water, emulsifier (E471), salt.", analysis = setOf("en:vegan", "en:vegetarian"), labels = labels, source = source)
+        for (diet in Diet.entries) {
+            assertEquals(MAY_CONTAIN, finding(diet, bread(FactsSource.LABEL_PHOTO)).verdict)
+            assertEquals(NOTHING_FOUND, finding(diet, bread(FactsSource.LABEL_PHOTO, labels = setOf("en:vegetarian"))).verdict)
+            assertEquals(NOTHING_FOUND, finding(diet, bread(FactsSource.OPEN_FOOD_FACTS)).verdict)
+        }
+    }
+
     // Not enough information
 
     @Test fun `missing or placeholder ingredients are unknown`() {

@@ -219,6 +219,20 @@ class CheckViewModelTest {
     }
 
     @Test
+    fun `a swap that its own page warned about is not offered on the way back`() {
+        products.alike += oatBiscuits
+        // The copy on the phone was old, and what is listed by now says more.
+        products.list(oatBiscuits.copy(ingredientsText = "Wholegrain oats, sugar, butter (milk), sea salt."))
+        val model = open()
+        val first = model.scan(BISCUITS)
+        assertEquals(1, (model.await<CheckView.Result> { it.swaps is Swaps.Found }.swaps as Swaps.Found).products.size)
+        model.openSwap(OATS)
+        model.await<CheckView.Result> { it.diet?.headline == "Contains milk" }
+        model.back()
+        assertEquals(Swaps.Found(emptyList()), model.await<CheckView.Result> { it.id == first.id && it.swaps is Swaps.Found }.swaps)
+    }
+
+    @Test
     fun `a swap opens its own result, and Back returns to the first`() {
         products.alike += oatBiscuits
         val model = open()

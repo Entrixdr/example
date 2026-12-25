@@ -720,6 +720,17 @@ class OpenFoodFactsRepositoryTest {
     }
 
     @Test
+    fun `an old cached copy of a built-in product is not offered as a swap, because its own page shows the built-in one`() = runBlocking {
+        cache("3017620429484", "en:spreads", name = "Old copy")
+        cache("3017620425035", "en:spreads", name = "Old and not built in")
+        now += THIRTY_DAYS
+        ship(facts("3017620429484", "en:spreads").copy(name = "Built in"))
+        val swaps = repo.swapCandidates(facts(NUTELLA, "en:spreads"))
+        assertEquals(setOf("Built in", "Old and not built in"), swaps.map { it.name }.toSet())
+        assertEquals("Built in", found(repo.lookup("3017620429484")).facts.name)
+    }
+
+    @Test
     fun `a number printed in the shop is never looked up`() = runBlocking {
         val calls = server.requestCount
         for (code in listOf("2012345012349", "200000000004", "0200000000004", "400000000008", "0400000000008")) {
