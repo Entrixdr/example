@@ -29,6 +29,7 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -47,10 +48,12 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.aisle.core.map.Aisle
 import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
@@ -60,6 +63,8 @@ import app.aisle.core.UnitPrice
 import app.aisle.core.shelf.ReadQuality
 import app.aisle.core.shelf.ShelfTag
 import app.aisle.core.shelf.ShelfTagParser
+import app.aisle.ui.aisles.AisleActions
+import app.aisle.ui.aisles.AisleChoice
 import app.aisle.ui.theme.AisleTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +101,17 @@ class ShelfContentTest {
         override fun notSavedSeen() { done += "not saved" }
     }
 
+    private var aisle by mutableStateOf(AisleChoice())
+    private val aisleActions = object : AisleActions {
+        override fun open() { done += "aisles" }
+        override fun close() { done += "close aisles" }
+        override fun choose(aisle: Aisle) { done += "to ${aisle.name}" }
+        override fun goTo(name: String) { done += "to $name" }
+        override fun leaveOut() { done += "leave out" }
+        override fun movedOn() { done += "moved on" }
+        override fun stillHere() { done += "still here" }
+    }
+
     private fun tag(name: String, cents: Long, grams: Int?, at: Int = 0, quality: ReadQuality = ReadQuality.GOOD, offer: MultiBuy? = null, member: Long? = null, unit: SizeUnit = SizeUnit.G) =
         ShelfTag(name, cents, grams?.let { PackSize(it.toDouble(), unit) }, null, offer, OcrBox(40 + at % 3 * 380, 60 + at / 3 * 260, 340 + at % 3 * 380, 220 + at / 3 * 260), quality, member)
 
@@ -124,7 +140,7 @@ class ShelfContentTest {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
             AisleTheme(dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    if (content != null) content() else ShelfContent(state, actions, CameraControls(false, {}, { done += "photo" }, hasFailed), { done += "shop" }) { FakeShelf(frame) }
+                    if (content != null) content() else ShelfContent(state, actions, CameraControls(false, {}, { done += "photo" }, hasFailed), { done += "shop" }, aisle, aisleActions) { FakeShelf(frame) }
                 }
             }
         }
@@ -188,6 +204,7 @@ class ShelfContentTest {
         show(live(busy.map { if (it.name == "Corn Flakes") it.copy(priceCents = 89) else it }))
         row("1: Corn Flakes. looks like £0.89").assertIsDisplayed()
         row("2: Porridge Oats. Best value we’re sure of").assertIsDisplayed()
+        compose.onNode(hasContentDescription("9 prices. Best value we’re sure of: Porridge Oats")).assertIsDisplayed()
         compose.onNodeWithText("9 prices").performTouchInput { down(center); moveBy(Offset(0f, -900f)); up() }
         compose.waitForIdle()
         shoot("busy_pulled_up")
@@ -223,7 +240,7 @@ class ShelfContentTest {
         val clock = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 63, 0, 0)).build()
         show(state) {
             DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(clock)) {
-                ShelfContent(state, actions, CameraControls(false, {}, {}), {}) { Box(Modifier.testTag("live")) { FakeShelf(frame) } }
+                ShelfContent(state, actions, CameraControls(false, {}, {}), {}, aisle, aisleActions) { Box(Modifier.testTag("live")) { FakeShelf(frame) } }
             }
         }
         shoot("below_clock_$name")
@@ -348,7 +365,7 @@ class ShelfContentTest {
 
     @Test fun `the back gesture returns to the live view first`() {
         var state by mutableStateOf(ShelfState(ShelfMode.PHOTO, help = null, photo = ShelfPhoto(ImageBitmap(1200, 1000), PhotoStatus.READ)))
-        show(state) { ShelfContent(state, actions, CameraControls(false, {}, {}), {}) { FakeShelf(frame) } }
+        show(state) { ShelfContent(state, actions, CameraControls(false, {}, {}), {}, aisle, aisleActions) { FakeShelf(frame) } }
         compose.runOnIdle { systemBack.onBackPressed() }
         assertEquals(listOf("live"), done)
         state = live().copy(mode = ShelfMode.HELD)
@@ -442,6 +459,60 @@ class ShelfContentTest {
         compose.onNodeWithText("Undo").performClick()
         compose.mainClock.advanceTimeBy(9_000)
         assertEquals(listOf("undo", "forget 4"), done)
+    }
+
+    // --- the aisle ---
+
+    private val aisles = listOf(Aisle(1, "Aisle 4"), Aisle(2, "Aisle 5"), Aisle(3, "Freezers"))
+    private val inAisle4 = AisleChoice(aisles[0], aisles, next = "Aisle 5", hasShop = true, isKnown = true)
+
+    @Test fun `the aisle is on the picture and one tap from the others`() {
+        aisle = inAisle4
+        show(live())
+        compose.onNodeWithContentDescription("You are in Aisle 4. Change the aisle").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf("aisles"), done)
+        shoot("aisle")
+        aisle = inAisle4.copy(isOpen = true)
+        compose.onNodeWithText("Which aisle are you in?").assertIsDisplayed()
+        shoot("aisle_choice")
+        compose.onNodeWithText("Freezers").performClick()
+        compose.onNodeWithText("Next: Aisle 5").performClick()
+        assertEquals(listOf("aisles", "to Freezers", "to Aisle 5"), done)
+    }
+
+    @Test fun `without an aisle it asks for one, and without a shop it does not`() {
+        show(ShelfState())
+        compose.onNodeWithContentDescription("Which aisle?").assertDoesNotExist()
+        aisle = AisleChoice(aisles = aisles, hasShop = true, isKnown = true)
+        compose.onNodeWithContentDescription("Which aisle?").assertIsDisplayed()
+        shoot("aisle_unknown")
+    }
+
+    @Test fun `it asks whether the user has walked on`() {
+        aisle = inAisle4.copy(question = aisles[1])
+        show(live(), dark = true)
+        compose.onNodeWithText("Are you in Aisle 5 now?").assertIsDisplayed()
+        shoot("aisle_question_dark")
+        compose.onNodeWithText("Yes, Aisle 5").performClick()
+        compose.onNodeWithText("No, still Aisle 4").performClick()
+        assertEquals(listOf("moved on", "still here"), done)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h640dp-320dpi")
+    fun `the aisle and the advice both fit on a small phone with large text`() {
+        aisle = inAisle4.copy(aisle = Aisle(4, "World foods and home baking"), question = aisles[1])
+        show(live(busy).copy(help = ShelfHelp.MOVE_CLOSER, resultsAreOld = true, outlines = emptyList()), fontScale = 1.6f)
+        compose.onNodeWithContentDescription("You are in World foods", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("No, still World foods and home baking").assertIsDisplayed()
+        shoot("aisle_large_text")
+    }
+
+    @Test @Config(qualifiers = "w781dp-h411dp-land-420dpi")
+    fun `the aisle on a turned phone`() {
+        aisle = inAisle4
+        show(live())
+        compose.onNodeWithContentDescription("You are in Aisle 4. Change the aisle").assertIsDisplayed()
+        shoot("aisle_landscape")
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.IntSize
+import app.aisle.core.map.Aisle
 import app.aisle.core.map.Certainty
 import app.aisle.core.map.MapSection
 import app.aisle.ui.map.MadeUpShop.Companion.item
@@ -73,6 +74,8 @@ class MapWordsTest {
             spoken(stop(6, "Bleach", "Foil", certainty = Certainty.SKETCH, isStale = true), 7, isHere = true),
         )
         assertEquals("Section 2, stop 2 of 7. Three or more trips agree it is here.", spoken(stops[1], 7, isHere = false))
+        val inAisle = stops[1].copy(section = stops[1].section.copy(aisle = Aisle(4, "Aisle 4")))
+        assertEquals("Section 2, Aisle 4, stop 2 of 7. Three or more trips agree it is here.", spoken(inAisle, 7, isHere = false))
     }
 
     @Test

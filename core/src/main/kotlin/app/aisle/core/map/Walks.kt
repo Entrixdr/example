@@ -12,14 +12,18 @@ internal class Moment(
     val to: Long,
     /** What was noticed first, as it was read. */
     val firstKey: String,
+    /** The aisle of all its products that have one. */
+    val aisle: Long?,
 )
 
 /**
  * All trips cleaned up, oldest first: misreadings resolved, till ticks and packets checked at home dropped, views gathered.
- * Trips left empty are gone.
+ * Trips left empty are gone. A product is only in the aisle it was last seen in: what was seen of it in others is left out.
  */
 internal class Walks(
     val products: List<ProductNames.Product>,
+    /** The aisle of each product, null when none was ever given. */
+    val aisles: List<Aisle?>,
     val trips: List<List<Moment>>,
     /** False when nothing usable was noticed on the newest trip yet. */
     val hasNewestTrip: Boolean,
@@ -35,27 +39,48 @@ internal class Walks(
         private const val BURST_ITEMS = 4
         private const val BURST_GAP_MILLIS = 3_000L
 
-        private class Draft(val isView: Boolean) {
+        private class Draft(val isView: Boolean, val firstKey: String) {
             val sightings = ArrayList<Sighting>()
         }
 
         /** [trips] are oldest first. */
         fun of(trips: List<TripTrace>, names: ProductNames): Walks {
             val all = trips.map { trip -> drafts(trip.inShop().mapNotNull(::usable)) }
-            val drafts = all.filter { it.isNotEmpty() }
-            val seen = drafts.flatten().flatMapIndexed { view, draft ->
+            val seen = all.flatten().flatMapIndexed { view, draft ->
                 draft.sightings.map { ProductNames.Seen(it.itemKey, it.name, view.toLong(), it.priceCents) }
             }
             val grouped = names.group(seen)
+            fun productOf(sighting: Sighting) = grouped.indexOfKey.getValue(sighting.itemKey)
+            val aisles = arrayOfNulls<Aisle>(grouped.products.size)
+            for (trip in all) for (draft in trip) for (sighting in draft.sightings) sighting.aisle?.let { aisles[productOf(sighting)] = it }
+            val drafts = all.map { trip -> trip.flatMap { inOneAisle(it, aisles, ::productOf) } }.filter { it.isNotEmpty() }
             var index = 0
             val walks = drafts.mapIndexed { t, trip ->
                 trip.map { draft ->
-                    val products = draft.sightings.map { grouped.indexOfKey.getValue(it.itemKey) }.distinct().toIntArray()
+                    val products = draft.sightings.map(::productOf).distinct().toIntArray()
                     val times = draft.sightings.map { it.atMillis }
-                    Moment(index++, t, draft.isView, products, times.min(), times.max(), draft.sightings[0].itemKey)
+                    Moment(
+                        index++, t, draft.isView, products, times.min(), times.max(), draft.firstKey,
+                        products.asList().firstNotNullOfOrNull { aisles[it] }?.id,
+                    )
                 }
             }
-            return Walks(grouped.products, walks, all.lastOrNull().orEmpty().isNotEmpty()).also { it.count(drafts.flatten(), grouped) }
+            return Walks(grouped.products, aisles.toList(), walks, all.lastOrNull().orEmpty().isNotEmpty()).also { it.count(drafts.flatten(), grouped) }
+        }
+
+        /**
+         * Leaves out what has since been seen in another aisle. What was read without saying where can turn out to stand in several
+         * aisles, and is taken apart; the products without an aisle stay with most of the others.
+         */
+        private fun inOneAisle(draft: Draft, aisles: Array<Aisle?>, productOf: (Sighting) -> Int): List<Draft> {
+            fun aisleOf(sighting: Sighting) = aisles[productOf(sighting)]?.id
+            val there = draft.sightings.filter { it.aisle == null || it.aisle.id == aisleOf(it) }
+            val byAisle = there.groupBy(::aisleOf)
+            if (there.size == draft.sightings.size && (byAisle.keys - null).size < 2) return listOf(draft)
+            val most = byAisle.filterKeys { it != null }.maxByOrNull { it.value.size }?.key
+            return there.groupBy { aisleOf(it) ?: most }.map { (aisle, some) ->
+                Draft(draft.isView, if (aisle == most) draft.firstKey else some[0].itemKey).apply { sightings += some }
+            }
         }
 
         private fun usable(sighting: Sighting): Sighting? {
@@ -70,12 +95,12 @@ internal class Walks(
 
         private fun drafts(sightings: List<Sighting>): List<Draft> {
             val dropped = tillTicksAndRepeats(sightings)
-            val views = HashMap<Long, Draft>()
+            val views = HashMap<Pair<Long, Long?>, Draft>()
             val drafts = ArrayList<Draft>()
             for ((i, sighting) in sightings.withIndex()) {
                 if (i in dropped) continue
-                val view = sighting.viewId
-                val draft = view?.let(views::get) ?: Draft(view != null).also { drafts += it }
+                val view = sighting.viewId?.let { it to sighting.aisle?.id }
+                val draft = view?.let(views::get) ?: Draft(view != null, sighting.itemKey).also { drafts += it }
                 if (view != null) views[view] = draft
                 draft.sightings += sighting
             }

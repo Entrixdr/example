@@ -51,6 +51,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.aisle.ui.aisles.AisleActions
+import app.aisle.ui.aisles.AisleButton
+import app.aisle.ui.aisles.AisleChoice
+import app.aisle.ui.aisles.AisleQuestion
+import app.aisle.ui.aisles.AisleSheets
 import app.aisle.ui.components.AisleIcons
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.NotSaved
@@ -88,23 +93,33 @@ fun ShelfContent(
     actions: ShelfActions,
     camera: CameraControls,
     onSetUpShop: () -> Unit,
+    aisle: AisleChoice,
+    aisleActions: AisleActions,
     livePicture: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxSize().statusBarsPadding()) {
     BackHandler(state.mode != ShelfMode.LIVE) { if (state.mode == ShelfMode.PHOTO) actions.backToLive() else actions.scanAgain() }
+    val whereItIs = @Composable {
+        if (aisle.hasShop) AisleButton(aisle, aisleActions::open, color = Color.Black.copy(alpha = 0.72f), contentColor = Color.White)
+    }
+    val panel = @Composable {
+        Column {
+            AisleQuestion(aisle, aisleActions, Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 4.dp))
+            Panel(state, actions, camera)
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row {
-                Picture(state, actions, camera, Modifier.weight(1f), livePicture)
-                Surface(Modifier.weight(1f).fillMaxHeight()) { Column { Panel(state, actions, camera) } }
+                Picture(state, actions, camera, Modifier.weight(1f), whereItIs, livePicture)
+                Surface(Modifier.weight(1f).fillMaxHeight()) { panel() }
             }
         } else {
-            PulledUp(rest = maxHeight * 0.5f, highest = maxHeight, picture = { Picture(state, actions, camera, Modifier, livePicture) }) {
-                Panel(state, actions, camera)
-            }
+            PulledUp(rest = maxHeight * 0.5f, highest = maxHeight, picture = { Picture(state, actions, camera, Modifier, whereItIs, livePicture) }, panel)
         }
     }
     state.added?.let { AddedNote(it, actions, Modifier.align(Alignment.BottomCenter)) }
     state.choice?.let { ChoiceSheet(it, actions, onSetUpShop) }
+    AisleSheets(aisle, aisleActions)
     if (state.isNotSaved) NotSaved(actions::notSavedSeen)
 }
 
@@ -133,8 +148,20 @@ private fun PulledUp(rest: Dp, highest: Dp, picture: @Composable () -> Unit, pan
 // --- the picture ----------------------------------------------------------------------------------------------------
 
 @Composable
-private fun Picture(state: ShelfState, actions: ShelfActions, camera: CameraControls, modifier: Modifier, livePicture: @Composable () -> Unit) =
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+private fun Picture(
+    state: ShelfState, actions: ShelfActions, camera: CameraControls, modifier: Modifier, whereItIs: @Composable () -> Unit, livePicture: @Composable () -> Unit,
+) = Box(modifier.fillMaxSize().background(Color.Black)) {
+    ShelfPicture(state, actions, camera, livePicture)
+    val help = state.help?.takeIf { state.mode == ShelfMode.LIVE && !camera.hasFailed && !state.results.isEmpty }
+    Column(Modifier.align(Alignment.TopStart).padding(12.dp), Arrangement.spacedBy(8.dp)) {
+        whereItIs()
+        help?.let { OnPicture(it.inShort) }
+    }
+}
+
+@Composable
+private fun ShelfPicture(state: ShelfState, actions: ShelfActions, camera: CameraControls, livePicture: @Composable () -> Unit) =
+    Box(Modifier.fillMaxSize()) {
         val photo = state.photo
         if (state.mode == ShelfMode.PHOTO && photo != null) {
             ZoomablePhoto(photo.image, state.outlines, actions::choose)
@@ -149,9 +176,6 @@ private fun Picture(state: ShelfState, actions: ShelfActions, camera: CameraCont
         }
         LiveOutlines(state.outlines, actions::choose)
         if (camera.hasFailed) return@Box
-        if (!state.results.isEmpty) {
-            state.help?.let { OnPicture(it.inShort, Modifier.align(Alignment.TopCenter)) }
-        }
         Box(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             camera.setTorch?.let { TorchButton(camera.torchIsOn, it, Modifier.align(Alignment.CenterStart)) }
             Shutter(state.isTakingPhoto, camera.takePhoto, Modifier.align(Alignment.Center))
@@ -165,8 +189,8 @@ private val ShelfHelp.inShort get() = when (this) {
 }
 
 @Composable
-private fun OnPicture(text: String, modifier: Modifier) = Surface(
-    modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+internal fun OnPicture(text: String, modifier: Modifier = Modifier) = Surface(
+    modifier.semantics { liveRegion = LiveRegionMode.Polite },
     color = Color.Black.copy(alpha = 0.72f),
     contentColor = Color.White,
     shape = MaterialTheme.shapes.small,
@@ -233,13 +257,13 @@ private fun PanelHeader(state: ShelfState, actions: ShelfActions) = FlowRow(
         state.resultsAreOld -> "Last shelf"
         else -> prices
     }
-    val best = state.results.rows.firstOrNull { it.note.isBest }?.name
+    val best = state.results.rows.firstOrNull { it.note.isBest }?.takeIf { it.name.isNotBlank() }
     Text(
         title,
         Modifier.semantics {
             heading()
             liveRegion = LiveRegionMode.Polite
-            if (title == prices && !best.isNullOrBlank()) contentDescription = "$prices. Best value: $best"
+            if (title == prices && best != null) contentDescription = "$prices. ${best.note.words}: ${best.name}"
         },
         style = MaterialTheme.typography.titleLarge,
     )

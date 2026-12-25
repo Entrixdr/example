@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import app.aisle.core.map.MapProduct
 import app.aisle.core.map.MapSection
 import app.aisle.data.ListItem
 import app.aisle.ui.components.AisleSheet
@@ -37,25 +38,29 @@ import app.aisle.ui.components.money
 
 /** [onGo] shows a stop on the route. */
 @Composable
-internal fun MapSheets(ready: MapState.Ready, actions: MapActions, onGo: (String) -> Unit) {
+internal fun MapSheets(ready: MapState.Ready, actions: MapActions, onProduct: (MapProduct) -> Unit, onGo: (String) -> Unit) {
     val close = { actions.open(null) }
     when (val sheet = ready.sheet) {
         null -> Unit
-        is MapSheet.Section -> ready.stop(sheet.id)?.let { stop -> AisleSheet(stop.section.label, close) { SectionProducts(stop, ready, actions) } }
+        is MapSheet.Section -> ready.stop(sheet.id)?.let { stop -> AisleSheet(stop.section.label, close) { SectionProducts(stop, ready, actions, onProduct) } }
         MapSheet.Sections -> AisleSheet("Sections", close) { Sections(ready, actions) }
         MapSheet.NotFound -> AisleSheet("Not found here yet", close) { NotFound(ready.missing, actions, onGo) }
     }
 }
 
+/** Without the products of [except], for when they are on the sheet already. */
 @Composable
-private fun SectionProducts(stop: Stop, ready: MapState.Ready, actions: MapActions) {
+internal fun SectionProducts(stop: Stop, ready: MapState.Ready, actions: MapActions, onProduct: (MapProduct) -> Unit, except: Set<String> = emptySet()) {
     val section = stop.section
-    Quiet(
-        "Stop ${stop.number} of ${ready.stops.size}. ${section.certainty.inWords()}" +
-            if (section.isStale) " Not seen lately, so it may have moved." else "",
-    )
+    Column {
+        if (except.isEmpty()) section.aisle?.let { Text(it.name, style = MaterialTheme.typography.headlineSmall) }
+        Quiet(
+            "Stop ${stop.number} of ${ready.stops.size}. ${section.certainty.inWords()}" +
+                if (section.isStale) " Not seen lately, so it may have moved." else "",
+        )
+    }
     val seen = section.products.associateBy { it.itemKey }
-    val listed = stop.toGet + stop.picked
+    val listed = (stop.toGet + stop.picked).filter { it.key !in except }
     if (listed.isNotEmpty()) {
         Column {
             Heading("On your list")
@@ -66,13 +71,16 @@ private fun SectionProducts(stop: Stop, ready: MapState.Ready, actions: MapActio
         }
     }
     val onList = listed.mapTo(HashSet()) { it.key }
-    val others = section.products.filter { it.itemKey !in onList }
+    val others = section.products.filter { it.itemKey !in onList && it.itemKey !in except }
     if (others.isNotEmpty()) {
         Column {
-            Heading(if (listed.isEmpty()) "Seen here" else "Also seen here")
+            Heading(if (listed.isEmpty() && except.isEmpty()) "Seen here" else "Also seen here")
             for (product in others) key(product.itemKey) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TwoLines(product.name, lastSeen(product, ready.nowMillis), Modifier.weight(1f))
+                    TwoLines(
+                        product.name, lastSeen(product, ready.nowMillis),
+                        Modifier.weight(1f).clickable(onClickLabel = "say more or put it right", role = Role.Button) { onProduct(product) },
+                    )
                     SmallButton("Add", "Add ${product.name} to your list") { actions.add(product.name) }
                 }
             }
@@ -97,7 +105,7 @@ private fun NotFound(missing: List<Missing>, actions: MapActions, onGo: (String)
     Column {
         for ((item, near) in missing) key(item.id) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TickRow(item, near?.let { "probably near ${it.section.label}" }, actions, Modifier.weight(1f))
+                TickRow(item, near?.let { "probably near ${it.section.inAisle()}" }, actions, Modifier.weight(1f))
                 if (near != null) SmallButton("Show", "Show ${near.section.label} on the map") { onGo(near.id) }
             }
         }
@@ -121,6 +129,7 @@ private fun Sections(ready: MapState.Ready, actions: MapActions) {
             ) {
                 StopMark(stop.section.certainty, stop.toGet.size, stop == ready.here, stop.section.isStale, Modifier.size(MarkSize))
                 val details = listOfNotNull(
+                    stop.section.aisle?.name,
                     "You were last here".takeIf { stop == ready.here },
                     if (stop.toGet.isEmpty()) null else names(stop.toGet.map { it.name }, most = 4),
                     NOT_LATELY.takeIf { stop.section.isStale },
@@ -134,7 +143,7 @@ private fun Sections(ready: MapState.Ready, actions: MapActions) {
 
 /** Ticks like the list does, but asks for no price: that is for when both hands are free. */
 @Composable
-private fun TickRow(item: ListItem, detail: String?, actions: MapActions, modifier: Modifier = Modifier) {
+internal fun TickRow(item: ListItem, detail: String?, actions: MapActions, modifier: Modifier = Modifier) {
     val isPicked = item.pickedAtMillis != null
     val name = if (item.quantity > 1) "${item.quantity} × ${item.name}" else item.name
     Row(
@@ -160,14 +169,14 @@ private fun TickRow(item: ListItem, detail: String?, actions: MapActions, modifi
 }
 
 @Composable
-private fun SmallButton(text: String, description: String, onClick: () -> Unit) {
-    TextButton(onClick, Modifier.heightIn(min = 48.dp).semantics { contentDescription = description }) {
+internal fun SmallButton(text: String, description: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    TextButton(onClick, modifier.heightIn(min = 48.dp).semantics { contentDescription = description }) {
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
-private fun Heading(text: String) = Text(
+internal fun Heading(text: String) = Text(
     text,
     Modifier.padding(bottom = 2.dp).semantics { heading() },
     style = MaterialTheme.typography.titleLarge,
@@ -175,7 +184,7 @@ private fun Heading(text: String) = Text(
 )
 
 @Composable
-private fun Quiet(text: String) =
+internal fun Quiet(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable

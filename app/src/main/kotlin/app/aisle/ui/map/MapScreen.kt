@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestMultiple
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -36,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -62,8 +65,9 @@ import app.aisle.ui.AisleNav
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.NotSaved
 
+/** [isAsked] when someone is to be found something straight away, whatever is open here. */
 @Composable
-fun MapScreen(container: AppContainer, nav: AisleNav) {
+fun MapScreen(container: AppContainer, nav: AisleNav, isAsked: Boolean = false, onAsked: () -> Unit = {}) {
     val model = viewModel {
         MapViewModel(container.shopping, container.storeMap, container.settings, container.walk, createSavedStateHandle())
     }
@@ -98,7 +102,11 @@ fun MapScreen(container: AppContainer, nav: AisleNav) {
             notSavedSeen = model::notSavedSeen,
         )
     }
-    MapContent(state, actions)
+    val find = rememberFind(container, nav, model.state, isAsked) {
+        model.open(null)
+        onAsked()
+    }
+    MapContent(state, actions, find = find)
 }
 
 /** The first is needed to count steps. The second only shows the notification: without it the map still has a Stop button. */
@@ -116,43 +124,62 @@ private fun openAppSettings(context: Context) = try {
 }
 
 @Composable
-internal fun MapContent(state: MapState, actions: MapActions, modifier: Modifier = Modifier) {
-    when (state) {
-        MapState.Loading -> Box(modifier.fillMaxSize())
-        MapState.NoShop -> NothingYet(
+internal fun MapContent(state: MapState, actions: MapActions, modifier: Modifier = Modifier, find: Find = Find()) {
+    // Keeps the place on the map while the answers are over it.
+    val kept = rememberSaveableStateHolder()
+    val ready = state as? MapState.Ready
+    when {
+        state == MapState.NoShop -> return NothingYet(
             "Which shop is it?", "Every shop gets its own map. First name your shop on the list.",
             "Go to the list", actions.openList, modifier.statusBarsPadding(),
         )
-        is MapState.Ready -> StoreMapPage(state, actions, modifier)
+        find.state.isOpen -> Column(modifier.fillMaxSize().statusBarsPadding()) {
+            FindField(find, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            FindPage(find, Modifier.weight(1f))
+        }
+        ready != null -> kept.SaveableStateProvider("map") { StoreMapPage(ready, actions, find, modifier) }
+        // A big shop takes a while to draw, and nobody has to wait for that to ask.
+        else -> Box(modifier.fillMaxSize().statusBarsPadding()) {
+            if (find.state.hasShop) FindField(find, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        }
     }
+    FindSheets(find, ready, actions)
 }
 
 @Composable
-private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, modifier: Modifier) {
+private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, find: Find, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxSize().statusBarsPadding()) {
     // What the strip at the bottom points at. A tap on it a second time has to work too, so it is a new object each time.
     var target by remember { mutableStateOf<Target?>(null) }
     val go = { id: String -> target = Target(id) }
-    Column(modifier.fillMaxSize().statusBarsPadding()) {
-        Header(ready) {
+    val lit = find.state.lit?.let { Lit(it, isUnderSheet = find.state.chosen?.isOpen == true) }
+    ShowLit(ready, find.state.lit, actions)
+    val isEmpty = ready.stops.isEmpty() && !ready.hasFailed && ready.view == MapView.ROUTE
+    // Where a list and large letters leave little room for the map, the buttons go below it.
+    val leastHeight = (if (ready.listSize > 0) 420.dp else 320.dp) * LocalDensity.current.fontScale
+    val isCramped = maxHeight < leastHeight
+    val tools = @Composable { ShelfTools(find.actions) }
+    Column(Modifier.fillMaxSize()) {
+        Header(ready, find) {
             // Taken away while its stop is still lit up, the light would stay on.
             if (it != ready.view) target = null
             actions.show(it)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                ready.view == MapView.SHAPE -> ShapeView(ready, target, actions)
+                ready.view == MapView.SHAPE -> ShapeView(ready, target, lit, actions)
                 ready.hasFailed -> NothingYet(
-                    "The map could not be drawn", "Your list is still there. Aisle tries again after your next scan or tick.",
+                    "The map could not be drawn", "Your list and the search still work. Aisle tries again after your next scan or tick.",
                     "Scan a shelf", actions.scanShelf,
                 )
                 ready.stops.isEmpty() -> NothingYet(
                     "No map yet",
-                    "Scan a shelf or tick something off, and this shop starts to appear here. Every trip fills in more of it.",
-                    "Scan a shelf", actions.scanShelf,
+                    "Walk along the shelves with the camera, and every product it reads goes on the map with its aisle. Scans and ticks fill it in too.",
+                    "Scan a shelf", actions.scanShelf, addShelves = find.actions.addShelves,
                 )
-                else -> RouteView(ready, target, actions)
+                else -> RouteView(ready, target, lit, actions, below = { if (isCramped) tools() })
             }
         }
+        if (!isCramped && !isEmpty) tools()
         if (ready.stops.isNotEmpty()) {
             Strip(ready, actions) { id ->
                 val isOnShape = ready.view == MapView.SHAPE && ready.shape.spotOf(id) != null
@@ -161,7 +188,13 @@ private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, modifier: M
             }
         }
     }
-    MapSheets(ready, actions) { id ->
+    MapSheets(
+        ready, actions,
+        onProduct = {
+            actions.open(null)
+            find.actions.choose(it.itemKeys)
+        },
+    ) { id ->
         actions.open(null)
         actions.show(MapView.ROUTE)
         go(id)
@@ -172,11 +205,27 @@ private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, modifier: M
 /** A stop to bring into view. */
 internal class Target(val id: String)
 
+/** On a phone on its side there is room for all of it in one line. */
+@Composable
+private fun Header(ready: MapState.Ready, find: Find, onShow: (MapView) -> Unit) = BoxWithConstraints {
+    if (maxWidth >= 560.dp * LocalDensity.current.fontScale) {
+        Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            FindField(find, Modifier.weight(1f).padding(start = 16.dp, top = 4.dp, bottom = 4.dp))
+            NameAndSwitch(ready, onShow, Modifier.weight(1f))
+        }
+    } else {
+        Column {
+            FindField(find, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+            NameAndSwitch(ready, onShow, Modifier.fillMaxWidth())
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(ready: MapState.Ready, onShow: (MapView) -> Unit) {
+private fun NameAndSwitch(ready: MapState.Ready, onShow: (MapView) -> Unit, modifier: Modifier) {
     FlowRow(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+        modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -216,7 +265,7 @@ private fun ViewSwitch(view: MapView, onShow: (MapView) -> Unit) {
 
 /** Before there is anything to show. The line is what the map is going to look like. */
 @Composable
-private fun NothingYet(title: String, text: String, button: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun NothingYet(title: String, text: String, button: String, onClick: () -> Unit, modifier: Modifier = Modifier, addShelves: (() -> Unit)? = null) {
     Column(modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
@@ -226,7 +275,8 @@ private fun NothingYet(title: String, text: String, button: String, onClick: () 
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        MainButton(button, onClick, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp))
+        if (addShelves == null) MainButton(button, onClick, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp))
+        else MainAndSide("Add shelves", addShelves, button, onClick, Modifier.padding(horizontal = 24.dp, vertical = 16.dp))
     }
 }
 

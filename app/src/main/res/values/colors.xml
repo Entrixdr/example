@@ -3,4 +3,6 @@
     <color name="background">#F3F6F4</color>
     <!-- Android 8.0 has no way to ask for dark buttons here, and white ones need a dark bar. -->
     <color name="navigation_bar">#000000</color>
+    <!-- Behind the pictures of shortcuts on the app's icon, the same green as the icon. -->
+    <color name="shortcut">#12472F</color>
 </resources>

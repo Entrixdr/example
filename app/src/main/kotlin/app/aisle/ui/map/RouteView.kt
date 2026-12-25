@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,19 +47,22 @@ import kotlinx.coroutines.flow.first
 private const val GLOW_MILLIS = 1_800L
 
 @Composable
-internal fun RouteView(ready: MapState.Ready, target: Target?, actions: MapActions) {
+internal fun RouteView(ready: MapState.Ready, target: Target?, lit: Lit?, actions: MapActions, below: @Composable () -> Unit = {}) {
     val scroll = rememberScrollState()
     val geometry = rememberRouteGeometry()
     var shown by remember { mutableStateOf<String?>(null) }
     var seenHere by rememberSaveable { mutableStateOf<String?>(null) }
-    val above = with(LocalDensity.current) { 90.dp.roundToPx() }
+    val density = LocalDensity.current
+    val above = with(density) { 90.dp.roundToPx() }
+    val atTop = with(density) { 40.dp.roundToPx() }
 
-    suspend fun bringUp(id: String, isGentle: Boolean) {
+    suspend fun bringUp(id: String, isGentle: Boolean = true, isToTop: Boolean = false) {
         // On the way in there is nothing measured yet.
         snapshotFlow { geometry.lines != null && scroll.maxValue < Int.MAX_VALUE }.first { it }
         val y = geometry.lines?.stops?.get(id)?.y ?: return
         val isInView = y in scroll.value + above / 2..scroll.value + scroll.viewportSize - above
         when {
+            isToTop -> scroll.animateScrollTo((y - atTop).coerceAtLeast(0))
             isInView -> Unit
             isGentle -> scroll.animateScrollTo((y - above).coerceAtLeast(0))
             else -> scroll.scrollTo((y - above).coerceAtLeast(0))
@@ -76,9 +81,14 @@ internal fun RouteView(ready: MapState.Ready, target: Target?, actions: MapActio
         delay(GLOW_MILLIS)
         shown = null
     }
+    // To the top, because the sheet about it covers the rest.
+    LaunchedEffect(lit?.sectionId) { if (lit != null) bringUp(lit.sectionId, isToTop = true) }
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-        RouteMap(ready, geometry, shown, { actions.open(MapSheet.Section(it)) }, Modifier.fillMaxWidth())
+        RouteMap(ready, geometry, setOfNotNull(shown, lit?.sectionId), { actions.open(MapSheet.Section(it)) }, Modifier.fillMaxWidth())
         Key(ready)
+        below()
+        // So that the last stops can move up there too.
+        if (lit?.isUnderSheet == true) Spacer(Modifier.height(with(density) { scroll.viewportSize.toDp() }))
     }
 }
 
@@ -122,7 +132,7 @@ internal fun Strip(ready: MapState.Ready, actions: MapActions, onGo: (String) ->
                 StripRow("show it on the map", { onGo(next.stop.id) }) {
                     Text("Next: ${next.stop.section.label}", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "${next.whereabouts()}. ${names(next.stop.toGet.map { it.name }, most = 4)}",
+                        listOfNotNull(next.stop.section.aisle?.name, next.whereabouts()).joinToString(". ") + ". ${names(next.stop.toGet.map { it.name }, most = 4)}",
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,

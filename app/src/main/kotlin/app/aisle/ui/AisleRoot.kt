@@ -17,8 +17,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,13 +38,17 @@ import app.aisle.ui.check.CheckScreen
 import app.aisle.ui.components.AisleIcons
 import app.aisle.ui.components.LocalCurrency
 import app.aisle.ui.list.ListScreen
+import app.aisle.ui.map.AislesScreen
 import app.aisle.ui.map.MapScreen
 import app.aisle.ui.receipt.ReceiptScreen
 import app.aisle.ui.settings.DietScreen
 import app.aisle.ui.settings.SettingsScreen
 import app.aisle.ui.shelf.ShelfScreen
+import app.aisle.ui.shelves.ShelvesScreen
 import app.aisle.ui.theme.AisleTheme
 import app.aisle.walk.TrackSteps
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.reflect.KClass
 
 private class Tab(val label: String, val icon: ImageVector, val route: KClass<*>, val open: AisleNav.() -> Unit)
@@ -52,14 +60,16 @@ private val tabs = listOf(
     Tab("Map", AisleIcons.Map, MapRoute::class) { toMap() },
 )
 
+/** For each of [questions] the Map tab opens, ready to type what someone is looking for. */
 @Composable
-fun AisleRoot(container: AppContainer) {
+fun AisleRoot(container: AppContainer, questions: Flow<Unit> = emptyFlow()) {
     val settings by container.settings.settings.collectAsStateWithLifecycle(Settings())
     TrackSteps(container.walk)
     AisleTheme {
         CompositionLocalProvider(LocalCurrency provides settings.currencySymbol) {
             val controller = rememberNavController()
             val nav = remember(controller) { ControllerNav(controller) }
+            var isAsked by rememberSaveable { mutableStateOf(false) }
             val here = controller.currentBackStackEntryAsState().value?.destination
             Scaffold(
                 bottomBar = {
@@ -86,10 +96,19 @@ fun AisleRoot(container: AppContainer) {
                         composable<ListRoute> { ListScreen(container, nav) }
                         composable<ShelfRoute> { ShelfScreen(container, nav) }
                         composable<CheckRoute> { CheckScreen(container, nav, it.toRoute<CheckRoute>().barcode) }
-                        composable<MapRoute> { MapScreen(container, nav) }
+                        composable<MapRoute> { MapScreen(container, nav, isAsked) { isAsked = false } }
+                        composable<AislesRoute> { AislesScreen(container, nav) }
+                        composable<AddShelvesRoute> { ShelvesScreen(container, nav) }
                         composable<ReceiptRoute> { ReceiptScreen(container, nav) }
                         composable<DietRoute> { DietScreen(container, nav) }
                         composable<SettingsRoute> { SettingsScreen(container, nav) }
+                    }
+                    // After the screens, because before them there is nowhere to go to.
+                    LaunchedEffect(questions) {
+                        questions.collect {
+                            isAsked = true
+                            nav.toFind()
+                        }
                     }
                 }
             }

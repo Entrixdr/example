@@ -2,6 +2,7 @@ package app.aisle.ui.map
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -36,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,11 +58,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -92,7 +97,7 @@ internal fun Shape.spotOf(id: String): SectionSpot? = (plan as? FloorPlan.Ready)
 
 /** The shop as the user's steps draw it, once they agree. Until then what is missing. */
 @Composable
-internal fun ShapeView(ready: MapState.Ready, target: Target?, actions: MapActions) {
+internal fun ShapeView(ready: MapState.Ready, target: Target?, lit: Lit?, actions: MapActions) {
     val shape = ready.shape
     if (shape.hasFailed || ready.hasFailed) return Page {
         Title("The shape could not be drawn")
@@ -101,7 +106,7 @@ internal fun ShapeView(ready: MapState.Ready, target: Target?, actions: MapActio
     }
     when (val plan = shape.plan) {
         null -> Page { Words("Working out the shape") }
-        is FloorPlan.Ready -> PlanPage(ready, plan, target, actions)
+        is FloorPlan.Ready -> PlanPage(ready, plan, target, lit, actions)
         is FloorPlan.NotYet -> when (shape.tracking) {
             Tracking.IMPOSSIBLE -> Page {
                 Title("This phone cannot do it")
@@ -248,24 +253,28 @@ private fun Footsteps(modifier: Modifier) {
 }
 
 @Composable
-private fun PlanPage(ready: MapState.Ready, plan: FloorPlan.Ready, target: Target?, actions: MapActions) {
+private fun PlanPage(ready: MapState.Ready, plan: FloorPlan.Ready, target: Target?, lit: Lit?, actions: MapActions) {
     val density = LocalDensity.current
     val bounds = remember(plan) { PlanBounds.of(plan.spots) }
-    val camera = remember(bounds, density) {
-        with(density) {
-            val letters = 20.dp.toPx() * fontScale
-            PlanCamera(
-                bounds, PlanMargins(side = 48.dp.toPx() * fontScale.coerceIn(1f, 1.4f), top = 26.dp.toPx() + letters, bottom = 20.dp.toPx() + 2 * letters),
-                largestScale = 56.dp.toPx(),
-            )
-        }
-    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Where there is little height the drawing takes it all, and the words are below it.
         val isShort = maxHeight < 460.dp
+        // Names have one line more when they say the aisle too.
+        val hasTallNames = !isShort && ready.stops.any { it.section.aisle != null }
+        val camera = remember(bounds, density, hasTallNames) {
+            with(density) {
+                val letters = 20.dp.toPx() * fontScale
+                val more = if (hasTallNames) letters else 0f
+                PlanCamera(
+                    bounds,
+                    PlanMargins(side = 48.dp.toPx() * fontScale.coerceIn(1f, 1.4f), top = 26.dp.toPx() + letters + more, bottom = 20.dp.toPx() + 2 * letters + more, door = 20.dp.toPx()),
+                    largestScale = 56.dp.toPx(),
+                )
+            }
+        }
         val drawing = if (isShort) Modifier.height((maxHeight - 60.dp).coerceAtLeast(240.dp)) else Modifier
         Column(if (isShort) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()) {
-            PlanCanvas(ready, plan, camera, target, actions, (if (isShort) drawing else Modifier.weight(1f)).fillMaxWidth())
+            PlanCanvas(ready, plan, camera, target, lit, actions, (if (isShort) drawing else Modifier.weight(1f)).fillMaxWidth())
             PlanTools(camera, actions)
             PlanWords(ready, actions)
         }
@@ -352,7 +361,7 @@ private fun Tool(icon: ImageVector, does: String, enabled: Boolean = true, onCli
 private class Block(val stop: Stop, val spot: SectionSpot, val isHere: Boolean, val whole: TextLayoutResult, val short: TextLayoutResult?, val count: TextLayoutResult?)
 
 @Composable
-private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: PlanCamera, target: Target?, actions: MapActions, modifier: Modifier) {
+private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: PlanCamera, target: Target?, lit: Lit?, actions: MapActions, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
     val colours = routeColours()
     val density = LocalDensity.current
@@ -399,12 +408,22 @@ private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: Pla
         delay(1_800)
         shown = null
     }
+    val litSpot = lit?.sectionId?.let(ready.shape::spotOf)
+    LaunchedEffect(lit?.sectionId) { if (litSpot != null && !camera.isWhole) camera.centreOn(litSpot.xMetres, litSpot.yMetres) }
+    // The plan moves up behind the sheet, as far as it takes to see the section and its name.
+    val free = freeAboveSheet()
+    var top by remember { mutableFloatStateOf(0f) }
+    val isLifted = lit?.isUnderSheet == true && free > 0
+    val lift by animateFloatAsState(
+        if (litSpot == null || !isLifted || camera.screen.width == 0) 0f
+        else (top + camera.toScreen(litSpot.xMetres, litSpot.yMetres).y + with(density) { (60.dp * fontScale).toPx() } - free).coerceAtLeast(0f),
+    )
 
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(blocks)
     val summary = "Sketch of the shop with ${blocks.size} sections. The list of sections says the same in words."
     Box(
-        modifier.clipToBounds().onSizeChanged { camera.screen = it }
+        modifier.clipToBounds().onGloballyPositioned { top = it.positionInWindow().y }.graphicsLayer { translationY = -lift }.onSizeChanged { camera.screen = it }
             .semantics { contentDescription = summary }
             .pointerInput(camera) { detectPinch(camera) }
             .pointerInput(camera) {
@@ -424,7 +443,7 @@ private fun PlanCanvas(ready: MapState.Ready, plan: FloorPlan.Ready, camera: Pla
             for (block in blocks) drawSoftEdge(block, camera, size, glow)
             val at = if (here != null && dot.value != Offset.Unspecified) camera.toScreen(dot.value.x.toDouble(), dot.value.y.toDouble()) else null
             val covered = blocks.filterTo(ArrayList()) { it.count != null && at != null && isNear(camera, it, size, at) }
-            for (block in blocks) drawBlock(block, camera, size, colours, scheme, isShown = block.stop.id == shown, hasCount = block !in covered)
+            for (block in blocks) drawBlock(block, camera, size, colours, scheme, isShown = block.stop.id == shown || block.stop.id == lit?.sectionId, hasCount = block !in covered)
             val placed = names.at(scale, size, camera.reach)
             placed.forEachIndexed { i, name ->
                 if (name == null) return@forEachIndexed
@@ -474,10 +493,13 @@ private fun TextMeasurer.block(
 ): Block {
     val (label, count) = styles(stop.toGet.isNotEmpty() || isHere)
     val widest = Constraints(maxWidth = with(density) { (92.dp * fontScale).roundToPx() })
-    fun name(text: String) = measure(text, label, TextOverflow.Ellipsis, maxLines = 3, constraints = widest, density = density)
+    val aisle = stop.section.aisle?.name
+    fun name(text: String) = measure(text, label, TextOverflow.Ellipsis, maxLines = if (aisle == null) 3 else 5, constraints = widest, density = density)
     val tail = if (isHere) "\nlast here" else ""
-    val short = shorter(stop.section.label)?.let { name(it + tail) }
-    val whole = name(stop.section.label).takeIf { it.lineCount <= 2 || short == null }?.let { name(stop.section.label + tail) }
+    // Where there is no room for both, the aisle says more to whoever is looking for the place.
+    val short = (aisle ?: shorter(stop.section.label))?.let { name(it + tail) }
+    val whole = name(stop.section.label).takeIf { it.lineCount <= 2 || short == null }
+        ?.let { name(listOfNotNull(stop.section.label, aisle).joinToString("\n") + tail) }
     return Block(
         stop, spot, isHere, whole = whole ?: short!!, short = short,
         count = stop.toGet.size.takeIf { it > 0 }?.let { measure("$it", count, density = density) },

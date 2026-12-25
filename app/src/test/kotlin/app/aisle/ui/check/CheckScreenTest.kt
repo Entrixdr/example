@@ -52,6 +52,8 @@ class CheckScreenTest {
         override fun toShelf() = Unit
         override fun toCheck(barcode: String?) = Unit
         override fun toMap() = Unit
+        override fun toAddShelves() = Unit
+        override fun toAisles() = Unit
         override fun toReceipt() = Unit
         override fun toDiet() { opened += "diet" }
         override fun toSettings() = Unit

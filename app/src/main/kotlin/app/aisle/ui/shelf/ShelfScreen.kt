@@ -44,13 +44,16 @@ import kotlin.math.roundToInt
 
 @Composable
 fun ShelfScreen(container: AppContainer, nav: AisleNav) {
-    val model = viewModel { ShelfViewModel(container.shopping, container.storeMap, container.productsOnPhone, createSavedStateHandle()) }
+    val model = viewModel {
+        ShelfViewModel(container.shopping, container.aisles, container.aisleNow, container.productsOnPhone, createSavedStateHandle())
+    }
     CameraGate("Compare the prices on a shelf", withoutCamera = "Go to my list" to nav::toList) { ShelfCamera(model, nav) }
 }
 
 @Composable
 private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
     val state by model.state.collectAsStateWithLifecycle()
+    val aisle by model.aisle.state.collectAsStateWithLifecycle()
     val camera = rememberCameraState()
     val reader = rememberTextReader()
     val barcodes = rememberBarcodeReader()
@@ -65,10 +68,7 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
     LaunchedEffect(unread) {
         unread?.asAndroidBitmap()?.let { photo -> model.readPhoto({ barcodes.locate(photo) }, BitmapText(photo, reader)) }
     }
-    suspend fun read(live: LiveFrame) = model.onFrame(reader.read(live.image), CameraWindow(live.toView, view)) {
-        val copy = live.copy()
-        KeptPicture { barcodes.locate(copy) }
-    }
+    suspend fun read(live: LiveFrame) = model.onFrame(reader.read(live.image), CameraWindow(live.toView, view), live.barcodesWith(barcodes))
 
     ShelfContent(
         state = state,
@@ -86,6 +86,8 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
             hasFailed = camera.hasFailed,
         ),
         onSetUpShop = nav::toList,
+        aisle = aisle,
+        aisleActions = model.aisle,
     ) {
         CameraView(
             camera,
@@ -93,6 +95,12 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
             onFrame = if (state.mode == ShelfMode.LIVE) ({ live -> read(live) }) else null,
         )
     }
+}
+
+/** The reader can still be busy with a frame when that has been given back, so it gets a copy. */
+internal fun LiveFrame.barcodesWith(reader: BarcodeReader) = LivePicture {
+    val copy = copy()
+    KeptPicture { reader.locate(copy) }
 }
 
 /** Lives as long as the screen does. */
@@ -104,7 +112,7 @@ fun rememberTextReader(): TextReader {
 }
 
 @Composable
-private fun rememberBarcodeReader(): BarcodeReader {
+internal fun rememberBarcodeReader(): BarcodeReader {
     val reader = remember { BarcodeReader() }
     DisposableEffect(reader) { onDispose { reader.close() } }
     return reader
@@ -128,7 +136,7 @@ private const val MAX_EDGE = 4096
 private fun Bitmap.resized(by: Double) =
     Bitmap.createScaledBitmap(this, (width * by).roundToInt().coerceAtLeast(1), (height * by).roundToInt().coerceAtLeast(1), true)
 
-private class CameraWindow(private val toView: Matrix, private val size: IntSize) : OnScreen {
+internal class CameraWindow(private val toView: Matrix, private val size: IntSize) : OnScreen {
     override fun map(box: OcrBox): Rect = toView.map(box).let { Rect(it.left, it.top, it.right, it.bottom) }
     override fun shows(box: OcrBox) = Rect(0f, 0f, size.width.toFloat(), size.height.toFloat()).contains(map(box).center)
 }

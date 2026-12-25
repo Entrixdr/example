@@ -195,7 +195,7 @@ private fun Cost(row: ShelfRow, side: Alignment.Horizontal, modifier: Modifier =
 @Composable
 private fun quiet(row: ShelfRow) = if (row.note.isBest) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant
 
-private val RowNote.words get() = when (this) {
+internal val RowNote.words get() = when (this) {
     RowNote.NONE -> null
     RowNote.BEST -> "Best value"
     RowNote.BEST_OF_CLEAR -> "Best value we’re sure of"

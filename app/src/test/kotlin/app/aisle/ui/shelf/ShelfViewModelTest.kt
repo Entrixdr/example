@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.SavedStateHandle
+import app.aisle.aisles.AisleNow
 import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
@@ -40,7 +41,7 @@ class ShelfViewModelTest {
     }
     private val nothing = Page().text("Aisle 4", 10, 10, 30).frame()
 
-    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = rig.start(ShelfViewModel(rig.shopping, rig.map, { null }, saved, clock = { rig.now }))
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = rig.start(ShelfViewModel(rig.shopping, rig.aisles, rig.here, { null }, saved, clock = { rig.now }))
 
     private suspend fun ShelfViewModel.see(frame: OcrFrame, times: Int = 1) = repeat(times) {
         rig.now += 250
@@ -859,17 +860,49 @@ class ShelfViewModelTest {
     @Test fun `what a photo shows reaches the store map though the reading is cut off once it is on show`() = rig.run {
         val shop = rig.shopping.addStore("Shop")
         val slow = object : StoreMapRepository by rig.map {
-            override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?): Long? {
+            override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?, aisleId: Long?): Long? {
                 delay(20)
-                return rig.map.sawOnShelf(products, viewId)
+                return rig.map.sawOnShelf(products, viewId, aisleId)
             }
         }
-        val vm = rig.start(ShelfViewModel(rig.shopping, slow, { null }, SavedStateHandle(), clock = { rig.now }))
+        val here = AisleNow(rig.shopping, rig.aisles, slow, rig.stay, { rig.now })
+        val vm = rig.start(ShelfViewModel(rig.shopping, rig.aisles, here, { null }, SavedStateHandle(), clock = { rig.now }))
         vm.photoTaken(ImageBitmap(120, 100))
         val screen = launch { vm.readPhoto { scale -> jamShelf().scaled(scale) } }
         vm.state.first { it.photo?.status == PhotoStatus.READ }
         screen.cancel()
         rig.until("the shelf on the map") { rig.map.traces(shop).first().flatMap { it.sightings }.size == 3 }
+    }
+
+    @Test fun `what was on the shelf is noted down in the aisle the user is in`() = rig.run {
+        val shop = rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        rig.until("the shop") { vm.aisle.state.value.hasShop }
+        vm.see(jamShelf(), 16)
+        suspend fun places() = rig.map.shelved(shop, 0).first().map { it.aisle?.name }.toSet()
+        rig.until("the shelf") { rig.map.shelved(shop, 0).first().size == 3 }
+        assertEquals("nobody said where", setOf(null), places())
+        vm.aisle.goTo("Aisle 4")
+        rig.until("the aisle") { vm.aisle.state.value.aisle?.name == "Aisle 4" }
+        vm.see(jamShelf(), 16)
+        rig.until("the aisle on the map") { "Aisle 4" in places() }
+        assertEquals("what is in view goes there too", 3, rig.map.shelved(shop, 0).first().count { it.aisle?.name == "Aisle 4" })
+    }
+
+    @Test fun `what is still in view does not go to the next aisle`() = rig.run {
+        val shop = rig.shopping.addStore("Shop")
+        rig.here.choose(rig.aisles.addAisle(shop, "Aisle 4"))
+        val vm = viewModel()
+        rig.until("the aisle") { vm.aisle.state.value.aisle != null }
+        vm.see(jamShelf(), 16)
+        rig.until("the shelf") { rig.map.shelved(shop, 0).first().size == 3 }
+        vm.aisle.goTo("Aisle 5")
+        rig.until("the next aisle") { vm.aisle.state.value.aisle?.name == "Aisle 5" }
+        vm.see(jamShelf(), 16)
+        vm.see(nothing, 20)
+        vm.see(Page().tag("Thick Bleach 750ml", "£1.10", "14.7p per 100ml", left = 40).frame(), 16)
+        rig.until("the bleach") { rig.map.shelved(shop, 0).first().size == 4 }
+        assertEquals(mapOf("Aisle 4" to 3, "Aisle 5" to 1), rig.map.shelved(shop, 0).first().groupingBy { it.aisle?.name }.eachCount())
     }
 
     @Test fun `a real shelf gives steady results`() = rig.run {

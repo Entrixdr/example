@@ -243,7 +243,7 @@ internal class MapViewModel(
 }
 
 /** The list and the rest of the screen have to stay usable, whatever a fault in the drawing does. */
-private fun <T : Any> orNull(failure: String, work: () -> T?): T? = try {
+internal fun <T : Any> orNull(failure: String, work: () -> T?): T? = try {
     work()
 } catch (e: Exception) {
     Log.w("Aisle", failure, e)

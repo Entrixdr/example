@@ -56,7 +56,7 @@ class ShelfOfflineTest {
         val text = Page(width = 2200).also { labels.forEachIndexed { i, (price, _) -> it.text(price, 100 + 500 * i, 200, 80) } }.frame()
         val barcodes = labels.mapIndexed { i, (_, digits) -> SeenBarcode(digits, OcrBox(210 + 500 * i, 296, 360 + 500 * i, 326)) }
         val names = mapOf<Long?, String>(250L to "Avonmore Fresh Custard", 180L to "Elmlea Double Cream", 310L to "", 420L to "")
-        val vm = rig.start(ShelfViewModel(rig.shopping, rig.map, list, SavedStateHandle(), clock = { rig.now }))
+        val vm = rig.start(ShelfViewModel(rig.shopping, rig.aisles, rig.here, list, SavedStateHandle(), clock = { rig.now }))
         fun shown() = vm.state.value.results.rows.associate { it.priceCents to it.name }
         repeat(12) {
             rig.now += 250
