@@ -155,6 +155,12 @@ internal object Vocabulary {
         """,
     ) - setOf("syrup", "jam", "yogurt", "yoghurt", "crisp")
 
+    /** What names and categories call foods that take several ingredients. Pasta, cereal and yogurt can be made of one, so they are not here. */
+    val takesSeveral = words("bacon biscuit bread brownie cake candy chocolate confectionery cookie donut doughnut ham loaf muffin pie pizza pudding ravioli sandwich sausage sorbet soup")
+
+    /** Words for what is added to a food. "Glucose syrup" is never all of it, unless the name says so too: "golden syrup". */
+    val additions = words("acid dioxide gelatin gelatine gum hydroxide lecithin syrup vinegar")
+
     fun isEnglish(word: String): Boolean = singulars(word).any { it in english }
     fun isKnown(word: String): Boolean = singulars(word).any { it in english || it in neutral || it in nutritionTable || it in packaging || it in nutritionSummary }
 }
