@@ -2,9 +2,14 @@ package app.aisle.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -72,9 +77,11 @@ fun AisleRoot(container: AppContainer) {
                     }
                 },
             ) { inner ->
-                // Only the bottom bar is taken off here. Screens deal with the status bar, so a camera can fill it.
+                // Screens deal with the status bar, so a camera can fill it. The rest is taken off here: the bottom bar, and
+                // on a phone on its side the phone's own buttons and the camera cut-out.
                 val bottom = PaddingValues(bottom = inner.calculateBottomPadding())
-                Box(Modifier.fillMaxSize().padding(bottom).consumeWindowInsets(bottom)) {
+                val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                Box(Modifier.fillMaxSize().padding(bottom).consumeWindowInsets(bottom).windowInsetsPadding(sides)) {
                     NavHost(controller, startDestination = ListRoute) {
                         composable<ListRoute> { ListScreen(container, nav) }
                         composable<ShelfRoute> { ShelfScreen(container, nav) }
