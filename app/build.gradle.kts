@@ -9,7 +9,7 @@ plugins {
 /** From a Gradle property or an environment variable of the same name. Never from a file in the repository. */
 fun secret(name: String) = providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull
 
-/** `-PaisleAbis=arm64-v8a,x86_64` builds one small APK for each. Without it there is one APK for every phone. */
+/** `-PaisleAbis=arm64-v8a,armeabi-v7a` builds one APK for just these processors. Without it the APK is for all of them. */
 val abis = providers.gradleProperty("aisleAbis").orNull?.split(',').orEmpty()
 
 android {
@@ -25,6 +25,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk.abiFilters += abis
     }
 
     val ownKey = secret("AISLE_KEYSTORE")?.let { keystore ->
@@ -44,12 +45,6 @@ android {
             signingConfig = ownKey
             vcsInfo.include = false
         }
-    }
-
-    splits.abi {
-        isEnable = abis.isNotEmpty()
-        reset()
-        include(*abis.toTypedArray())
     }
 
     // Already compressed.
