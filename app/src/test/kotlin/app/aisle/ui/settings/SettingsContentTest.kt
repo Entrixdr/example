@@ -87,7 +87,7 @@ class SettingsContentTest {
                 AisleTheme(dark = false) {
                     DietContent(
                         diet, { heard += "back" }, { allergen, on -> heard += "$allergen $on" }, { diet, on -> heard += "$diet $on" },
-                        { heard += "words $it" }, { heard += "remove $it" }, { heard += "seen" },
+                        { heard += "words $it" }, { heard += "remove $it" }, { heard += "seen" }, { heard += "not saved" },
                     )
                 }
             }
@@ -229,6 +229,14 @@ class SettingsContentTest {
         leaveAndReturn()
         compose.onNodeWithText("palm oil").assertDoesNotExist()
         assertHeard("words palm oil")
+    }
+
+    @Test
+    fun `a choice that could not be stored is said`() {
+        showDiet(DietState(isNotSaved = true))
+        compose.onNodeWithText("That was not saved").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        assertHeard("not saved")
     }
 
     @Test

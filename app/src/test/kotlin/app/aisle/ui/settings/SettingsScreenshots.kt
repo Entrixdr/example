@@ -45,7 +45,7 @@ class SettingsScreenshots {
         compose.setContent { AisleTheme(dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
 
     private fun showDiet(state: DietState, dark: Boolean = false) =
-        show(dark) { DietContent(state, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}) }
+        show(dark) { DietContent(state, {}, { _, _ -> }, { _, _ -> }, {}, {}, {}, {}) }
 
     private fun shootAt(name: String, text: String) {
         compose.onNodeWithText(text, substring = true).performScrollTo().assertIsDisplayed()

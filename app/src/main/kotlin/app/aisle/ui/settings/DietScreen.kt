@@ -42,7 +42,7 @@ import app.aisle.ui.components.SideButton
 fun DietScreen(container: AppContainer, nav: AisleNav) {
     val model = viewModel { DietViewModel(container.settings) }
     val state by model.state.collectAsStateWithLifecycle()
-    DietContent(state, nav::back, model::set, model::set, model::addWords, model::removeWord, model::noticeSeen)
+    DietContent(state, nav::back, model::set, model::set, model::addWords, model::removeWord, model::noticeSeen, model::notSavedSeen)
 }
 
 @Composable
@@ -54,6 +54,7 @@ internal fun DietContent(
     onAddWords: (String) -> Unit,
     onRemoveWord: (String) -> Unit,
     onNoticeSeen: () -> Unit,
+    onNotSavedSeen: () -> Unit,
 ) {
     var typed by rememberSaveable { mutableStateOf("") }
     fun add() {
@@ -92,7 +93,17 @@ internal fun DietContent(
         for (word in state.avoidWords) WordRow(word) { onRemoveWord(word) }
         NewWord(typed, { typed = it }, isWord, ::add)
     }
-    if (state?.mustSeeNotice == true) Notice(onNoticeSeen)
+    if (state?.isNotSaved == true) NotSaved(onNotSavedSeen) else if (state?.mustSeeNotice == true) Notice(onNoticeSeen)
+}
+
+@Composable
+private fun NotSaved(onSeen: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onSeen,
+        title = { Text("That was not saved", style = MaterialTheme.typography.headlineSmall) },
+        text = { Text("Your phone may be full. Make some space, and then try again.", style = MaterialTheme.typography.bodyLarge) },
+        confirmButton = { DialogButton("OK", onSeen) },
+    )
 }
 
 @Composable
