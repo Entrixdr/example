@@ -47,6 +47,8 @@ object SizeParser {
     private val leadingZero = Regex("0\\d+")
     private val thousandsAmount = Regex("[1-9]\\d{0,2}(,\\d{3})+")
     private val spacesAndPoints = Regex("[\\s.]")
+    /** "\s" takes these on Android but not on the JVM. */
+    private val wideOrFixedSpace = Regex("\\p{Zs}")
 
     private val unitPricePattern = Regex(
         "(?<![\\d.,/-])([$€£S]\\s*)?(\\d*[.,]\\d+|\\d+)\\s*(¢|CENTS?|C(?![A-Z])|P(?![A-Z])|€|\\$|£|EUR)?" +
@@ -107,7 +109,7 @@ object SizeParser {
     }
 
     /** Upper-cases and undoes the recognizer's usual slips between O and 0. */
-    internal fun normalize(text: String): String = withPlainFractions(text).uppercase()
+    internal fun normalize(text: String): String = withPlainFractions(text.replace(wideOrFixedSpace, " ")).uppercase()
         // "5OOG", "L50ML": letters inside a number that has a unit right behind it.
         .replace(lettersInNumber) { m ->
             if (m.value.none { it.isDigit() }) m.value else m.value.replace('O', '0').replace('I', '1').replace('L', '1')

@@ -1,0 +1,289 @@
+tag_uk12344_0:  | 125 | null | null | null | null | DOUBTFUL
+tag_uk12344_0:  | 125 | null | null | null | null | DOUBTFUL
+tag_uk12376_0: Yakult Original | 375 | 8 x 65000/1000 ML | 72000/1000 per 100000/1000 ML | null | null | GOOD
+tag_uk12376_0: Yakult Light | 375 | null | null | null | null | GOOD
+tag_uk12376_1: Algro Coconut Yogurt | 210 | null | 42000/1000 per 100000/1000 G | null | null | GOOD
+tag_uk12376_1:  | 200 | null | 40000/1000 per 100000/1000 G | null | null | DOUBTFUL
+tag_uk12710_0:  | 230 | null | null | null | null | DOUBTFUL
+tag_uk12710_0: Alpro Big Pot Vanilla Yog Alt | 230 | 1 x 500000/1000 G | 46000/1000 per 100000/1000 G | null | null | GOOD
+tag_uk12710_0:  | 265 | null | null | null | null | DOUBTFUL
+tag_uk7502_0:  | 89 | null | null | null | null | DOUBTFUL
+tag_12376_0: l Raspberry Ne | 430 | null | null | null | null | GOOD
+tag_12376_0: Yakult Oriqinal | 375 | 8 x 65000/1000 ML | 72100/1000 per 100000/1000 ML | null | null | GOOD
+tag_12710_0:  | 230 | null | null | null | null | DOUBTFUL
+tag_12710_0: Alpro Big Pot Vanilia | 230 | 1 x 500000/1000 G | 46000/1000 per 100000/1000 G | null | null | GOOD
+tag_12710_0:  | 265 | null | null | null | null | DOUBTFUL
+tag_12710_0:  | 225 | null | null | null | null | DOUBTFUL
+tag_120492_0: fRONIER HERB PUMPKIN PIE SPICE | 599 | 1 x 1720/1000 OZ | 349000/1000 per 1000/1000 OZ | null | null | GOOD
+tag_120492_0: FRONTIER WERB SAFFRON 1/2 GRAM | 1349 | 1 x 500/1000 G | null | null | null | GOOD
+tag_120492_0: BERBERE ORG | 599 | 1 x 2300/1000 OZ | 261000/1000 per 1000/1000 OZ | null | null | GOOD
+tag_47978_0: STRBKS COFFEE FRNCH RST GR | 1799 | 1 x 12000/1000 OZ | 91600/1000 per 1000/1000 OZ | null | 1099 | GOOD
+tag_47978_0: STRBKS COFFEE FRNCH RST WB | 1799 | 1 x 12000/1000 OZ | 91600/1000 per 1000/1000 OZ | null | 1099 | GOOD
+tag_47978_0: o ORGNC COFFEE ITALIAN ROAST GROUND | 899 | 1 x 10000/1000 OZ | 89900/1000 per 1000/1000 OZ | null | null | GOOD
+tag_51044_0: Organle Jasmine SIlver Tip Green Tea | 1129 | null | 94000/1000 per 1000/1000 COUNT | null | null | GOOD
+tag_51044_0: Organic Dragon Well Green Tea | 1129 | null | 94000/1000 per 1000/1000 COUNT | null | null | GOOD
+tag_51044_0: Organic Spring Green Tea | 1129 | 1 x 12000/1000 COUNT | 94000/1000 per 1000/1000 COUNT | null | null | GOOD
+tag_51044_0: Tieguanyin Oołong Tea | 1129 | 1 x 800/1000 OZ | 1411000/1000 per 1000/1000 OZ | null | null | GOOD
+tag_65793_0: MORTON & BASSETT ALL THYME | 999 | null | null | null | null | GOOD
+tag_65793_0: MORTON & BASSETT ORGANIC THYME | 999 | null | null | null | null | GOOD
+tag_65793_0: MORTON & BASSETT ALL NATURAL TURMERIC | 1049 | 1 x 2400/1000 OZ | 437100/1000 per 1000/1000 OZ | null | null | GOOD
+tag_65793_0: MORTON & BASSETT ORGANIC TURMERIC | 1149 | null | null | null | null | GOOD
+tag_65793_0: MORTON & BASSETT ALL NATURAL VANILLA BEAN | 1899 | 1 x 100/1000 OZ | null | null | null | DOUBTFUL
+tag_65793_0:  | 689 | 1 x 7000/1000 OZ | null | null | null | DOUBTFUL
+tag_65793_0:  | 619 | 1 x 1200/1000 OZ | 515800/1000 per 1000/1000 OZ | null | null | GOOD
+tag_65794_0: SAFFRON THREADs | 2299 | null | null | null | null | DOUBTFUL
+tag_65794_0: MORTON & BASSETT ALL NATUR SAGE | 999 | null | null | null | null | GOOD
+tag_65794_0: MORTON & BASSETT ALL NATURAL | 999 | null | null | null | null | GOOD
+tag_65794_0: MORTON & BASSETT ORGANC SESAME SEED | 1049 | null | null | null | null | GOOD
+tag_65794_0: MORTON AND BASSETT SPICES BLACK SESAME SEED | 999 | null | null | null | null | GOOD
+tag_65794_0: MORTON& BASSETT SPICES TOASTED SESAME | 1049 | 1 x 2000/1000 OZ | 524500/1000 per 1000/1000 OZ | null | null | GOOD
+tag_65794_0: MORTON& BASSETT GUAJILLO CHILE | 689 | null | null | null | null | GOOD
+tag_65794_0: MORTON & BASSETT NEW MEXICo CHILE | 629 | null | null | null | null | GOOD
+tag_65794_0: MORTON& BASSETT CHIMCHURRI | 619 | null | null | null | null | GOOD
+tag_65794_0:  | 719 | 1 x 1200/1000 OZ | 599200/1000 per 1000/1000 OZ | null | null | GOOD
+tag_65794_0: MORTON& BASSETT SPICE GROUND CLOVES | 1049 | null | 953600/1000 per 1000/1000 OZ | null | null | GOOD
+receipt_uk8106: 10187 | null | 9909
+  1 | ANDREX TOILET TISSUE | 695
+  1 | M WHOLE CHICKEN | 500
+  1 | BRIT PORK SHOULOER | 605
+  1 | THIGH FILLETS | 450
+  1 | RIPE & READY KIHIS | 139
+  1 | M STRAWBERRIES | 220
+  1 | RASPBERRIES | 200
+  1 | M RED GRAPES | 200
+  1 | FAGE YOGHURT | 350
+  1 | SOURED CREAM | 75
+  1 | MULLER CORNER | 400
+  1 | MILD CHEDDAR | 280
+  1 | M BRITISH PASTRAMI | 225
+  1 | BRITISH HON RST HAM | 225
+  1 | M KITCHEN DESSERT | 200
+  1 | MORRISONS HALLOUMI | 270
+  2 | M CHOCOLATE SUNDAE | 260
+  1 | M CUCUMBER PORTION | 55
+  1 | GREENGROCER PEPPERS | 179
+  2 | READY TO EAT AVOCADO | 178
+  1 | M PURPLE AUBERGINE | 70
+  1 | M SHEET & CRUNCHY | 89
+  1 | M CRISPY SALAD | 89
+  1 | M FRESH THYNE | 85
+  1 | M FRESH CORIANDER | 85
+  1 | M LEMONS | 30
+  1 | MISSION WRAPS | 159
+  1 | BREAKFAST MUFFINS | 115
+  1 | M ORGANIC CHICK PEAS | 110
+  1 | M CHIPOTLE PASTE | 239
+  1 | M ROSE HARISSA PASTE | 225
+  1 | M VINE CHERRY TOMS | 135
+  1 | LINDT LINDOR MILK | 200
+  1 | LINDT EXCELLENCE BAR | 275
+  1 | HARIBO TANGF ASTICS | 125
+  1 | WRIGLEYS GUN | 250
+  1 | WRIGLEYS GUM | 250
+  1 | ARIEL WASH/CAPSULES | 1000
+  1 | M CHOC MUFFINS | 150
+  2 | PEPSI MAX 8 PACK | 800
+receipt_uk108097: 2050 | null | 1725
+  1 | APPLE& ELDFLOWE | 230
+  1 | COFFEE BBO SCE | 105
+  1 | HIGH PR LENT ND | 185
+  1 | TSTEM BROC S/FR | 310
+  1 | DUCK STIR FRY | 500
+  1 | WHLGRIN RYE BRD | 190
+  1 | SPR SDD OTY BRD | 190
+  1 | PISTACHO CRM DG | 210
+  1 | BLACK BEAN & GA | 130
+receipt_uk115161: 4545 | null | 4395
+  1 | CP CRM TOMATO SO | 75
+  1 | CP MINESTRONE S0 | 75
+  1 | CP SDTOMS IN SFL | 365
+  1 | CP MACKEREL FILLO | 165
+  1 | CP MACKEREL FILLo£1.65 | 165
+  1 | CP 2 PINT WHOLE | 135
+  1 | Anchor Sal ted Bu | 290
+  1 | Indmie Mi Goreng | 100
+  1 | Indmie Mi Goreng | 100
+  1 | CP PARMIGIANOOeu | 175
+  1 | 0 Conchiglie Pa | 85
+  1 | CP Spi nach Sal adO | 115
+  1 | CP FRSH DBL CRM | 190
+  1 | CP CHICK MINI FI | 450
+  1 | CP BRIT CHICKEN | 500
+  1 | CP ONIONS | 110
+  1 | CP ONIONS | 110
+  1 | CP CARROTS | 60
+  1 | CP S/HEART CBBGE | 85
+  1 | CP SFT BTH TIS W | 225
+receipt_uk119908: null | null | null
+  1 | Southern Fried Tenders 305g | 220
+  1 | Double Choc Whip Bars | 76
+  1 | Toffee Whip Bars | 76
+  1 | Mint Whip Bars | 76
+  2 | Sparkling Water | 78
+  1 | Salt Pepper Crackers | 95
+  1 | Rosemary Crackers | 95
+  1 | Sea Salt Crackers | 95
+  1 | Milk Chocolate | 195
+  1 | British Whole Milk 4 pints | 165
+  1 | Salt & Pepper Basa | 299
+  1 | Lemon Pepper Yellowfin | 299
+  1 | Garlic Herb Yellowfin | 299
+  1 | Deluxe Vanilla Ice Cream 500 | 269
+  1 | Fusilli | 119
+  2 | Pro Caram Flapjacks | 478
+  1 | Rennie Spearmint | 369
+  1 | Cajun Chicken Tenders 305g | 259
+  1 | Gorgonzola Piquant | 299
+  1 | Brie Original | 165
+  1 | Aloe Antibac Handwash | 55
+  1 | Red Apples 0.624 kg | 124
+receipt_uk12346: null | null | 978
+  1 | HOVIS SOFT WHT MED | 139
+  1 | ALPRO JUNIOR YOGS X4 | 200
+  1 | JS S/SKIM MLK 0.568L | 85
+  1 | JS BRTISH BUTTR 250G | 189
+  1 | JS GRN TEA WITH LEMO | 80
+  1 | DAELMN CRML STROOP8P | 200
+  1 | MILK CHOC DIGS | 85
+receipt_56083: null | null | 12566
+  1 | HOL ALMOST A KILO OF BEL | 1499
+  1 | BLACKBERRIES ORGANIC 6 0 | 499
+  1 | MILK ORGANIC HALF GALLON | 399
+  1 | ENTREE MEATBALL CALZONE | 699
+  1 | SQUASH BUTTERNUT EACH | 199
+  1 | A-PIE PUMPKIN EACH | 229
+  1 | ONIONS RED ORG 2 LB | 399
+  1 | CARROTS WHOLE ORG 1 LB | 99
+  1 | R-SALAD ARUGULA WILD 7 0 | 229
+  1 | R- LETTUCE GEM LITTLE | 349
+  1 | GINT BKD BEANS IN TOMATO | 199
+  1 | GINT BKD BEANS IN TOMATO | 199
+  1 | LIGHTLY SMOKED MUSSELS I | 249
+  1 | SAUSAGE PORK NAT CRATE F | 649
+  1 | 50% LESS SALT DRY RS PIS | 699
+  1 | COFFEE BLAST ICE CREAM | 499
+  1 | MUSHROOM RISOTTO | 399
+  1 | FRIES SEASONED WAFFLE CU | 379
+  8 | BANANA ORG EACH | 232
+  5 | PERSIMMONS EACH FUYU | 445
+  1 | R-BLUEBERRIES REALLY BIG | 499
+  1 | R-BLUEBERRIES REALLY BIG | 499
+  1 | PLANTAIN CHIPS | 199
+  1 | POTATO BAG TEENY TINY 1 | 229
+  1 | DARK CHOCOLATE THINS NO | 299
+  2 | BURRITOBREAKFAST CHICKE | 898
+500G: 1 x 500000/1000 G
+500 g: 1 x 500000/1000 G
+500 g: 1 x 500000/1000 G
+1.5KG: 1 x 1500/1000 KG
+75cl: 1 x 750000/1000 ML
+2 Ltr: 1 x 2000/1000 L
+1.136L: 1 x 1136/1000 L
+4 pints: 4 x 568000/1000 ML
+4 PINT / 2.272L: 4 x 568000/1000 ML
+5OOg: 1 x 500000/1000 G
+l50g: 1 x 150000/1000 G
+I L: null
+11: null
+0,5 L: 1 x 500/1000 L
+1,000g: 1 x 1000000/1000 G
+6 x 330ml: 6 x 330000/1000 ML
+6x67.5g: 6 x 67500/1000 G
+4×125g: 4 x 125000/1000 G
+4 pack 440ml: 4 x 440000/1000 ML
+440ml 4 pack: 4 x 440000/1000 ML
+24s: 1 x 24000/1000 COUNT
+80's: 1 x 80000/1000 COUNT
+12 EGGS: 1 x 12000/1000 COUNT
+160 tea bags: 1 x 160000/1000 COUNT
+9 rolls: 1 x 9000/1000 COUNT
+½ pint: 1 x 284000/1000 ML
+1½ lb: 1 x 1500/1000 LB
+1 1/2 lb: 1 x 1500/1000 LB
+8 0Z: 1 x 8000/1000 OZ
+FL.0Z 12: null
+46p per 100g: null
+£1.25 per litre: null
+Heinz Beans 4x415g £3.50: 4 x 415000/1000 G
+Crème fraîche 300ml: 1 x 300000/1000 ML
+Jalapeño crisps 6x25g: 6 x 25000/1000 G
+E45: null
+2 for £3: null
+1.5: null
+Fortified _wheat_ flour (_wheat_ flour, calcium carbonate, iron, niacin, thiamin), water, yeast, salt, rapeseed oil, emulsifiers: E472e, E471; flour treatment agent: ascorbic acid.:
+  CONFLICT gluten: Fortified wheat flour
+  HIGHLY_PROCESSED: calcium carbonate (E170), DATEM (E472e), mono- and diglycerides (E471), vitamin C (E300); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Sugar, skimmed _MILK_ powder, cocoa butter, cocoa mass, palm fat, emulsifier (_soya_ lecithin), flavouring. May contain _nuts_ and _wheat_.:
+  CONFLICT milk: skimmed MILK powder
+  CONFLICT soya: emulsifier (soya lecithin)
+  CONFLICT vegan: skimmed MILK powder
+  MAY_CONTAIN tree nuts: May contain nuts and wheat
+  MAY_CONTAIN gluten: May contain nuts and wheat
+  HIGHLY_PROCESSED: lecithin (E322), flavouring; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Carbonated water, colour (caramel E150d), sweeteners (aspartame, acesulfame K), acids (phosphoric acid, citric acid), flavourings, caffeine. Contains a source of phenylalanine.:
+  HIGHLY_PROCESSED: aspartame (E951), acesulphame K (E950), caramel colour (E150d), phosphoric acid (E338), citric acid (E330), flavouring; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Rice, coconut milk (35%), peanut butter, buckwheat, nutmeg, salt. For allergens, including cereals containing gluten, see ingredients in bold.:
+  CONFLICT peanuts: peanut butter
+  null: ; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Potatoes, sunflower oil, seasoning [salt, sugar, onion powder, whey powder (_milk_), yeast extract (_barley_), colour: paprika extract].:
+  CONFLICT milk: whey powder
+  CONFLICT gluten: yeast extract (barley)
+  CONFLICT vegan: whey powder
+  HIGHLY_PROCESSED: paprika extract (E160c); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Pork (72%), water, rusk (_WHEAT_ flour, salt), stabiliser: diphosphates; preservative: sodium metabisulphite (_sulphites_); spices.:
+  CONFLICT gluten: rusk
+  CONFLICT sulphites: sodium metabisulphite
+  CONFLICT vegan: Pork
+  CONFLICT vegetarian: Pork
+  null: sodium metabisulphite (E223), diphosphates (E450); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+INGREDIENTS: CRÈME FRAÎCHE (MILK), JALAPEÑO PEPPERS, SUGAR, SALT. MAY ALSO CONTAIN EGG, SESAME & MUSTARD.:
+  CONFLICT milk: crème fraîche
+  CONFLICT vegan: crème fraîche
+  MAY_CONTAIN eggs: may also contain egg
+  MAY_CONTAIN sesame: may also contain egg, sesame & mustard
+  MAY_CONTAIN mustard: may also contain egg, sesame & mustard
+  null: ; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Sugar (60 %), glucose-fructose syrup, water, gelling agent – pectin, acidity regulator – sodium citrate, colours – E129, E102.:
+  HIGHLY_PROCESSED: Allura Red (E129), tartrazine (E102), pectin (E440), sodium citrate (E331); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Mackerel (_fish_) (60 %), tomato purée, sunflower oil, starch, vinegar (contains _sulphur dioxide_), guar gum.:
+  CONFLICT fish: Mackerel
+  CONFLICT sulphites: sulphur dioxide
+  CONFLICT vegan: Mackerel
+  CONFLICT vegetarian: Mackerel
+  HIGHLY_PROCESSED: sulphur dioxide (E220), guar gum (E412); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Whole milk*, cream* (milk), live cultures: L. bulgaricus, S. thermophilus. *Organically produced.:
+  CONFLICT milk: Whole milk
+  CONFLICT vegan: Whole milk
+  null: ; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Oats (48%), golden syrup (partially inverted sugar syrup), vegetable margarine (palm oil, rapeseed oil, water), demerara sugar. Made in a factory that handles nuts, peanuts & sesame.:
+  CONFLICT palm oil: palm oil
+  MAY_CONTAIN peanuts: Made in a factory that handles nuts, peanuts & sesame
+  MAY_CONTAIN tree nuts: Made in a factory that handles nuts
+  MAY_CONTAIN gluten: Oats
+  MAY_CONTAIN sesame: Made in a factory that handles nuts, peanuts & sesame
+  HIGHLY_PROCESSED: ; High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Water, soya beans (8.7%), calcium carbonate, stabiliser (gellan gum), vitamins (riboflavin (B2), B12, D2), sea salt. No added sugar. Free from dairy, lactose & gluten.:
+  CONFLICT soya: soya beans
+  HIGHLY_PROCESSED: calcium carbonate (E170), gellan gum (E418); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Tomatoes (89%) , modified maize starch,sugar ,salt, cream (_milk_) 1.5%, dried skimmed _milk_ ,_milk_ proteins, acidity regulator (citric acid).:
+  CONFLICT milk: cream
+  CONFLICT vegan: cream
+  HIGHLY_PROCESSED: modified starch, citric acid (E330); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Мilk chocolate (sugar, cocoa butter, whole mi1k powder, cocoa mass), whe4t flour, l-cysteine:
+  CONFLICT milk: Milk chocolate
+  CONFLICT vegan: Milk chocolate
+  MAY_CONTAIN gluten: whe4t flour
+  MAY_CONTAIN vegetarian: l-cysteine
+  null: L-cysteine (E920); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Beef gelatine, glucose syrup, sugar, dextrose, citric acid, flavouring, fruit and plant concentrates: apple, aronia, blackcurrant, elderberry; glazing agents: beeswax, carnauba wax.:
+  CONFLICT vegan: Beef gelatine
+  CONFLICT vegetarian: Beef gelatine
+  HIGHLY_PROCESSED: gelatine, citric acid (E330), flavouring, beeswax (E901), carnauba wax (E903); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein
+Mechanically separated chicken, egg white powder, celery salt, Worcester sauce (malt vinegar (_barley_), anchovies (_fish_)), artificial flavour, BHA, monosodium glutamate.:
+  CONFLICT eggs: egg white powder
+  CONFLICT gluten: malt vinegar
+  CONFLICT fish: anchovies
+  CONFLICT celery: celery salt
+  CONFLICT vegan: Mechanically separated chicken
+  CONFLICT vegetarian: Mechanically separated chicken
+  HIGHLY_PROCESSED: artificial flavour, BHA (E320), monosodium glutamate (E621); High in sugar, High in saturated fat, High in salt, Source of fibre, Source of protein

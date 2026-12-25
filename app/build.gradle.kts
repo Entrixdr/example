@@ -31,6 +31,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The same texts are read on the JVM and on a phone. See ParserResults.
+    sourceSets {
+        for (name in listOf("test", "androidTest")) getByName(name) {
+            kotlin.directories += "src/sharedTest/kotlin"
+            resources.directories += listOf("src/sharedTest/resources", "../core/src/test/resources")
+        }
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
