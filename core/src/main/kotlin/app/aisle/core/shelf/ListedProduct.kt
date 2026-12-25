@@ -101,17 +101,23 @@ fun ShelfTag.with(product: ListedProduct): ShelfTag = with(product, TagNameCheck
 internal fun ShelfTag.with(product: ListedProduct, fit: NameFit): ShelfTag {
     if (fit == NameFit.OTHER) return this
     val listed = product.size?.let { if (printedUnitPrice == null) it else matchDimension(it, printedUnitPrice) }
-    val unitPriceDiffers = size == null && listed != null && printedUnitPrice != null &&
-        listOfNotNull(priceCents, memberPriceCents).none { agrees(it, listed, printedUnitPrice) }
+    val fitsUnitPrice = listed != null && printedUnitPrice != null &&
+        listOfNotNull(priceCents, memberPriceCents).any { agrees(it, listed, printedUnitPrice) }
+    val unitPriceDiffers = size == null && listed != null && printedUnitPrice != null && !fitsUnitPrice
+    val isPack = fitsUnitPrice && !name.contains(loose)
     val sizeDiffers = size != null && product.size != null && !isSameAmount(size, product.size)
     return copy(
         name = if (fit == NameFit.LISTED) product.name else name,
         readAs = if (fit == NameFit.LISTED) name else null,
-        size = size ?: listed,
+        size = size ?: listed.takeIf { soldPer == null || isPack },
+        soldPer = soldPer.takeUnless { isPack },
         quality = if (unitPriceDiffers || sizeDiffers) ReadQuality.DOUBTFUL else if (isBare) ReadQuality.GOOD else quality,
         isBare = false,
     )
 }
+
+/** The list gives a kilo as the size of some things that are weighed at the till. */
+private val loose = Regex("\\bLOOSE\\b", RegexOption.IGNORE_CASE)
 
 /** Contributors mix up grams and millilitres, so only the amount counts. A number of packs says nothing about their weight. */
 private fun isSameAmount(a: PackSize, b: PackSize): Boolean {

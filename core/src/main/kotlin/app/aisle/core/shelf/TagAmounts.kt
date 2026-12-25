@@ -51,6 +51,14 @@ internal class Amount(
     val hasSign: Boolean = words.any { w -> w.text.any { it in "$€£" } }
 }
 
+/** "3 for 2": of [quantity] only [paid] are paid for. What that costs depends on the price of one. */
+internal class CountOffer(val quantity: Int, val paid: Int, val words: List<Word>) {
+    val place: Place = words.map { it.place }.reduce(Place::plus)
+
+    /** "5 for 2" is rather five for £2 with the sign lost, and it may be either. */
+    val isClear: Boolean = paid * 2 > quantity || quantity == 2
+}
+
 /**
  * A size as printed. [afterDash] is the size with a case count such as "6-" left out, [shifted] are other ways to read
  * it when the recognizer may have dropped a point. Neither may be used unless the rest of the tag confirms it.
@@ -97,6 +105,9 @@ internal class TagAmounts(private val page: TagPage) {
     val isBritish = page.words.count { '£' in it.text } + unitPrices.count { it.inPence } > page.words.count { '$' in it.text }
     private val isAmerican = !isBritish && (page.words.any { '$' in it.text || '¢' in it.text } ||
         sizes.any { it.printed?.unit in americanUnits } || unitPrices.any { it.printed?.unit in americanUnits })
+
+    private val foundCountOffers = mutableListOf<CountOffer>()
+    val countOffers: List<CountOffer> get() = foundCountOffers
 
     val prices: List<Amount> = findMultiBuys() + findPrices().let { found -> found + findLoose(found) }
 
@@ -207,6 +218,8 @@ internal class TagAmounts(private val page: TagPage) {
             val text = (listOf(rest) + words.map { it.upper }).joinToString(" ").trim().replace(letterForOne, "1")
             val m = perUnitPattern.matchEntire(text) ?: continue
             val per = m.groupValues[1].toDoubleOrNull() ?: 1.0
+            // "per 100 m" lost its l, but foil and cling film are priced by the metre.
+            if (metres.matches(m.groupValues[2]) || m.groupValues[2] == "M" && per != 100.0) return null to words
             val (unit, factor) = perUnitOf(m.groupValues[2]) ?: continue
             if (count < following.size && m.groupValues[2] == "FL") continue
             return UnitPrice(0.0, unit, per * factor) to words
@@ -370,13 +383,22 @@ internal class TagAmounts(private val page: TagPage) {
         val out = mutableListOf<Amount>()
         for (line in page.lines) {
             for (i in line.indices) {
-                for (length in 1..min(5, line.size - i)) {
+                if (line[i].digits == 0 && line[i].upper != "ANY") continue
+                for (length in 1..min(7, line.size - i)) {
                     val words = line.subList(i, i + length)
                     if (words.any { it in used }) break
                     val m = multiBuyPattern.matchEntire(words.joinToString(" ") { it.upper }) ?: continue
-                    val offer = multiBuy(m.groupValues[1] + m.groupValues[3], m.groupValues[2] + m.groupValues[4]) ?: continue
-                    used += words
-                    out += Amount((offer.totalCents + offer.quantity - 1) / offer.quantity, PriceForm.POINT, words, offer)
+                    val (quantity, priceOf, sign, total, slashQuantity, slashTotal) = m.destructured
+                    if (priceOf.isNotEmpty() || sign.isEmpty() && slashTotal.isEmpty()) {
+                        val offer = countOffer(quantity, total, words)
+                        if (offer != null) {
+                            used += words
+                            foundCountOffers += offer
+                            break
+                        }
+                        if (priceOf.isNotEmpty()) continue
+                    }
+                    out += multiBuy(quantity + slashQuantity, total + slashTotal, words) ?: continue
                     break
                 }
             }
@@ -394,13 +416,34 @@ internal class TagAmounts(private val page: TagPage) {
                             (it.place.top - place.bottom in -place.height * 0.5..place.height * 1.5 && it.place.overlapX(place) > 0)
                     }
                     .maxByOrNull { it.place.height }?.takeIf { it.place.height >= place.height } ?: continue
-                val offer = multiBuy(words[0].text.takeWhile { it.isDigit() }, amount.text.trimStart('$', '€', '£', 'S', 's')) ?: continue
-                val all = words + amount
-                used += all
-                out += Amount((offer.totalCents + offer.quantity - 1) / offer.quantity, PriceForm.POINT, all, offer)
+                val quantity = words[0].text.takeWhile { it.isDigit() }
+                val offer = countOffer(quantity, amount.text, words + amount)
+                if (offer != null) {
+                    used += offer.words
+                    foundCountOffers += offer
+                } else {
+                    out += multiBuy(quantity, amount.text.trimStart('$', '€', '£', 'S', 's'), words + amount) ?: continue
+                }
             }
         }
         return out
+    }
+
+    /** Null when [paid] is an amount of money: it has a sign or a point, more digits, or raised pence beside it. */
+    private fun countOffer(quantity: String, paid: String, words: List<Word>): CountOffer? {
+        val n = quantity.toIntOrNull()?.takeIf { it in 2..24 } ?: return null
+        val m = paid.toIntOrNull()?.takeIf { it in 1 until n } ?: return null
+        return CountOffer(n, m, words).takeIf { raised(words.last()) == null }
+    }
+
+    private fun multiBuy(quantity: String, total: String, words: List<Word>): Amount? {
+        val withPence = raised(words.last())
+        val offer = if (withPence == null) multiBuy(quantity, total) else multiBuy(quantity, "1")?.copy(totalCents = withPence.cents)
+        val all = (words + withPence?.words.orEmpty()).distinct()
+        return offer?.let {
+            used += all
+            Amount((it.totalCents + it.quantity - 1) / it.quantity, PriceForm.POINT, all, it)
+        }
     }
 
     private fun multiBuy(quantity: String, total: String): MultiBuy? {
@@ -544,6 +587,7 @@ internal class TagAmounts(private val page: TagPage) {
         private val pints = Regex("PT|PINT")
         private val quarts = Regex("QT|QUART")
         private val litres = Regex("L|LT|LTR|LIT(RE|ER)")
+        private val metres = Regex("M(?:2|²|TS?|TRS?|ET(?:RE|ER)S?)")
         private val perItemWord = Regex("(?:[PD][EF]R)?[I1]TEM")
         private val hundredWord = Regex("[1IL][0O]{2}")
         private val saveWord = Regex("SAVES?|SAVINGS?|SPARE|ECONOMISEZ")
@@ -568,7 +612,7 @@ internal class TagAmounts(private val page: TagPage) {
         private val pointPrice = Regex("($SIGN?)(\\d{1,3})[.,](\\d{2})([€$£E]?)")
         private val loneNumber = Regex("$SIGN?[\\d.,]{2,6}")
         private val brokenPrice = Regex("$SIGN?\\d{1,3}[.,](?=.*\\d)[\\dA-Z]{2,4}[€$£]?")
-        private val multiBuyPattern = Regex("(?:ANY )?(\\d{1,2}) ?F[O0]R ?[$€£S]? ?(\\d{1,4}(?:[.,]\\d{2})?)|(\\d{1,2}) ?/ ?[$€£] ?(\\d{1,4}(?:[.,]\\d{2})?)")
+        private val multiBuyPattern = Regex("(?:ANY )?(\\d{1,2}) ?F[O0]R ?(THE PRICE OF ?)?([$€£S]?) ?(\\d{1,4}(?:[.,]\\d{2})?)|(\\d{1,2}) ?/ ?[$€£] ?(\\d{1,4}(?:[.,]\\d{2})?)")
         private val memberNoun = Regex("PRIME|CARD|CLUBCARD|NECTAR|MEMBER|MEMBERSHIP|LOYALTY")
         private val memberLabel = Regex("\\bME[MR]*N?BER(?:'?S?\\b|\\s?PR)|\\bWITH (?:YOUR |A )?(?:PRIME|CARD|LOYALTY|NECTAR)|" +
             "CARD ?PRICE|CLUB ?PRICE|CLUBCARD|NECTAR ?PRICE|LIDL PLUS|PLUS PRICE|LOYALTY ?PRICE|REWARDS? ?PRICE")

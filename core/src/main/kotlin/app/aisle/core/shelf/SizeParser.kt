@@ -24,7 +24,7 @@ object SizeParser {
     private const val MOST_GRAMS_OR_ML = 30_000.0
     private const val MOST_PIECES = 1_000.0
 
-    private val sizePattern = Regex("(?:(?<=\\d[X×])|(?<![\\dA-Z.,/$€£¢-]))($AMOUNT)\\s*-?\\s*($UNIT_WORDS)$UNIT_END")
+    private val sizePattern = Regex("(?:(?<=\\d[X×])|(?<![\\dA-Z.,/$€£¢-])(?<!\\d IN |\\bALL IN ))($AMOUNT)\\s*-?\\s*($UNIT_WORDS)$UNIT_END")
     private val lettersInNumber = Regex("(?<![A-Z0-9.,/$€£¢-])[\\dOIL]{2,4}(?=\\s?(?:G|KG|ML|CL|GMS?|OZ)$UNIT_END)")
     private val fractions = mapOf('½' to "1/2", '¼' to "1/4", '¾' to "3/4", '⅓' to "1/3", '⅔' to "2/3", '⅛' to "1/8")
     private val fractionSign = Regex("(\\d*)\\s?([½¼¾⅓⅔⅛])")

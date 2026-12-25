@@ -82,6 +82,155 @@ class ShelfTagParserTest {
         assertEquals(MultiBuy(3, 1000), tag.multiBuy)
     }
 
+    // "3 for 2"
+
+    @Test fun `three for two is the price of two, not two pounds`() {
+        for (offer in listOf("3 for 2", "Any 3 for 2", "3 FOR 2")) for (cents in listOf(80L, 150L, 200L, 250L, 499L)) {
+            val price = "£%d.%02d".format(cents / 100, cents % 100)
+            val tag = Sheet().text("Colgate Toothpaste 75ml", 100, 100, 20).text(price, 100, 130, 50).text(offer, 100, 190, 24).one()
+            assertEquals("$price $offer", cents to MultiBuy(3, 2 * cents), tag.priceCents to tag.multiBuy)
+            assertEquals("$price $offer", ReadQuality.GOOD, tag.quality)
+        }
+        val half = Sheet().text("Colgate Toothpaste 75ml", 100, 100, 20).text("£2.00", 100, 130, 50).text("2 for 1", 100, 190, 24).one()
+        assertEquals(MultiBuy(2, 200) to 1, half.multiBuy to half.paidFor)
+    }
+
+    @Test fun `three for two is found above, beside, larger than the price and in two pieces`() {
+        fun sheet() = Sheet().text("Colgate Toothpaste 75ml", 100, 100, 20)
+        val layouts = mapOf(
+            "above" to Sheet().text("3 FOR 2", 100, 70, 26).text("Colgate Toothpaste 75ml", 100, 100, 20).text("£2.00", 100, 130, 50),
+            "beside" to sheet().text("£2.00", 100, 130, 50).text("3 for 2", 260, 145, 24),
+            "larger" to sheet().text("3 for 2", 100, 130, 60).text("£2.00", 100, 200, 30),
+            "larger and beside" to sheet().text("3 for 2", 100, 130, 60).text("£2.00", 330, 140, 36),
+            "same size" to sheet().text("£2.00", 100, 130, 40).text("3 for 2", 100, 180, 40),
+            "two pieces" to sheet().text("£2.00", 100, 130, 50).text("3 for", 250, 130, 20).text("2", 262, 152, 30),
+            "with a unit price" to sheet().text("£2.00", 100, 130, 50).text("3 for 2", 260, 145, 24).text("£2.67 per 100ml", 100, 185, 14),
+        )
+        for ((where, sheet) in layouts) {
+            val tag = sheet.one()
+            assertEquals(where, 200L to MultiBuy(3, 400), tag.priceCents to tag.multiBuy)
+            assertEquals(where, 2, tag.paidFor)
+        }
+    }
+
+    @Test fun `three for the price of two is not three for the price below it`() {
+        val tag = Sheet().text("Colgate Toothpaste 75ml", 100, 40, 20).text("3 for the price of 2", 100, 70, 24).text("£2.00", 100, 100, 50).one()
+        assertEquals(200L to MultiBuy(3, 400), tag.priceCents to tag.multiBuy)
+    }
+
+    @Test fun `an offer with raised pence keeps them`() {
+        for (sign in listOf("£", "")) {
+            val line = Sheet().text("Milk Chocolate Pieces", 100, 60, 20).text("£1.10", 100, 90, 50)
+                .text("3 for ${sign}2", 100, 160, 40).text("50", 246 + 20 * sign.length, 160, 20).one()
+            assertEquals("'$sign'", 110L to MultiBuy(3, 250), line.priceCents to line.multiBuy)
+            val stacked = Sheet().text("Milk Chocolate Pieces", 100, 60, 20).text("£1.10", 100, 90, 60)
+                .text("3 for", 300, 80, 20).text("${sign}2", 300, 105, 40).text("50", 324 + 20 * sign.length, 105, 20).one()
+            assertEquals("'$sign'", 110L to MultiBuy(3, 250), stacked.priceCents to stacked.multiBuy)
+        }
+    }
+
+    @Test fun `three for two follows the price anyone pays`() {
+        val sale = Sheet().text("Chicken Breast Fillets", 100, 100, 20).text("was £3.50 now £2.75", 100, 130, 36).text("3 for 2", 100, 175, 24).one()
+        assertEquals(275L to MultiBuy(3, 550), sale.priceCents to sale.multiBuy)
+    }
+
+    @Test fun `three for two that needs a card is left out like any such offer`() {
+        for (sheet in listOf(
+            Sheet().text("Colgate Toothpaste 75ml", 100, 100, 20).text("£2.00", 100, 130, 50).text("3 for 2 Clubcard Price", 100, 190, 24),
+            Sheet().text("3 for 2 with Clubcard", 100, 72, 22).text("Colgate Toothpaste 75ml", 100, 100, 20).text("£2.00", 100, 130, 50),
+        )) {
+            val tag = sheet.one()
+            assertEquals(200L, tag.priceCents)
+            assertNull(tag.multiBuy)
+            assertNull(tag.memberPriceCents)
+        }
+    }
+
+    @Test fun `three for two without a price is no tag`() {
+        assertTrue(Sheet().text("Colgate Toothpaste 75ml", 100, 100, 20).text("3 for 2", 100, 130, 50).read().isEmpty())
+        assertTrue(Sheet().text("Colgate Toothpaste 75ml", 100, 100, 20).text("2 for 1", 100, 130, 50).read().isEmpty())
+        assertTrue(Sheet().text("Colgate Toothpaste 75ml", 100, 100, 20).text("3 for", 100, 130, 20).text("2", 112, 152, 50).read().isEmpty())
+    }
+
+    @Test fun `offers in pounds stay in pounds`() {
+        fun offer(text: String, price: String) = Sheet().text("Milk Chocolate Pieces", 100, 100, 20).text(price, 100, 130, 50).text(text, 100, 190, 24).one().multiBuy
+        assertEquals(MultiBuy(3, 200), offer("3 for £2", "£0.90"))
+        assertEquals(MultiBuy(3, 200), offer("3 for 2.00", "£0.90"))
+        assertEquals("only the sign was missed", MultiBuy(3, 1000), offer("3 for 10", "£4.50"))
+    }
+
+    @Test fun `a number that may be pounds or packs gives no offer, and the tag is to be checked`() {
+        for (text in listOf("3 for 1", "5 for 2")) {
+            val tag = Sheet().text("Milk Chocolate Pieces", 100, 100, 20).text("£0.60", 100, 130, 50).text(text, 100, 190, 24).one()
+            assertEquals(text, 60L to null, tag.priceCents to tag.multiBuy)
+            assertEquals(text, ReadQuality.DOUBTFUL, tag.quality)
+        }
+    }
+
+    @Test fun `three for two is ranked by what three cost`() {
+        val sheet = Sheet().text("Colgate Toothpaste 75ml", 60, 100, 20).text("£2.00", 60, 130, 50).text("3 for 2", 60, 190, 24)
+        fun best(rival: String) = ShelfComparer.rank(sheet.text("Aquafresh Toothpaste 75ml", 500, 100, 20).text(rival, 500, 130, 50).read(), false).ranked.first()
+        val best = best("£1.30")
+        assertEquals("Aquafresh Toothpaste" to true, best.tag.name to best.isBest)
+    }
+
+    // Weighed at the till
+
+    private fun potatoes(name: String = "ROOSTER POTATOES LOOSE", price: String = "£1.10", per: String = "£1.10 per KG") =
+        Sheet().text(name, 100, 100, 16).text(price, 120, 124, 56).text(per, 220, 186, 14)
+
+    @Test fun `a price that repeats the price per kilo is for a kilo`() {
+        val label = potatoes().one()
+        assertEquals(110L to SizeUnit.KG, label.priceCents to label.soldPer)
+        assertEquals(false, label.isPriceOfOne)
+        assertEquals(SizeUnit.LB, potatoes(price = "£0.89", per = "£0.89 per lb").one().soldPer)
+        val large = Sheet().text("Bananas Loose", 100, 100, 20).text("£1.10 per kg", 100, 130, 45).one()
+        assertEquals(SizeUnit.KG, large.soldPer)
+    }
+
+    @Test fun `a pack that weighs a kilo is not sold by the kilo`() {
+        val pack = Sheet().text("Carrots 1kg", 100, 100, 20).text("£0.69", 100, 130, 50).text("69p per kg", 100, 190, 14).one()
+        assertNull(pack.soldPer)
+        assertTrue(pack.isPriceOfOne)
+        assertNull(potatoes("ROOSTER POTATOES 2.5KG", "£2.75").one().soldPer)
+        assertNull("another price than that of a kilo is for the pack", potatoes(price = "£2.75").one().soldPer)
+        assertNull("coffee costs that much in many packs of 100 g", potatoes("GROUND COFFEE", "£3.50", "£3.50 per 100g").one().soldPer)
+    }
+
+    // Prices per unit that are none
+
+    @Test fun `a price per metre is no price per millilitre`() {
+        for (per in listOf("10.0p per metre", "10.0p per m", "£1.00 per 10m", "10.0p per mtr", "10.0p/metre", "10.0p/m")) {
+            val tag = Sheet().text("Kitchen Foil 10m", 100, 100, 20).text("£1.00", 100, 130, 50).text(per, 100, 190, 16).one()
+            assertEquals(per, 100L to null, tag.priceCents to tag.printedUnitPrice)
+            assertNull(per, ShelfComparer.rank(listOf(tag), false).ranked.single().unitPrice)
+        }
+        fun printed(per: String) = Sheet().text("Orange Squash", 100, 100, 20).text("£1.50", 100, 130, 50).text(per, 100, 190, 16).one().printedUnitPrice
+        assertEquals(UnitPrice(15.0, SizeUnit.ML, 100.0), printed("15.0p per 100ml"))
+        assertEquals("the l was cut off", UnitPrice(15.0, SizeUnit.ML, 100.0), printed("15.0p per 100 m"))
+    }
+
+    @Test fun `each at the price itself only repeats the price`() {
+        for (each in listOf("/each", " per each", "/ea")) {
+            val tags = Sheet().text("Garlic Bulb", 60, 100, 20).text("£0.25", 60, 130, 50).text("£0.25$each", 60, 190, 16)
+                .text("Pineapple Extra Large", 500, 100, 20).text("£1.20", 500, 130, 50).text("£1.20$each", 500, 190, 16).read()
+            assertEquals(each, listOf(25L to null, 120L to null), tags.map { it.priceCents to it.printedUnitPrice })
+            assertTrue(each, ShelfComparer.rank(tags, false).ranked.none { it.isBest || it.unitPrice != null })
+            assertTrue(each, tags.all { it.quality == ReadQuality.GOOD })
+        }
+        val eggs = Sheet().text("Free Range Eggs", 100, 100, 20).text("£2.95", 100, 130, 50).text("24.6p/each", 100, 190, 16).one()
+        assertEquals(UnitPrice(24.6, SizeUnit.COUNT), eggs.printedUnitPrice)
+    }
+
+    @Test fun `tablets that are three in one are counted by the pack`() {
+        fun size(name: String) = Sheet().text(name, 100, 100, 20).text("£5.00", 100, 130, 50).one().size
+        assertEquals(PackSize(15.0, SizeUnit.COUNT), size("Persil 3 in 1 Capsules 15 Washes"))
+        assertEquals(PackSize(42.0, SizeUnit.COUNT), size("Finish All in 1 Tablets 42 Tablets"))
+        assertNull(size("Finish All in 1 Tablets"))
+        val twoLines = Sheet().text("Finish All in 1 Tablets", 100, 78, 20).text("42 Tablets", 100, 102, 20).text("£8.00", 100, 130, 50).one()
+        assertEquals(PackSize(42.0, SizeUnit.COUNT), twoLines.size)
+    }
+
     @Test fun `was and now on one line`() {
         val tag = Sheet().text("Chicken Breast Fillets", 100, 100, 20).text("was £3.50 now £2.75", 100, 130, 36).one()
         assertEquals(275L, tag.priceCents)

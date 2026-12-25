@@ -65,6 +65,16 @@ class ShopLabelsTest {
     }
 
     @Test
+    fun `an electronic label for loose goods is known to be for a kilo`() {
+        for (slope in slopes) {
+            val seen = Shelf(slope).label(300, 400, *electronic("ROOSTER POTATOES LOOSE", "£1.10", per = "£1.10 per KG")).read()
+            assertEquals("slope $slope", listOf(110L to SizeUnit.KG), seen.map { it.priceCents to it.soldPer })
+        }
+        val pack = Shelf().label(300, 400, *electronic("CARROTS 1KG", "£0.69", per = "£0.69 per KG")).read()
+        assertEquals(listOf(69L to null), pack.map { it.priceCents to it.soldPer })
+    }
+
+    @Test
     fun `a row of electronic labels keeps names and prices apart`() {
         for (slope in slopes) {
             val shelf = Shelf(slope)

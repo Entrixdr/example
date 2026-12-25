@@ -1,8 +1,10 @@
 package app.aisle.core.shelf
 
+import app.aisle.core.CartMath
 import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
 import app.aisle.core.PackSize
+import app.aisle.core.SizeUnit
 import app.aisle.core.UnitPrice
 
 enum class ReadQuality {
@@ -47,7 +49,14 @@ data class ShelfTag(
     val print: TagPrint? = null,
     /** What was read as the name, where [name] is from the product list instead. */
     val readAs: String? = null,
-)
+    /** A kilo or a pound when [priceCents] is for that much of something weighed at the till. */
+    val soldPer: SizeUnit? = null,
+    /** Of an offer like "3 for 2" the 2: how many are paid for, whatever one costs. [multiBuy] is what that comes to. */
+    val paidFor: Int? = null,
+) {
+    /** False when [priceCents] does not tell what one costs: it is only the share of an offer, or for a kilo. */
+    val isPriceOfOne: Boolean get() = soldPer == null && (multiBuy == null || priceCents != CartMath.lineCents(1, null, multiBuy))
+}
 
 /** A tag with the price per unit used for ranking. */
 data class RankedTag(

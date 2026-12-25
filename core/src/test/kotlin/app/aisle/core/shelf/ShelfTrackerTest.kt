@@ -5,13 +5,14 @@ import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
 import app.aisle.core.PackSize
 import app.aisle.core.SizeUnit.G
+import app.aisle.core.SizeUnit.KG
 import app.aisle.core.UnitPrice
+import java.util.Random
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.Random
-import kotlin.math.roundToInt
 
 class ShelfTrackerTest {
     private val granola = tag("Oat Crunchy Granola", 230, left = 100, size = PackSize(500.0, G))
@@ -262,5 +263,27 @@ class ShelfTrackerTest {
             }
             if (words.isEmpty()) null else line.copy(text = words.joinToString(" ") { it.text }, box = line.box.moved(), words = words)
         })
+    }
+
+    @Test fun `three for two stays three for two over several frames`() {
+        val paste = tag("Colgate Toothpaste", 200, multiBuy = MultiBuy(3, 400)).copy(paidFor = 2)
+        val shown = ShelfTracker().feed(listOf(paste), listOf(paste), listOf(paste.copy(multiBuy = null, paidFor = null)), listOf(paste)).last().single()
+        assertEquals(MultiBuy(3, 400) to 2, shown.multiBuy to shown.paidFor)
+        val inPounds = tag("Milk Chocolate", 90, multiBuy = MultiBuy(3, 200))
+        assertNull(ShelfTracker().feed(listOf(inPounds), listOf(inPounds), listOf(inPounds)).last().single().paidFor)
+    }
+
+    @Test fun `a price per kilo is known as one until a size is read`() {
+        val perKilo = UnitPrice(110.0, KG)
+        val loose = tag("Rooster Potatoes", 110, printed = perKilo).copy(soldPer = KG)
+        val withoutUnit = loose.copy(printedUnitPrice = null, soldPer = null)
+        val tracker = ShelfTracker()
+        assertEquals(KG, tracker.feed(listOf(loose), listOf(withoutUnit), listOf(withoutUnit)).last().single().soldPer)
+        repeat(12) { assertEquals(KG, tracker.add(listOf(withoutUnit)).single().soldPer) }
+
+        val pack = loose.copy(size = PackSize(1.0, KG), soldPer = null)
+        val packs = ShelfTracker()
+        assertNull("the size was not read in every frame", packs.feed(listOf(loose), listOf(pack), listOf(loose)).last().single().soldPer)
+        repeat(12) { assertNull(packs.add(listOf(loose)).single().soldPer) }
     }
 }
