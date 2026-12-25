@@ -129,6 +129,14 @@ class ReceiptSketch(
     /** Name at the left and price at the right, recognized separately. */
     fun item(name: String, price: String) = row(4 to name, PRICE_COLUMN to price)
 
+    /** Like [row], but the box of the last piece covers [glyphs] characters because one in front was not read. */
+    fun rowSpanning(vararg pieces: Pair<Int, String>, glyphs: Int) = apply {
+        row(*pieces)
+        val last = lines.removeAt(lines.lastIndex)
+        val box = last.box.copy(right = last.box.left + glyphs * CHAR)
+        lines += OcrLine(last.text, box, last.words.map { it.copy(box = box) })
+    }
+
     fun blank(rows: Double = 1.0) = apply { row += rows }
 
     fun frame(): OcrFrame = OcrFrame(width = 900, height = ((row + 2) * PITCH).roundToInt(), lines = lines.reversed())

@@ -12,6 +12,7 @@ internal fun sameName(a: String, b: String): Boolean {
     val x = squeezed(a)
     val y = squeezed(b)
     if (x.isEmpty() || y.isEmpty()) return a == b
+    if (minOf(x.length, y.length) < SAME_NAME * maxOf(x.length, y.length)) return false
     return 1.0 - editDistance(x, y).toDouble() / maxOf(x.length, y.length) >= SAME_NAME
 }
 
