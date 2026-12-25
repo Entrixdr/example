@@ -154,7 +154,8 @@ private class ReceiptReader(rows: List<PrintedRow>) {
             val entry = soldOrUnpriced(row) ?: continue
             if (entry is Entry.Sold) {
                 val gross = entry.item.gross
-                val repeatsSum = (gross == runningCents || gross == runningCents - discountCents) && !hasItemsBelow(index, runningCents - discountCents)
+                val repeatsSum = (gross == runningCents || gross == runningCents - discountCents) &&
+                    !hasItemsBelow(index, runningCents - discountCents) && !isInTotalBelow(index, runningCents - discountCents + gross)
                 if ((repeatsSum || isPaidBelow(index, gross, runningCents - discountCents)) && entries.count { it is Entry.Sold } >= 3) return index
                 if (!entry.item.doubtful) runningCents += gross
             }
@@ -166,6 +167,10 @@ private class ReceiptReader(rows: List<PrintedRow>) {
     /** An amount no smaller than the items so far that a later total or payment repeats is the total, whatever its label says. */
     private fun isPaidBelow(index: Int, cents: Long, soFar: Long): Boolean = soFar in 1..cents &&
         rows.drop(index + 1).any { it.price?.cents == cents && kindOf(it) in listOf(RowKind.TENDER, RowKind.TOTAL) }
+
+    /** The total is twice as much, so the row that repeats the sum so far was the last item. */
+    private fun isInTotalBelow(index: Int, withIt: Long): Boolean =
+        rows.drop(index + 1).any { it.price?.cents == withIt && kindOf(it) in listOf(RowKind.SUBTOTAL, RowKind.TOTAL) }
 
     /** An item may cost just what all those above it do. A subtotal has nothing but totals and payments below it. */
     private fun hasItemsBelow(index: Int, soFar: Long): Boolean =

@@ -431,6 +431,9 @@ class ReceiptParserTest {
         val reduced = ReceiptSketch().item("Spaghetti", "1.00").item("Tomatoes", "1.50").item("Store coupon", "-0.50").item("Onions", "0.50")
             .item("Chicken", "2.50").item("Bread", "1.45").item("TOTAL", "6.45")
         assertEquals(listOf(100L, 100L, 50L, 250L, 145L), lines(reduced).map { it.totalCents })
+
+        val last = ReceiptSketch().item("Bread", "1.00").item("Milk", "1.50").item("Cheese", "2.00").item("Ham", "4.50").item("TOTAL", "9.00").item("CARD", "9.00")
+        assertEquals("the total counts it", listOf("Bread", "Milk", "Cheese", "Ham"), lines(last).map { it.name })
     }
 
     @Test
