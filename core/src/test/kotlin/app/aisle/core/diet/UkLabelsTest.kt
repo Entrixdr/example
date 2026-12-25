@@ -153,8 +153,8 @@ class UkLabelsTest {
     }
 
     @Test fun `seeds and cereals that a warning does not name may mean sesame and gluten`() {
-        assertAfterList(SESAME, MAY_CONTAIN, "May contain traces of nuts and/or seeds.", "May contain nuts and seeds", "May also contain milk, nuts and other seeds.")
-        assertAfterList(SESAME, NOTHING_FOUND, "May contain mustard seeds.", "May contain nuts and mustard seed.", "May contain strawberry seeds.", "May contain seeds, stones or stems.", "Contains nuts and seeds.")
+        assertAfterList(SESAME, MAY_CONTAIN, "May contain traces of nuts and/or seeds.", "May contain nuts and seeds", "May also contain milk, nuts and other seeds.", "May also contain traces of sesan e seeds.", "May contain sesan seeds.")
+        assertAfterList(SESAME, NOTHING_FOUND, "May contain mustard seeds.", "May contain nuts and mustard seed.", "May contain strawberry seeds.", "May contain chia seeds.", "May contain nigella seeds.", "May contain occasional hard seeds.", "May contain seeds, stones or stems.", "Contains nuts and seeds.")
         assertAfterList(GLUTEN, MAY_CONTAIN, "May contain cereals and nuts.", "May contain celery, cereals", "May Contain milk, sesame, cereals, peanut and tree nuts.")
         assertAfterList(GLUTEN, NOTHING_FOUND, "May contain cereal bar pieces.")
     }

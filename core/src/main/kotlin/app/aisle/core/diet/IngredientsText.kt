@@ -105,10 +105,13 @@ internal class IngredientsText(raw: String, private val languageHint: String?, p
         if (i < tokens.lastIndex && reads(i + 1, CONTAINING)) isStated(i) && tokens.getOrNull(i + 2)?.let { it.norm == "gluten" || "gluten" in it.misreadOf } != true
         else warnedBy[i] != null && !negated[i] && tokens.getOrNull(i + 1)?.let { it.startsItem || it.norm in LIST_WORDS } != false
 
-    /** "May contain nuts and seeds". Sesame is the seed that packs have to name, but not all do. */
-    private fun isAnySeed(i: Int): Boolean =
-        "seed" in tokens[i].singulars && warnedBy[i]?.let { it.last == i - 1 || tokens[i].startsItem || tokens[i - 1].norm in LIST_WORDS } == true &&
+    /** "May contain nuts and seeds", or "sesan e seeds". Sesame is the seed that packs have to name, but not all do. */
+    private fun isAnySeed(i: Int): Boolean {
+        val warning = warnedBy[i]?.takeIf { "seed" in tokens[i].singulars && !negated[i] } ?: return false
+        if (!tokens[i].startsItem && (maxOf(warning.last + 1, i - 2) until i).any { tokens[it].norm.startsWith("ses") }) return true
+        return (warning.last == i - 1 || tokens[i].startsItem || tokens[i - 1].norm in LIST_WORDS) &&
             tokens.indices.any { allergenWord[it] && !negated[it] && tokens[it].sentence == tokens[i].sentence }
+    }
 
     /** "May contain nuts", which some packs print when they mean peanuts too. "Tree nuts" and "Brazil nuts" say what they mean. */
     private fun isAnyNut(m: Match): Boolean =
