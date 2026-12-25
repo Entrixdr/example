@@ -1,5 +1,6 @@
 package app.aisle.core.walk
 
+import java.lang.management.ManagementFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -312,12 +313,15 @@ class StepTrackerTest {
 
     @Test fun `an hour of events takes no time`() {
         val tracker = StepTracker()
-        val began = System.nanoTime()
+        val began = cpuNanos()
         for (i in 0 until 180_000L) {
             tracker.add(MotionEvent.Turned(i * 20, held(i / 100.0)))
             if (i % 27 == 0L) tracker.add(MotionEvent.Stepped(i * 20))
         }
-        val millis = (System.nanoTime() - began) / 1_000_000
+        val millis = (cpuNanos() - began) / 1_000_000
         assertTrue("$millis ms", millis < 2_000)
     }
 }
+
+/** Processor time of this thread, so that a busy machine does not fail a test of speed. */
+private fun cpuNanos() = ManagementFactory.getThreadMXBean().currentThreadCpuTime

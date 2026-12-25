@@ -1,5 +1,6 @@
 package app.aisle.core.trip
 
+import java.lang.management.ManagementFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -280,9 +281,9 @@ class WalkingOrderTest {
         val added = store.shuffled(random)
         repeat(20) { WalkingOrder.order(added, history, NOW) }
         val times = List(9) {
-            val start = System.nanoTime()
+            val start = cpuNanos()
             WalkingOrder.order(added, history, NOW)
-            (System.nanoTime() - start) / 1e6
+            (cpuNanos() - start) / 1e6
         }.sorted()
         println("200 items x 100 trips: median ${times[4]} ms, worst ${times.last()} ms")
         // Other work on the machine can only add time, so the fastest run says most about the code.
@@ -293,10 +294,13 @@ class WalkingOrderTest {
         val random = Random(9)
         val history = (1..1_000).map { day -> trip(day, List(60) { "item ${random.nextInt(20_000)}" }.distinct()) }
         val added = history.first().ticks.map { it.itemKey }.shuffled(random)
-        val start = System.nanoTime()
+        val start = cpuNanos()
         val result = WalkingOrder.order(added, history, NOW)
-        val millis = (System.nanoTime() - start) / 1_000_000
+        val millis = (cpuNanos() - start) / 1_000_000
         assertEquals(added.sorted(), result.sorted())
         assertTrue("took $millis ms", millis < 1_000)
     }
 }
+
+/** Processor time of this thread, so that a busy machine does not fail a test of speed. */
+private fun cpuNanos() = ManagementFactory.getThreadMXBean().currentThreadCpuTime

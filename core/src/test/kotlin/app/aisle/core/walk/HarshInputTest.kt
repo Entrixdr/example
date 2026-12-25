@@ -1,5 +1,6 @@
 package app.aisle.core.walk
 
+import java.lang.management.ManagementFactory
 import java.util.Random
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
@@ -119,7 +120,7 @@ class HarshInputTest {
             )
         }
         repeat(4) { FloorPlanner.plan(trips) }
-        val millis = (0 until 5).map { System.nanoTime().let { from -> FloorPlanner.plan(trips); (System.nanoTime() - from) / 1_000_000 } }
+        val millis = (0 until 5).map { cpuNanos().let { from -> FloorPlanner.plan(trips); (cpuNanos() - from) / 1_000_000 } }
         println("40 trips of ${trips.map { it.path.size }.average()} steps and ${trips.map { it.visits.size }.average()} visits: $millis ms")
         // The shared build machine can be several times slower than usual.
         assertTrue("$millis", millis.min() < 300)
@@ -155,3 +156,6 @@ class HarshInputTest {
         assertTrue("$within", within > 0.85)
     }
 }
+
+/** Processor time of this thread, so that a busy machine does not fail a test of speed. */
+private fun cpuNanos() = ManagementFactory.getThreadMXBean().currentThreadCpuTime

@@ -1,5 +1,6 @@
 package app.aisle.core.walk
 
+import java.lang.management.ManagementFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -330,9 +331,9 @@ class FloorPlannerTest {
         }
         repeat(8) { FloorPlanner.plan(trips) }
         val times = List(5) {
-            val began = System.nanoTime()
+            val began = cpuNanos()
             FloorPlanner.plan(trips)
-            (System.nanoTime() - began) / 1_000_000
+            (cpuNanos() - began) / 1_000_000
         }
         println("40 trips of ${trips.map { it.path.size }.average().toInt()} steps and 25 visits: $times ms")
         assertTrue("$times ms", times.min() < 300)
@@ -345,3 +346,6 @@ class FloorPlannerTest {
         for (id in round) assertEquals(0.0, a.at(id).to(b.at(id)), 0.3)
     }
 }
+
+/** Processor time of this thread, so that a busy machine does not fail a test of speed. */
+private fun cpuNanos() = ManagementFactory.getThreadMXBean().currentThreadCpuTime
