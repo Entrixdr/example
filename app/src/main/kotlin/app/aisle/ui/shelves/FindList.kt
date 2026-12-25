@@ -57,7 +57,9 @@ internal fun questionsOf(state: ShelvesState, actions: ShelvesActions, aisleActi
 @Composable
 internal fun FindList(state: ShelvesState, actions: ShelvesActions, questions: Map<String, @Composable () -> Unit>, modifier: Modifier) {
     val list = rememberLazyListState()
-    val top = questions.keys.toList() to state.finds.firstOrNull()?.id
+    // What was seen in two aisles is there twice when the user says that they are one, and a list with one id twice crashes.
+    val finds = remember(state.finds) { state.finds.distinctBy { it.id } }
+    val top = questions.keys.toList() to finds.firstOrNull()?.id
     val shown = remember { arrayOf(top) }
     SideEffect {
         if (shown[0] != top) {
@@ -68,7 +70,7 @@ internal fun FindList(state: ShelvesState, actions: ShelvesActions, questions: M
     }
     LazyColumn(modifier.fillMaxWidth(), list, contentPadding = PaddingValues(bottom = 8.dp)) {
         for ((about, question) in questions) item(about) { Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { question() } }
-        items(state.finds, { it.id }) { find ->
+        items(finds, { it.id }) { find ->
             Column {
                 when (find) {
                     is Find.Product -> ProductLine(find, actions)
