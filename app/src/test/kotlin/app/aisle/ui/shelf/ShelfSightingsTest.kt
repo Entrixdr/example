@@ -4,6 +4,7 @@ import app.aisle.core.map.EverSeen
 import app.aisle.core.map.TripTrace
 import app.aisle.core.walk.WalkPoint
 import app.aisle.data.SeenProduct
+import app.aisle.data.Shelved
 import app.aisle.data.StoreMapRepository
 import app.aisle.data.TakenOut
 import app.aisle.data.Walk
@@ -30,12 +31,15 @@ class FakeStoreMap : StoreMapRepository {
     override fun traces(storeId: Long): Flow<List<TripTrace>> = emptyFlow()
     override fun walks(storeId: Long): Flow<List<Walk>> = emptyFlow()
     override fun everSeen(storeId: Long): Flow<EverSeen> = emptyFlow()
-    override suspend fun addAtShelf(product: SeenProduct, aisleId: Long?) = Unit
+    override suspend fun addAtShelf(product: SeenProduct, aisleId: Long?, atMillis: Long?) = Unit
+    override fun shelved(storeId: Long, sinceMillis: Long): Flow<List<Shelved>> = emptyFlow()
+    override suspend fun takeBack(storeId: Long, itemKey: String, aisleId: Long?, sinceMillis: Long): TakenOut? = null
+    override suspend fun correctNameIn(storeId: Long, itemKey: String, aisleId: Long?, sinceMillis: Long, name: String) = Unit
     override suspend fun takeOut(storeId: Long, itemKeys: Set<String>, aisleId: Long?): TakenOut? = null
     override suspend fun putBack(taken: TakenOut) = Unit
     override suspend fun correctName(storeId: Long, itemKeys: Set<String>, name: String) = Unit
     override suspend fun lastAisles(storeId: Long, itemKeys: Collection<String>): Map<String, Long> = emptyMap()
-    override suspend fun moveToAisle(from: Long, to: Long, sinceMillis: Long) = Unit
+    override suspend fun moveToAisle(from: Long?, to: Long?, sinceMillis: Long) = Unit
     override suspend fun scanned(product: SeenProduct) = Unit
     override suspend fun startWalk(): Long? = null
     override suspend fun addSteps(walkId: Long, points: List<WalkPoint>) = true

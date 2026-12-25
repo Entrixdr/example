@@ -95,6 +95,9 @@ internal class TagNameCheck {
     private fun isWord(text: String) = isGrocery(text) || text.length >= 4 && text.all { it.isLetter() } && text.any { it in "aeiouy" }
 }
 
+/** Whether the name on the tag can be that of the [product] its barcode stands for. A missing one can. */
+fun ShelfTag.isOf(product: ListedProduct): Boolean = TagNameCheck().fit(name, product.name) != NameFit.OTHER
+
 /** The tag with what the list knows about its barcode. Prices and offers are always those that were read. */
 fun ShelfTag.with(product: ListedProduct): ShelfTag = with(product, TagNameCheck().fit(name, product.name))
 

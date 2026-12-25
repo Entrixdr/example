@@ -49,6 +49,23 @@ class AislesTest {
         assertEquals("Aisle 2", next("Behind the 1st pillar", "Aisle 1", "Behind the 1st pillar"))
     }
 
+    private fun after(current: String?, vararg names: String) = AisleNames.after(names.toList(), current)
+
+    @Test fun `someone who is done with an aisle goes on to the one after it, whether the shop has it already or not`() {
+        assertEquals("Aisle 2", after("Aisle 1", "Aisle 1", "Aisle 2", "Aisle 3"))
+        assertEquals("Aisle 4", after("Aisle 3", "Aisle 1", "Aisle 2", "Aisle 3"))
+        assertEquals("one was left out", "Aisle 2", after("Aisle 1", "Aisle 1", "Aisle 3"))
+        assertEquals("Aisle 4 right", after("Aisle 4 left", "Aisle 4 left", "Aisle 4 right", "Aisle 5 left"))
+        assertEquals("Aisle 5 left", after("Aisle 4 right", "Aisle 4 left", "Aisle 4 right", "Aisle 5 left"))
+    }
+
+    @Test fun `after a place without a number comes the one the shop has next`() {
+        assertEquals("Bakery", after("Freezers", "Aisle 1", "Freezers", "Bakery"))
+        assertEquals("Aisle 2", after("Bakery", "Aisle 1", "Freezers", "Bakery"))
+        assertEquals("Aisle 3", after(null, "Aisle 1", "Aisle 2", "Bakery"))
+        assertEquals("Aisle 1", after(null))
+    }
+
     private val shop = 1L
     private val zone = ZoneId.of("Europe/London")
     private fun at(day: Int, hour: Int, minute: Int) = LocalDateTime.of(2026, 12, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
@@ -114,6 +131,13 @@ class AislesTest {
         assertNull(hunch.elsewhere)
         for (i in 0..2) hunch.read("soap $i", six, 30_000L + i)
         assertEquals(six, hunch.elsewhere)
+    }
+
+    @Test fun `an aisle can be ruled out before anything was read`() {
+        val hunch = AisleHunch(four)
+        hunch.ruleOut(five)
+        for (i in 0..5) hunch.read("more $i", five, 20_000L + i)
+        assertNull(hunch.elsewhere)
     }
 
     private fun round(at: Long, vararg minutes: Int) =

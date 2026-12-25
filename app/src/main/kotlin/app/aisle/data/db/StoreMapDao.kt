@@ -43,6 +43,15 @@ data class EverSeenRow(
     val viewId: Long?,
 )
 
+data class ShelvedRow(
+    val itemKey: String,
+    val name: String,
+    val aisleId: Long?,
+    val aisleName: String?,
+    val wasThere: Boolean,
+    val notedAtMillis: Long?,
+)
+
 data class ViewRow(val viewId: Long, val itemKey: String, val aisleId: Long?)
 
 data class LastAisleRow(val itemKey: String, val aisleId: Long, val atMillis: Long)
@@ -167,8 +176,37 @@ interface StoreMapDao {
     @Query("UPDATE OR REPLACE sightings SET itemKey = :newKey, name = :name WHERE storeId = :storeId AND itemKey IN (:itemKeys)")
     suspend fun rename(storeId: Long, itemKeys: Set<String>, newKey: String, name: String)
 
-    @Query("UPDATE sightings SET aisleId = :to WHERE aisleId = :from AND atMillis >= :since")
-    suspend fun changeAisle(from: Long, to: Long, since: Long)
+    /** A packet that was looked up has no aisle for another reason. */
+    @Query("UPDATE sightings SET aisleId = :to WHERE storeId = :storeId AND aisleId IS :from AND atMillis >= :since AND isAtShelf")
+    suspend fun changeAisle(storeId: Long, from: Long?, to: Long?, since: Long)
+
+    @Query(
+        """
+        SELECT s.itemKey, s.name, s.aisleId, a.name AS aisleName, MIN(s.atMillis) < :since AS wasThere,
+            MIN(CASE WHEN s.atMillis >= :since THEN s.atMillis END) AS notedAtMillis
+        FROM sightings s LEFT JOIN aisles a ON a.id = s.aisleId
+        WHERE s.storeId = :storeId AND s.isAtShelf
+        GROUP BY s.itemKey, s.aisleId ORDER BY notedAtMillis DESC, MAX(s.id) DESC
+        """,
+    )
+    fun shelved(storeId: Long, since: Long): Flow<List<ShelvedRow>>
+
+    @Query(
+        """
+        SELECT * FROM sightings
+        WHERE storeId = :storeId AND itemKey = :itemKey AND aisleId IS :aisleId AND atMillis >= :since AND isAtShelf
+        """,
+    )
+    suspend fun notedIn(storeId: Long, itemKey: String, aisleId: Long?, since: Long): List<SightingEntity>
+
+    /** As [rename]. */
+    @Query(
+        """
+        UPDATE OR REPLACE sightings SET itemKey = :newKey, name = :name
+        WHERE storeId = :storeId AND itemKey = :itemKey AND aisleId IS :aisleId AND atMillis >= :since AND isAtShelf
+        """,
+    )
+    suspend fun renameIn(storeId: Long, itemKey: String, aisleId: Long?, since: Long, newKey: String, name: String)
 
     /** When something was noticed on the trip in the store, ticks included. */
     @Query(

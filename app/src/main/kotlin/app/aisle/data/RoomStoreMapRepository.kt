@@ -61,15 +61,16 @@ class RoomStoreMapRepository(
         view
     }
 
-    override suspend fun addAtShelf(product: SeenProduct, aisleId: Long?) = note(product, aisleId, isAtShelf = true)
+    override suspend fun addAtShelf(product: SeenProduct, aisleId: Long?, atMillis: Long?) =
+        note(product, aisleId, isAtShelf = true, atMillis ?: clock())
 
-    override suspend fun scanned(product: SeenProduct) = note(product, aisleId = null, isAtShelf = false)
+    override suspend fun scanned(product: SeenProduct) = note(product, aisleId = null, isAtShelf = false, clock())
 
-    private suspend fun note(product: SeenProduct, aisleId: Long?, isAtShelf: Boolean) = db.withTransaction {
+    private suspend fun note(product: SeenProduct, aisleId: Long?, isAtShelf: Boolean, atMillis: Long) = db.withTransaction {
         val trip = db.shopping().activeTrip()
         if (trip != null && keyOf(product.name).isNotEmpty()) {
             val aisle = aisleId?.takeIf { isIn(trip, it) }
-            dao.insertSightings(listOf(product.toEntity(trip, clock(), viewId = null, aisle, isAtShelf)))
+            dao.insertSightings(listOf(product.toEntity(trip, atMillis, viewId = null, aisle, isAtShelf)))
         }
     }
 
@@ -96,12 +97,28 @@ class RoomStoreMapRepository(
         dao.rename(storeId, itemKeys, keyOf(clean), clean)
     }
 
+    override fun shelved(storeId: Long, sinceMillis: Long): Flow<List<Shelved>> =
+        dao.shelved(storeId, sinceMillis).distinctUntilChanged().map { rows ->
+            rows.map { Shelved(it.itemKey, it.name, aisle(it.aisleId, it.aisleName), it.wasThere, it.notedAtMillis) }
+        }
+
+    override suspend fun takeBack(storeId: Long, itemKey: String, aisleId: Long?, sinceMillis: Long): TakenOut? = db.withTransaction {
+        val sightings = dao.notedIn(storeId, itemKey, aisleId, sinceMillis)
+        sightings.chunked(MOST_AT_ONCE) { some -> some.map { it.id } }.forEach { dao.deleteSightings(it) }
+        if (sightings.isEmpty()) null else TakenOut(sightings, emptyList())
+    }
+
+    override suspend fun correctNameIn(storeId: Long, itemKey: String, aisleId: Long?, sinceMillis: Long, name: String) {
+        val clean = cleanName(name)
+        dao.renameIn(storeId, itemKey, aisleId, sinceMillis, keyOf(clean), clean)
+    }
+
     override suspend fun lastAisles(storeId: Long, itemKeys: Collection<String>): Map<String, Long> =
         itemKeys.distinct().chunked(MOST_AT_ONCE).flatMap { dao.lastAisles(storeId, it) }.associate { it.itemKey to it.aisleId }
 
-    override suspend fun moveToAisle(from: Long, to: Long, sinceMillis: Long) = db.withTransaction {
-        val there = db.aisles().aisle(to)
-        if (there != null && there.storeId == db.aisles().aisle(from)?.storeId) dao.changeAisle(from, to, sinceMillis)
+    override suspend fun moveToAisle(from: Long?, to: Long?, sinceMillis: Long) = db.withTransaction {
+        val store = listOfNotNull(from, to).map { db.aisles().aisle(it)?.storeId }.distinct().singleOrNull()
+        if (store != null) dao.changeAisle(store, from, to, sinceMillis)
     }
 
     override suspend fun startWalk(): Long? = db.withTransaction {

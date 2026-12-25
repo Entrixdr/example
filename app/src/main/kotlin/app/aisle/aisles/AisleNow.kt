@@ -3,6 +3,7 @@ package app.aisle.aisles
 import android.content.Context
 import androidx.core.content.edit
 import app.aisle.core.map.Aisle
+import app.aisle.core.map.AisleDoubt
 import app.aisle.core.map.AisleHunch
 import app.aisle.core.map.AisleStay
 import app.aisle.data.AisleRepository
@@ -28,6 +29,9 @@ import java.time.ZoneId
 /** The aisle someone is in. Has to outlive the app, which Android may close while the phone is in a pocket. */
 interface RememberedStay {
     var stay: AisleStay?
+
+    /** What was asked and is not answered yet. */
+    var doubt: AisleDoubt?
 }
 
 /**
@@ -35,7 +39,10 @@ interface RememberedStay {
  * minutes after the last scan, on another day and in another shop.
  *
  * Record through [sawOnShelf] and [addAtShelf] and not through the repository, because every product also counts as a scan and
- * may show that the user has walked on. Like the repository, all of it throws when the phone is full, with nothing changed.
+ * may show that the user has walked on. From then until they answer, nothing is put in an aisle that is probably the wrong one:
+ * what was read since is noted down without one, and gets the right one with the answer. Without an answer it stays that way.
+ *
+ * Like the repository, all of it throws when the phone is full, with nothing changed.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AisleNow(
@@ -48,7 +55,7 @@ class AisleNow(
 ) {
     private val oneAtATime = Mutex()
     private val stay = MutableStateFlow(remembered.stay)
-    private val elsewhere = MutableStateFlow<Long?>(null)
+    private val doubt = MutableStateFlow(remembered.doubt)
     private var hunch: AisleHunch? = null
 
     /** Null when the user has not said, or has to say it again. Then things are noted down without an aisle. */
@@ -59,8 +66,11 @@ class AisleNow(
      * [choose].
      */
     val question: Flow<Aisle?> = inStore { store, all ->
-        combine(stay.whileItCounts(store), elsewhere) { here, other -> all.firstOrNull { it.id == other && here != null } }
+        combine(stay.whileItCounts(store), doubt) { here, doubt -> all.firstOrNull { it.id == doubt?.elsewhere && here != null } }
     }
+
+    /** From when on it is not certain what was seen where, while there is something to ask. */
+    val unsureSinceMillis: Long? get() = doubt.value?.sinceMillis
 
     private fun inStore(of: (storeId: Long, List<Aisle>) -> Flow<Aisle?>): Flow<Aisle?> =
         shopping.activeTrip.map { it?.store?.id }.distinctUntilChanged().flatMapLatest { store ->
@@ -76,9 +86,15 @@ class AisleNow(
         emit(null)
     }.distinctUntilChanged()
 
-    /** Null for when the user does not want to say. */
+    /**
+     * Null for when the user does not want to say. It answers [question] as well if it is one of the two aisles that is about.
+     */
     suspend fun choose(aisleId: Long?) = oneAtATime.withLock {
         val store = storeId()
+        val open = doubt.value
+        if (open != null && aisleId != null && (aisleId == open.elsewhere || aisleId == stay.value?.aisleId)) {
+            storeMap.moveToAisle(null, aisleId, open.sinceMillis)
+        }
         begin(if (aisleId == null || store == null) null else AisleStay(store, aisleId, clock()))
     }
 
@@ -89,19 +105,29 @@ class AisleNow(
     /** As [StoreMapRepository.addAtShelf], in the aisle the user is in. */
     suspend fun addAtShelf(product: SeenProduct) = noting(listOf(product)) { aisle -> storeMap.addAtShelf(product, aisle) }
 
+    /**
+     * For something that was seen in [aisleId] a while ago and only has its name now. It says nothing about where the user is.
+     */
+    suspend fun addSeenBefore(product: SeenProduct, aisleId: Long?, atMillis: Long) = oneAtATime.withLock {
+        val isUnsure = aisleId == stay.value?.aisleId && doubt.value.let { it != null && atMillis >= it.sinceMillis }
+        storeMap.addAtShelf(product, aisleId.takeUnless { isUnsure }, atMillis)
+    }
+
     /** "Yes, I am there now": the products that showed it were there already. */
     suspend fun movedOn() = oneAtATime.withLock {
         val from = stay.value ?: return@withLock
-        val to = hunch?.elsewhere ?: return@withLock
-        storeMap.moveToAisle(from.aisleId, to, hunch?.sinceMillis ?: clock())
-        begin(AisleStay(from.storeId, to, clock()))
+        val open = doubt.value ?: return@withLock
+        storeMap.moveToAisle(null, open.elsewhere, open.sinceMillis)
+        begin(AisleStay(from.storeId, open.elsewhere, clock()))
     }
 
     /** "No, I am still here": that aisle is not asked about again until another one is chosen. */
     suspend fun stillHere() = oneAtATime.withLock {
-        hunch?.ruleOut()
-        elsewhere.value = null
-        stay.value?.let { keep(it.copy(lastScanAtMillis = clock())) }
+        val here = stay.value ?: return@withLock
+        val open = doubt.value ?: return@withLock
+        storeMap.moveToAisle(null, here.aisleId, open.sinceMillis)
+        hunch = (hunch ?: AisleHunch(here.aisleId)).also { it.ruleOut(open.elsewhere) }
+        keep(here.copy(lastScanAtMillis = clock()), null)
     }
 
     private suspend fun <T> noting(products: List<SeenProduct>, write: suspend (aisleId: Long?) -> T): T = oneAtATime.withLock {
@@ -109,26 +135,42 @@ class AisleNow(
         val here = stay.value?.takeIf { stay -> storeId()?.let { !stay.isOver(it, now, zone()) } ?: false }
         val keys = products.map { keyOf(it.name) }.filter { it.isNotEmpty() }
         if (here == null || keys.isEmpty()) return@withLock write(here?.aisleId)
+        val open = openDoubt(here) ?: newDoubt(here, keys, now)
+        val written = write(here.aisleId.takeIf { open == null })
+        keep(here.copy(lastScanAtMillis = now), open)
+        written
+    }
+
+    /** Null as well when the aisle that was asked about is gone, because then nobody can answer. */
+    private suspend fun openDoubt(here: AisleStay): AisleDoubt? {
+        val open = doubt.value ?: return null
+        if (aisles.aisles(here.storeId).first().any { it.id == open.elsewhere }) return open
+        storeMap.moveToAisle(null, here.aisleId, open.sinceMillis)
+        hunch?.ruleOut(open.elsewhere)
+        return null
+    }
+
+    private suspend fun newDoubt(here: AisleStay, keys: List<String>, now: Long): AisleDoubt? {
         val lastAisles = storeMap.lastAisles(here.storeId, keys)
-        val written = write(here.aisleId)
         val hunch = hunch ?: AisleHunch(here.aisleId).also { hunch = it }
         for (key in keys) hunch.read(key, lastAisles[key], now)
-        elsewhere.value = hunch.elsewhere
-        keep(here.copy(lastScanAtMillis = now))
-        written
+        val elsewhere = hunch.elsewhere ?: return null
+        storeMap.moveToAisle(here.aisleId, null, hunch.sinceMillis)
+        return AisleDoubt(elsewhere, hunch.sinceMillis)
     }
 
     private suspend fun storeId(): Long? = shopping.activeTrip.first()?.store?.id
 
     private fun begin(new: AisleStay?) {
         hunch = null
-        elsewhere.value = null
-        keep(new)
+        keep(new, null)
     }
 
-    private fun keep(new: AisleStay?) {
+    private fun keep(new: AisleStay?, open: AisleDoubt?) {
         remembered.stay = new
+        remembered.doubt = open
         stay.value = new
+        doubt.value = open
     }
 
     private companion object {
@@ -151,9 +193,22 @@ internal class StayOnPhone(context: Context) : RememberedStay {
             }
         }
 
+    override var doubt: AisleDoubt?
+        get() = if (!saved.contains(ELSEWHERE)) null else AisleDoubt(saved.getLong(ELSEWHERE, 0), saved.getLong(SINCE, 0))
+        set(value) = saved.edit {
+            if (value == null) {
+                remove(ELSEWHERE)
+            } else {
+                putLong(ELSEWHERE, value.elsewhere)
+                putLong(SINCE, value.sinceMillis)
+            }
+        }
+
     private companion object {
         const val STORE = "store"
         const val AISLE = "aisle"
         const val LAST_SCAN = "lastScan"
+        const val ELSEWHERE = "elsewhere"
+        const val SINCE = "since"
     }
 }

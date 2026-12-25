@@ -348,6 +348,81 @@ class StoreMapRepositoryTest {
         assertEquals(mapOf("jam" to one), map.lastAisles(store, listOf("jam")))
     }
 
+    private suspend fun shelved(store: Long, since: Long) =
+        map.shelved(store, since).first().map { listOf(it.name, it.aisle?.name, if (it.wasThere) "known" else "new", it.notedAtMillis) }
+
+    @Test
+    fun `a walk along the shelves tells what is new in an aisle from what was there before`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val (one, two) = listOf("Aisle 1", "Aisle 2").map { RoomAisleRepository(db).addAisle(store, it) }
+        map.sawOnShelf(listOf(SeenProduct("Jam", 100), SeenProduct("Tea", null)), aisleId = one)
+        now = 5_000
+        map.scanned(SeenProduct("From my own kitchen", null))
+        map.sawOnShelf(listOf(SeenProduct("Jam", 100)), aisleId = one)
+        now = 6_000
+        map.sawOnShelf(listOf(SeenProduct("jam", 100)), aisleId = two)
+        now = 7_000
+        map.sawOnShelf(listOf(SeenProduct("jam", 100)), aisleId = two)
+        map.addAtShelf(SeenProduct("Eggs", null))
+        assertEquals(
+            listOf(listOf("Eggs", null, "new", 7_000L), listOf("jam", "Aisle 2", "new", 6_000L), listOf("Jam", "Aisle 1", "known", 5_000L), listOf("Tea", "Aisle 1", "known", null)),
+            shelved(store, 5_000),
+        )
+    }
+
+    @Test
+    fun `what was only just added can be taken back and put back, and what was known before stays`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val one = RoomAisleRepository(db).addAisle(store, "Aisle 1")
+        map.sawOnShelf(listOf(SeenProduct("Jam", 100)), aisleId = one)
+        now = 5_000
+        map.sawOnShelf(listOf(SeenProduct("Jam", 100), SeenProduct("Eggs", 200)), aisleId = one)
+        map.sawOnShelf(listOf(SeenProduct("Eggs", 200)))
+        val eggs = map.takeBack(store, "eggs", one, 5_000)!!
+        map.takeBack(store, "jam", one, 5_000)
+        assertNull(map.takeBack(store, "nothing", one, 5_000))
+        assertEquals(listOf(listOf("Eggs", null, "new", 5_000L), listOf("Jam", "Aisle 1", "known", null)), shelved(store, 5_000))
+        map.putBack(eggs)
+        assertTrue(listOf("Eggs", "Aisle 1", "new", 5_000L) in shelved(store, 5_000))
+    }
+
+    @Test
+    fun `a name can be put right in one aisle only`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val (one, two) = listOf("Aisle 1", "Aisle 2").map { RoomAisleRepository(db).addAisle(store, it) }
+        map.sawOnShelf(listOf(SeenProduct("Vanilla", null)), aisleId = two)
+        now = 5_000
+        map.sawOnShelf(listOf(SeenProduct("Vanilla", null)), aisleId = one)
+        map.correctNameIn(store, "vanilla", one, 5_000, " Vanilla yogurt ")
+        assertEquals(setOf("Vanilla yogurt" to "Aisle 1", "Vanilla" to "Aisle 2"), map.shelved(store, 0).first().map { it.name to it.aisle?.name }.toSet())
+    }
+
+    @Test
+    fun `things can wait without an aisle until someone knows`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val (one, two) = listOf("Aisle 1", "Aisle 2").map { RoomAisleRepository(db).addAisle(store, it) }
+        map.sawOnShelf(listOf(SeenProduct("Jam", null)), aisleId = one)
+        now = 5_000
+        map.sawOnShelf(listOf(SeenProduct("Tea", null)), aisleId = one)
+        map.scanned(SeenProduct("From my own kitchen", null))
+        suspend fun places() = traces(store).flatMap { it.sightings }.associate { it.name to it.aisle?.name }
+        map.moveToAisle(from = one, to = null, sinceMillis = 5_000)
+        assertEquals(mapOf("Jam" to "Aisle 1", "Tea" to null, "From my own kitchen" to null), places())
+        map.moveToAisle(from = null, to = two, sinceMillis = 5_000)
+        assertEquals(mapOf("Jam" to "Aisle 1", "Tea" to "Aisle 2", "From my own kitchen" to null), places())
+        map.moveToAisle(from = null, to = null, sinceMillis = 0)
+        map.moveToAisle(from = null, to = 999, sinceMillis = 0)
+        assertEquals("Aisle 2", places()["Tea"])
+    }
+
+    @Test
+    fun `what gets its name later is noted down for when it was seen`() = runBlocking {
+        val store = shopping.addStore("Market")
+        now = 9_000
+        map.addAtShelf(SeenProduct("Eggs", null), atMillis = 4_000)
+        assertEquals(listOf(4_000L), traces(store).flatMap { it.sightings }.map { it.atMillis })
+    }
+
     @Test
     fun `what was seen stays with the first store when the user moves on to another`() = runBlocking {
         val market = shopping.addStore("Market")

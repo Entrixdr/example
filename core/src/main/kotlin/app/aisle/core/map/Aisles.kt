@@ -23,6 +23,9 @@ data class AisleStay(val storeId: Long, val aisleId: Long, val lastScanAtMillis:
     }
 }
 
+/** That someone is probably in the aisle [elsewhere] since then, and no longer in the one they named. */
+data class AisleDoubt(val elsewhere: Long, val sinceMillis: Long)
+
 /**
  * Notices that someone who said they are in [aisle] has probably walked on: several products in a row were last seen in one
  * other aisle. It only asks. A stand at the end of an aisle has things from all over the shop.
@@ -52,8 +55,8 @@ class AisleHunch(private val aisle: Long) {
     }
 
     /** For when the user says they are still here. */
-    fun ruleOut() {
-        other?.let(ruledOut::add)
+    fun ruleOut(aisle: Long? = other) {
+        aisle?.let(ruledOut::add)
     }
 
     private companion object {
@@ -77,11 +80,21 @@ object AisleNames {
     fun next(names: List<String>, current: String?): String {
         val taken = names.map(::itemKey)
         var name = current?.takeIf { numberIn(it) != null } ?: names.lastOrNull { numberIn(it) != null } ?: return FIRST
-        do name = after(name, taken) while (itemKey(name) in taken)
+        do name = onward(name, taken) while (itemKey(name) in taken)
         return name
     }
 
-    private fun after(name: String, taken: List<String>): String {
+    /**
+     * Where someone who is done with [current] goes, which can be a place the shop has. Those come in the order of [names], but
+     * a number that was left out comes before them.
+     */
+    fun after(names: List<String>, current: String?): String {
+        val at = if (current == null) -1 else names.map(::itemKey).indexOf(itemKey(current))
+        if (current == null || at < 0) return next(names, current)
+        return names.getOrNull(at + 1)?.takeIf { numberIn(current) == null } ?: next(names.take(at + 1), current)
+    }
+
+    private fun onward(name: String, taken: List<String>): String {
         val other = otherSide(name) ?: return oneOn(name)
         val at = taken.indexOf(itemKey(other))
         return when {
