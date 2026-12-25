@@ -13,6 +13,35 @@ What the user asked for, in their words: "One that helps while walking around th
 where it will rank how healthy something is and how artificial the product is as well".
 Everything else below is a builder's call and can be changed.
 
+## Where it is used
+
+Shops in the UK and Ireland, small ones included. So the UK comes first everywhere; US formats are
+kept because they work, but when the two pull apart the UK wins.
+
+- **Words:** British English in everything the user reads: colour, flavour, fibre, soya, sulphites, crisps,
+  biscuits, trolley, till, tin. The default currency is `£`, `€` when the phone's region is Ireland.
+- **Prices include VAT**, so totals in £ or € are what gets paid. "Before tax" appears only with `$`.
+- **Tags:** `£4.30`, `£2`, `39p`, `89p` with a crossed-out `99p`, `3 for £10`, `2 for £7`, "Any 3 for £5",
+  half price, "was £3 now £2". Unit prices are per 100 g, kg, 100 ml or litre ("46p per 100g",
+  "£1.25 per litre"). "Clubcard Price", "Nectar price", "Lidl Plus" and similar are member prices.
+  Independent shops also use handwritten tags ("3-50 each"), which often will not read.
+- **Units:** g, kg, ml, l, cl, pints; "4 x 125g", "6 x 330ml", "4 pack", "24s". Loose items are per kg or each.
+  Compare per 100 g or 100 ml.
+- **Receipts:** often quantity, description, unit price and amount in columns; VAT letters (A, B, D, F, Z, `*`,
+  `<`) after the price; "2 x £0.39" on the item's own row; "0.624 kg @ £1.99/kg" below it. Offers ("Multi-save",
+  "Meal deal", "Fruit Offer") come off after the items. "TOTAL" may be before savings with "BALANCE DUE" after:
+  the first is the subtotal, the second the total. An offer that cannot be tied to one item is never spread
+  over items or reported as an overcharge.
+- **Ingredients:** UK labels stress allergens in bold or capitals, and the data marks them with underscores
+  ("_wheat_ flour", "skimmed _MILK_ powder"). UK wording: "contains cereals containing gluten", "may also
+  contain nuts", "not suitable for milk allergy sufferers", "made in a factory that handles". Additives are
+  usually E-numbers, so show both: "Allura Red (E129), artificial colour".
+- **Shopping words:** mince, gammon, courgettes, aubergine, rocket, crisps, biscuits, squash, fizzy drinks, loo roll,
+  kitchen roll, tin foil, washing-up liquid, nappies, tea bags, and local ones: soda farls, potato bread, wheaten
+  bread, Veda, vegetable roll, champ.
+- **Barcodes** starting with 2 are printed in the shop for weighed items and mean nothing elsewhere: say so
+  instead of looking them up.
+
 ## Goals
 
 1. **List** in walking order, learned per store from the order things are ticked off.
@@ -31,7 +60,7 @@ Everything else below is a builder's call and can be changed.
 ## Non-goals
 
 Accounts, sharing, sync, online price comparison, coupons, in-store navigation, Play Store
-release, tax calculation (totals are labelled "before tax").
+release, tax calculation.
 
 ## Anti-goals: these make it a failure even if it works
 
@@ -55,7 +84,7 @@ release, tax calculation (totals are labelled "before tax").
 - Text and barcode recognition use the bundled ML Kit models, so they work offline from
   first launch. Images are never stored or sent anywhere.
 - Product data comes from Open Food Facts (ODbL; credit shown in the app), two ways:
-  - **Built in:** a compact list of the most-scanned US products, made from the official bulk
+  - **Built in:** a compact list of the most-scanned UK and Irish products, made from the official bulk
     download by `tools/build_products.py`. Lookups, ratings and swaps work from it offline.
   - **Online, one barcode at a time:** `GET /api/v2/product/{code}` for anything not built in
     or cached. At most 15 a minute. User-Agent: `Aisle/<version> (Android)`.
@@ -80,8 +109,7 @@ release, tax calculation (totals are labelled "before tax").
 - One active trip at a time, belonging to the active store.
 - Unticked items on top in walking order; ticked items in a collapsible "In cart" section,
   most recent first.
-- Header: store name, items left, amount in cart, limit, "about $X by checkout, before
-  tax". The projection counts unticked items at their last known price and says how many
+- Header: store name, items left, amount in cart, limit, "about £X at the till". The projection counts unticked items at their last known price and says how many
   have no price. Going over the limit is shown in words, not only colour.
 - Ticking opens a number pad with the last price filled in: accept, change or skip.
 - Adding an item suggests past items by prefix, most frequent first.
@@ -147,7 +175,7 @@ Two separate ratings, never blended into one number, because they answer differe
 soda can score well on nutrition and be highly artificial.
 
 **How healthy**: the Nutri-Score grade A to E from Open Food Facts, shown as "A, best" to "E, worst",
-with the reasons that matter in the aisle: high or low sugar, salt, saturated fat, fiber, protein
+with the reasons that matter in the aisle: high or low sugar, salt, saturated fat, fibre, protein
 per 100 g. No grade in the data means "Can't rate", with what is missing. The app does not invent
 one. It compares similar products; it is not advice about one person's health.
 
@@ -161,13 +189,13 @@ one. It compares similar products; it is not advice about one person's health.
 | 4 | Highly processed | NOVA 4, or ingredients only factories use |
 
 - Under the level: how many additives, and each one named in plain words with what it does
-  ("Red 40, artificial color"; "citric acid, sharpens taste").
-- An additive is not automatically artificial. Artificial colors, artificial flavors, artificial
+  ("Allura Red (E129), artificial colour"; "citric acid (E330), sharpens taste").
+- An additive is not automatically artificial. Artificial colours, artificial flavours, artificial
   sweeteners and synthetic preservatives are listed first as "artificial"; the rest (vitamin C,
   citric acid, pectin) are listed as "other additives".
 - Within a level, products are ordered by number of artificial ingredients, then other additives.
-- When the data has no NOVA group, clear markers in the ingredients (such as high fructose corn
-  syrup, hydrogenated oil, artificial flavor) give level 4, marked "estimated from the
+- When the data has no NOVA group, clear markers in the ingredients (such as glucose-fructose
+  syrup, hydrogenated oil, artificial flavour) give level 4, marked "estimated from the
   ingredients". The absence of markers never gives a low level: that is "Can't rate".
 - "Artificial" describes how a product is made. The app does not say it is harmful.
 
