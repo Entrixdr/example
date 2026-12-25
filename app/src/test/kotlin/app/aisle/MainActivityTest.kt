@@ -3,6 +3,7 @@ package app.aisle
 import android.graphics.Color
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,6 +69,13 @@ class MainActivityTest {
             compose.onNode(field).performClick()
             compose.onNode(field).assertIsFocused()
             assertKeyboard(isOpen = true)
+        }
+    }
+
+    @Test
+    fun `a screen reader does not find one item as large as the screen`() {
+        start().use { phone ->
+            phone.onActivity { assertFalse(it.findViewById<View>(android.R.id.content).isImportantForAccessibility) }
         }
     }
 
