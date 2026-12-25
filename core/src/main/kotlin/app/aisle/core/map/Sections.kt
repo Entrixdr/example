@@ -8,7 +8,7 @@ import kotlin.math.abs
  * Turns places and loose products into the sections of the map, in walking order.
  *
  * What was read off one shelf is already together. Here, whatever lies next to each other on the walk and has the same
- * category joins, until a section gets too long to be useful.
+ * category joins, until a section gets too long to be useful. Nothing joins across aisles.
  */
 internal class Sections(private val walks: Walks, private val places: Places) {
     /** Something that is certainly in one spot: a place, or one loose product. */
@@ -16,6 +16,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
         val isPlace = place != Places.NONE
         val products = ArrayList<Int>()
         var category: Category? = null
+        var aisle: Long? = null
     }
 
     private val spots = ArrayList<Spot>()
@@ -40,7 +41,10 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             spots[spot].products += p
             spotOfProduct[p] = spot
         }
-        for (spot in spots) spot.category = categoryOf(spot.products)
+        for (spot in spots) {
+            spot.category = categoryOf(spot.products)
+            spot.aisle = aisleOf(spot.products)?.id
+        }
         spotOfMoment = IntArray(walks.moments.size) { i ->
             val moment = walks.moments[i]
             spotOfPlace[places.spotOf(moment)] ?: spotOfProduct[moment.products[0]]
@@ -69,7 +73,8 @@ internal class Sections(private val walks: Walks, private val places: Places) {
         val nextDoor = listOf(at - 1, at + 1).filter { it in sections.indices }
         products.filter { places.mayBeStray(it) }.mapNotNull { p ->
             fun likes(section: Int) = sections[section].count { kinds[it] == kinds[p] }
-            val better = nextDoor.filter { likes(it) >= FEWEST_LIKES }.maxByOrNull(::likes)
+            val aisle = walks.aisles[p]
+            val better = nextDoor.filter { likes(it) >= FEWEST_LIKES && (aisle == null || aisle.id == aisleOf(sections[it])?.id) }.maxByOrNull(::likes)
             if (better == null || likes(at) > 1) null else Triple(p, at, better)
         }.takeIf { it.size * 3 <= products.size }.orEmpty()
     }
@@ -84,6 +89,11 @@ internal class Sections(private val walks: Walks, private val places: Places) {
 
     private fun categoryOf(products: List<Int>): Category? = Places.commonest(products.map { walks.products[it].category })
 
+    /** The one aisle of those that have any. */
+    fun aisleOf(products: List<Int>): Aisle? = products.firstNotNullOfOrNull { walks.aisles[it] }
+
+    private fun mayMeet(oneAisle: Long?, otherAisle: Long?) = oneAisle == null || otherAisle == null || oneAisle == otherAisle
+
     /** The walking order knows a stop by its item key and guesses its department from that, so pick one that is typical. */
     private fun keyFor(products: List<Int>): String {
         val category = categoryOf(products)
@@ -95,6 +105,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
     /** Group number of every spot; the numbers run from 0 without gaps. */
     private fun join(): IntArray {
         val groupOf = IntArray(spots.size) { it }
+        val aisleOfGroup = Array(spots.size) { spots[it].aisle }
         fun root(spot: Int): Int {
             var at = spot
             while (groupOf[at] != at) at = groupOf[at]
@@ -106,7 +117,9 @@ internal class Sections(private val walks: Walks, private val places: Places) {
         fun join(one: Int, other: Int) {
             val a = root(one)
             val b = root(other)
+            if (!mayMeet(aisleOfGroup[a], aisleOfGroup[b])) return
             groupOf[maxOf(a, b)] = minOf(a, b)
+            aisleOfGroup[minOf(a, b)] = aisleOfGroup[a] ?: aisleOfGroup[b]
         }
         val named = withTheirLike(routes, order) { p, other ->
             Locator.stands(walks.products[p].readings[0], walks.products[p].category, walks.products[other].readings[0], walks.products[other].category)
@@ -139,7 +152,8 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             // One tick may have come late. Several are surer than something that was read once at the edge of a shelf.
             val isOneTick = routes.tripsPast(loose) < 2
             val enough = if (isOneTick) FAR_FOR_ONE_TICK else FAR_APART
-            shelves.map { shelf -> shelf to spots[shelf].products.count { isLike(product, it) && (isOneTick || !places.mayBeStray(it)) } }
+            shelves.filter { mayMeet(spots[it].aisle, spots[loose].aisle) }
+                .map { shelf -> shelf to spots[shelf].products.count { isLike(product, it) && (isOneTick || !places.mayBeStray(it)) } }
                 .filter { (shelf, likes) ->
                     likes > 0 && between(routes, order, minOf(at[loose], at[shelf]), maxOf(at[loose], at[shelf]), enough) < enough
                 }
@@ -176,6 +190,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
                 val neighbour = trip.getOrNull(j) ?: continue
                 val other = spotOfMoment[neighbour.index]
                 val gap = if (j < i) Walks.gap(neighbour.to, trip[i].from) else Walks.gap(trip[i].to, neighbour.from)
+                if (!mayMeet(spots[spot].aisle, spots[other].aisle)) continue
                 if (other == spot || spots[spot].isPlace && gap > Places.BESIDE_MILLIS) continue
                 votes.getOrPut(spot) { HashMap() }.merge(other, 1.0 / (15_000 + gap.toDouble()), Double::plus)
             }
@@ -194,6 +209,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
             val size = spots.sumOf { spotAt(it).products.size }
             val firstPlace = spots.firstOrNull { spotAt(it).isPlace }
             val lastPlace = spots.lastOrNull { spotAt(it).isPlace }
+            val aisle = spots.firstNotNullOfOrNull { spotAt(it).aisle }
             val kindCounts = spots.flatMap { spotAt(it).products }.mapNotNull { kinds[it] }.groupingBy { it }.eachCount()
         }
 
@@ -201,7 +217,8 @@ internal class Sections(private val walks: Walks, private val places: Places) {
 
         fun joined(): List<List<Int>> {
             val (places, loose) = chain.partition { spotAt(it).isPlace }
-            val sections = joinNeighbours(places.map { Link(listOf(it)) }).toMutableList()
+            val byAisle = places.map { Link(listOf(it)) }.groupBy { it.aisle }.values
+            val sections = joinNeighbours(byAisle.flatMap(::joinNeighbours).sortedBy { it.firstPlace }).toMutableList()
             val leftOver = ArrayList<Link>()
             val choices = loose.map { Link(listOf(it)) }.map { link -> link to sections.maxOfOrNull { appealTo(link, it) } }
             for ((link, _) in choices.sortedByDescending { it.second ?: NEVER }) {
@@ -229,6 +246,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
 
         private fun appeal(a: Link, b: Link): Double {
             val bothPlaces = a.lastPlace != null && b.firstPlace != null
+            if (!mayMeet(a.aisle, b.aisle)) return NEVER
             if (a.size + b.size > if (bothPlaces) MOST_JOINED else MOST_WITH_LOOSE) return NEVER
             val from = if (bothPlaces) a.lastPlace else a.spots.last()
             val to = if (bothPlaces) b.firstPlace else b.spots.first()
@@ -240,7 +258,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
 
         /** What a loose product weighs: things of its own kind, having been noticed right there, and what lies between. */
         private fun appealTo(loose: Link, section: Link): Double {
-            if (loose.size + section.size > MOST_WITH_LOOSE) return NEVER
+            if (loose.size + section.size > MOST_WITH_LOOSE || !mayMeet(loose.aisle, section.aisle)) return NEVER
             val at = loose.spots[0]
             val closest = section.spots.filter { spotAt(it).isPlace }.minBy { abs(it - at) }
             val alikeness = alikeness(loose, section)

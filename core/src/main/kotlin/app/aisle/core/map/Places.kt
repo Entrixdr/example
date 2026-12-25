@@ -8,6 +8,8 @@ import app.aisle.core.trip.Category
  *
  * Going through the trips in order is what lets a product move only after two trips agree, and what keeps the
  * founder of a place, and with it the section's id, the same when later trips are added.
+ *
+ * Where the user said which aisle they were in, that settles it: a place is never in two aisles.
  */
 internal class Places(private val walks: Walks) {
     private val products = walks.products
@@ -25,6 +27,7 @@ internal class Places(private val walks: Walks) {
     private val categoryCounts = ArrayList<IntArray>()
     private val mergedInto = ArrayList<Int>()
     private val founders = ArrayList<String>()
+    private val aisles = ArrayList<Long?>()
     private val spot = IntArray(walks.moments.size) { NONE }
 
     /** For pairs of places of one category: the products seen in both, and the trips that had something else between them. */
@@ -103,13 +106,14 @@ internal class Places(private val walks: Walks) {
         val viewCategory = plurality(view.products.asIterable())
         val best = known.entries
             .sortedWith(compareBy({ -it.value.size }, { !alike(viewCategory, categoryOf(it.key)) }, { it.key }))
-            .firstOrNull { (place, there) -> isSamePlace(view, place, there) }
+            .firstOrNull { (place, there) -> mayBeIn(place, view.aisle) && isSamePlace(view, place, there) }
         val at = best?.key ?: found(view.firstKey)
+        aisles[at] = aisles[at] ?: view.aisle
 
         val unseen = view.products.filter { home[it] == NONE }
         val wouldBe = members[at].size + unseen.size
         val overflows = best != null && wouldBe > MOST_IN_PLACE && best.value.size < unseen.size
-        val forUnseen = if (overflows) found(products[unseen[0]].key) else at
+        val forUnseen = if (overflows) found(products[unseen[0]].key).also { aisles[it] = view.aisle } else at
         for (p in view.products) {
             val from = home[p]
             when {
@@ -121,6 +125,8 @@ internal class Places(private val walks: Walks) {
         for ((other, there) in known) if (root(other) != root(at)) maybeMerge(root(at), root(other), there, view.trip)
         return root(if (overflows) forUnseen else at)
     }
+
+    private fun mayBeIn(place: Int, aisle: Long?): Boolean = aisle == null || aisles[place] == null || aisles[place] == aisle
 
     /** Picked up before among its own category, as far as anyone knows, and now on a shelf of something else. */
     private fun isStray(product: Int, viewCategory: Category?): Boolean =
@@ -156,7 +162,7 @@ internal class Places(private val walks: Walks) {
         val beside = listOfNotNull(
             (at - 1 downTo 0).firstOrNull { trip[it].isView }?.let { trip[it] }?.let { it to Walks.gap(it.to, moment.from) },
             (at + 1 until trip.size).firstOrNull { trip[it].isView }?.let { trip[it] }?.let { it to Walks.gap(moment.from, it.from) },
-        ).filter { it.second <= BESIDE_MILLIS }.sortedBy { it.second }.map { root(spot[it.first.index]) }
+        ).filter { it.second <= BESIDE_MILLIS }.sortedBy { it.second }.map { root(spot[it.first.index]) }.filter { mayBeIn(it, moment.aisle) }
 
         val from = homeOf(p)
         if (from != NONE && from in beside) {
@@ -191,6 +197,7 @@ internal class Places(private val walks: Walks) {
         members += LinkedHashSet<Int>()
         categoryCounts += IntArray(Category.entries.size)
         mergedInto += members.lastIndex
+        aisles += null
         var name = key
         var copy = 2
         while (name in founders) name = "$key#${copy++}"
@@ -207,6 +214,7 @@ internal class Places(private val walks: Walks) {
         lastTripAtHome[product] = NONE
         awayAt[product] = NONE
         members[place] += product
+        aisles[place] = aisles[place] ?: walks.aisles[product]?.id
         if (category != null) categoryCounts[place][category]++
     }
 
@@ -224,7 +232,7 @@ internal class Places(private val walks: Walks) {
 
     /** Moves the product when this is the second trip in a row to see it there. */
     private fun seenAway(product: Int, place: Int, trip: Int, fromView: Boolean) {
-        val agrees = awayAt[product] != NONE && root(awayAt[product]) == root(place)
+        val agrees = awayAt[product] != NONE && root(awayAt[product]) == root(place) && mayBeIn(root(place), walks.aisles[product]?.id)
         if (agrees && awayTrip[product] != trip) {
             settle(product, root(place), fromView)
             tripsAtHome[product] = 1
@@ -236,7 +244,7 @@ internal class Places(private val walks: Walks) {
 
     /** Two places turn out to be one when several of their products are read together, not just one stray. */
     private fun maybeMerge(at: Int, other: Int, there: List<Int>, trip: Int) {
-        if (!alike(categoryOf(at), categoryOf(other)) || areStrangers(members[at], members[other])) return
+        if (!alike(categoryOf(at), categoryOf(other)) || !mayBeIn(at, aisles[other]) || areStrangers(members[at], members[other])) return
         val pair = minOf(at, other) to maxOf(at, other)
         val seenInBoth = shared.getOrPut(pair) { HashSet() }.apply { addAll(there) }
         val trips = sharedTrips.getOrPut(pair) { HashSet() }.apply { add(trip) }
@@ -248,6 +256,7 @@ internal class Places(private val walks: Walks) {
         members[newer].clear()
         for (c in categoryCounts[older].indices) categoryCounts[older][c] += categoryCounts[newer][c]
         mergedInto[newer] = older
+        aisles[older] = aisles[older] ?: aisles[newer]
     }
 
     private fun noteApart(views: List<Moment>) {

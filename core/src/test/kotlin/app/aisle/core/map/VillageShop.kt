@@ -257,7 +257,7 @@ internal class VillageShopper(
     private val seasonal: Boolean = true,
 ) {
     private val random = Random(seed)
-    private val tagSpelling = HashMap<String, String>()
+    private val tags = TagReader(random, habits.garbled)
     private val meant = HashMap<String, MutableSet<String>>()
     private var views = 0L
 
@@ -372,15 +372,19 @@ internal class VillageShopper(
             if (neighbour != null) inView += if (random.nextBoolean()) neighbour.goods.first() else neighbour.goods.last()
         }
         views++
-        for (product in inView) see(product, read(product), SightingSource.SHELF, views)
+        for (product in inView) see(product, tags.read(product), SightingSource.SHELF, views)
         return from
     }
+}
 
-    /** The shop prints a tag one way and keeps to it; the reader mostly gets it right. */
-    private fun read(product: String): String {
+/** Reads the shop's tags: it prints a tag one way and keeps to it, and the reader mostly gets it right. */
+internal class TagReader(private val random: Random, private val garbled: Double) {
+    private val tagSpelling = HashMap<String, String>()
+
+    fun read(product: String): String {
         val tag = tagSpelling.getOrPut(product) { spelling(product) }
         val seen = if (random.nextDouble() < 0.7) tag else spelling(product)
-        return if (random.nextDouble() < habits.garbled) garble(seen) else seen
+        return if (random.nextDouble() < garbled) garble(seen) else seen
     }
 
     private fun spelling(product: String): String {
