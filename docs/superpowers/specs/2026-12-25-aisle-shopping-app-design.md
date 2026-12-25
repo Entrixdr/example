@@ -138,6 +138,11 @@ release, tax calculation.
 - Reads a tag's product name, price, package size, printed unit price and multi-buy offer
   ("2 for $5").
 - Ranks by effective price per unit, comparing only like with like: weight, volume, count.
+- **Barcode on the label.** Electronic labels print the product's barcode under a price that reads well and a name that
+  often does not. So barcodes are read from the same frames: one inside or right beside a tag gives that tag its product
+  name and size from the built-in or cached list, without the network. It only fills in or corrects the name and size, never the
+  price. When the size on the tag and the listed size disagree, the tag's own wins and it is marked "check the tag". Many
+  shops print their own numbers on labels; one that is not found changes nothing.
 - Best value gets a star only when at least two comparable tags were read. Ties share it.
 - A printed unit price that disagrees with price ÷ size lowers confidence and is shown.
 - Member prices ("Member Price", "with Prime") are kept apart from the price anyone pays. They count
