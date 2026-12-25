@@ -2,7 +2,6 @@ package app.aisle.core.walk
 
 import kotlin.math.PI
 import kotlin.math.atan2
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
@@ -84,10 +83,16 @@ object FloorPlanner {
     internal class Draft(val ids: List<String>, val solver: PlanSolver) {
         private val looseness = solver.looseness()
 
-        /** Sections that are held firmly enough to draw. */
-        val shown = ids.indices.filter { solver.placed[it] && looseness[it] < LOOSE_METRES }
         private val misses = solver.disagreements.flatten()
         private val typicalMiss = median(misses.map { it.metres })
+
+        /**
+         * Sections that are held firmly enough to draw. One visit alone may have been a product picked up elsewhere, and
+         * nothing would show it, so a second trip has to agree.
+         */
+        val shown = ids.indices.filter {
+            solver.placed[it] && looseness[it] < LOOSE_METRES && tripsTo(it) >= 2 && spread(it) < DISPUTED_METRES
+        }
 
         /** The longer side of the shop. */
         private val size = if (shown.isEmpty()) 0.0 else max(
@@ -148,42 +153,54 @@ object FloorPlanner {
         return if (solver.solve()) Draft(ids, solver) else null
     }
 
-    /** How many trips it took in simulated shops, by how far the trips so far are from agreeing. */
+    /**
+     * About how many trips it took in simulated shops from here. Trips that still do not agree after a while mostly belong
+     * to people who carry the phone in a pocket, and those take at least as many again.
+     */
     private fun moreTrips(tracked: Int, draft: Draft?): Int {
-        val usual = max(1, USUAL_TRIPS - tracked)
-        if (draft == null || tracked < 2 || draft.mostShared < SHARED_SECTIONS) return usual
-        return max(usual, ceil(draft.strain).toInt().coerceIn(1, 5))
+        val strain = draft?.takeIf { it.mostShared >= SHARED_SECTIONS }?.strain
+        return when {
+            tracked == 0 -> 5
+            strain == null -> max(4, 2 * tracked)
+            strain < 1 -> 2
+            strain < 1.5 -> max(3, tracked)
+            strain < 2.5 -> max(6, tracked)
+            else -> MOST_TRIPS
+        }.coerceAtMost(MOST_TRIPS)
     }
 
     /**
      * The angle that puts the aisles along x and y and the door at the bottom.
      *
      * Which of the four ways is up can be close, for example with the door in a corner, and must not change with every
-     * trip. So the first trips that made a plan decide it for good, unless later trips clearly start somewhere else.
+     * trip. So the first trips that made a plan decide it for good.
      */
     private fun turnFor(lines: List<TripLine>, draft: Draft): Double {
-        val aisles = aisleAngle(draft)
-        val scores = (0 until 4).map { height(lines, draft, aisles + it * QUARTER) }
-        val first = (2 until lines.size).firstNotNullOfOrNull { count ->
-            if (count > 8 && count % 8 != 0) return@firstNotNullOfOrNull null
-            draftOf(lines.take(count))?.takeIf { it.isAgreed }?.let { lines.take(count) to it }
+        for (count in 2 until lines.size) {
+            // Trying all of them would take too long for people whose trips took many to agree.
+            if (count > 8 && count % 8 != 0) continue
+            val firstLines = lines.take(count)
+            val first = draftOf(firstLines)?.takeIf { it.isAgreed } ?: continue
+            val aisles = aisleAngle(draft)
+            val between = angleBetween(first, lowestStart(firstLines, first), draft)
+            return aisles + QUARTER * Math.rint((between - aisles) / QUARTER)
         }
-        val best = scores.indices.minBy { scores[it] }
-        if (first == null) return aisles + best * QUARTER
+        return lowestStart(lines, draft)
+    }
 
-        val (firstLines, firstDraft) = first
-        val firstAisles = aisleAngle(firstDraft)
-        val up = firstAisles + QUARTER * (0 until 4).minBy { height(firstLines, firstDraft, firstAisles + it * QUARTER) }
-        val between = angleBetween(firstDraft, up, draft)
-        val kept = Math.floorMod(Math.round((between - aisles) / QUARTER), 4)
-        return aisles + QUARTER * if (scores[kept] - scores[best] > CLEARLY_ELSEWHERE) best else kept
+    /** Of the four angles that put the aisles along x and y the one that has the starts of the trips lowest. */
+    private fun lowestStart(lines: List<TripLine>, draft: Draft): Double {
+        val aisles = aisleAngle(draft)
+        return (0 until 4).map { aisles + it * QUARTER }.minBy { height(lines, draft, it) }
     }
 
     /** How far up the plan the trips start on average, 0 at the bottom and 1 at the top, when it is turned by [angle]. */
     private fun height(lines: List<TripLine>, draft: Draft, angle: Double): Double {
-        val up = draft.shown.associate { draft.ids[it] to draft.turned(it, angle).second }
-        val bottom = up.values.min()
-        val range = max(1.0, up.values.max() - bottom)
+        val shown = draft.shown.map { draft.turned(it, angle).second }
+        val bottom = shown.min()
+        val range = max(1.0, shown.max() - bottom)
+        // Where a trip started counts even while that section is not sure enough to be drawn.
+        val up = draft.ids.indices.filter { draft.solver.placed[it] }.associate { draft.ids[it] to draft.turned(it, angle).second }
         val starts = lines.mapNotNull { up[it.stops.first().sectionId] }
         return if (starts.isEmpty()) 0.0 else starts.sumOf { (it - bottom) / range } / starts.size
     }
@@ -226,6 +243,9 @@ object FloorPlanner {
     /** With few trips the typical miss rests on few comparisons and can look good by luck, so it has to be better. */
     private const val SEVERAL_TRIPS = 5
     private const val FEW_TRIPS_STRAIN = 0.75
-    private const val USUAL_TRIPS = 3
-    private const val CLEARLY_ELSEWHERE = 0.35
+    /** Between where one trip and the others put a section. Then one of them was somewhere else. */
+    private const val DISPUTED_METRES = 5.0
+
+    /** The simulated shops were not followed for longer. */
+    private const val MOST_TRIPS = 10
 }

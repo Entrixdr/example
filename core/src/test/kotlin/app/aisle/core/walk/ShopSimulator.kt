@@ -3,6 +3,7 @@ package app.aisle.core.walk
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -370,6 +371,7 @@ internal fun Shop.trip(habits: Habits, random: Random, startedAt: Long): WalkedT
 /** How far a plan is from the truth after laying one over the other without stretching it. */
 internal class Match(plan: Map<String, Place>, truth: Map<String, Place>) {
     private val ids = plan.keys.filter { it in truth }.sorted()
+    private var turned = 0.0
     private val straight = errors(plan, truth, 1)
     private val mirrored = errors(plan, truth, -1)
     val errors: List<Double> get() = straight.values.sorted()
@@ -388,6 +390,9 @@ internal class Match(plan: Map<String, Place>, truth: Map<String, Place>) {
         }
         swapped = pairs
     }
+
+    /** Degrees by which the plan has to be turned to lie like the truth. */
+    val turn get() = Math.toDegrees(turned)
 
     val isWrong get() = median > 5 || isMirrored || swapped > 0
 
@@ -412,11 +417,14 @@ internal class Match(plan: Map<String, Place>, truth: Map<String, Place>) {
             val py = from[i].y - a.y
             ids[i] to Place(b.x + px * cos(angle) - py * sin(angle), b.y + px * sin(angle) + py * cos(angle))
         }
-        if (mirror == 1) moved = placed
+        if (mirror == 1) {
+            moved = placed
+            turned = angle
+        }
         return placed.mapValues { (id, p) -> p.to(truth.getValue(id)) }
     }
 }
 
 internal fun List<Double>.middle(): Double = if (isEmpty()) Double.NaN else sorted()[size / 2]
-internal fun List<Double>.quantile(q: Double): Double = if (isEmpty()) Double.NaN else sorted()[((size - 1) * q).toInt()]
+internal fun List<Double>.quantile(q: Double): Double = if (isEmpty()) Double.NaN else sorted()[(ceil(size * q).toInt() - 1).coerceAtLeast(0)]
 
