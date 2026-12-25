@@ -5,23 +5,47 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 
-internal enum class RowKind { SUBTOTAL, TAX, TOTAL_TAX, TOTAL, TENDER, HEADING_OR_COUNT, REGULAR_PRICE, DISCOUNT, OTHER }
+internal enum class RowKind {
+    SUBTOTAL, TAX, TOTAL_TAX,
+    /** British and Irish prices include VAT, so what these rows say is never added to anything. */
+    VAT_TABLE,
+    TOTAL, TENDER, HEADING_OR_COUNT, REGULAR_PRICE, DISCOUNT, OTHER,
+}
 
 private val SUBTOTALS = setOf("SUBTOTAL", "NETSUBTOTAL", "MERCHANDISESUBTOTAL", "SUBTTL")
+private val BEFORE_OFFERS = Regex("(SUB)?(TOTAL|BALANCE)BEF[OC]RE.*")
 private val TOTALS = setOf(
     "TOTAL", "TOTALDUE", "TOTALSALE", "TOTALAMOUNT", "TOTALAMOUNTDUE", "TOTALTOPAY", "TOTALPURCHASE", "GRANDTOTAL",
     "ORDERTOTAL", "AMOUNTDUE", "AMOUNTTOPAY", "BALANCE", "BALANCEDUE", "BALANCETOPAY",
 )
 private val TENDERS = setOf(
     "VISA", "MASTERCARD", "AMEX", "DISCOVER", "DEBIT", "DEBITCARD", "CREDIT", "CREDITCARD", "CARD", "EBT", "PAYMENT",
-    "VISADEBIT", "VISACREDIT", "DEBITTEND", "CREDITTEND", "CASH", "CASHTEND", "CHANGE", "CHANGEDUE",
+    "VISADEBIT", "VISACREDIT", "DEBITTEND", "CREDITTEND", "CASH", "CASHTEND", "CHANGE", "CHANGEDUE", "CREDITDEBIT",
+    "DEBITCREDIT", "CARDSALE", "CARDSALES", "CARDPAYMENT", "MAESTRO", "CONTACTLESS", "APPLEPAY", "GOOGLEPAY",
 )
-private val TAX = Regex("([A-Z]|SALES|STATE|LOCAL|CITY|COUNTY|FOOD|STATESALES)?TAX(ES|ABLE)?[A-Z]?|HST|GST|PST|VAT|GSTHST")
+private val TENDERED = Regex("(.*TENDERED|(CARD|VISA|DEBIT|CREDIT|MASTERCARD|CONTACTLESS).*(SALES?|PAYMENT|PAID))[A-Z]{0,3}")
+private val VAT_WORD = Regex("\\bVAT\\b", RegexOption.IGNORE_CASE)
+private val RATE_TABLE = Regex("\\d\\s?%.*(\\bNET\\b|NET\\d|\\bGROSS\\b)|^[A-Z*]\\s?\\d{1,2}[.,]\\d{1,2}\\s?%[\\d\\s.,£€]*$", RegexOption.IGNORE_CASE)
+private val TAX = Regex("([A-Z]|SALES|STATE|LOCAL|CITY|COUNTY|FOOD|STATESALES)?TAX(ES|ABLE)?[A-Z]?|HST|GST|PST|GSTHST")
 private val TOTAL_TAX = setOf("TOTALTAX", "TOTALSALESTAX", "TAXTOTAL")
 private val HEADING_OR_COUNT =
-    Regex(".*(ITEMSIN|ITEMSSOLD|NUMBEROFITEMS|ITEMCOUNT|TOTALITEMS).*|ITEMS?|(QTY|ITEM)?DESCRIPTION(PRICE|AMOUNT|TOTAL)*")
+    Regex(".*(ITEMSIN|ITEMSSOLD|NUMBEROFITEMS|ITEMCOUNT|TOTALITEMS).*|ITEMS?|(QTY|QUANTITY|ITEM|DESCRIPTION){1,3}(EACH|UNIT|PRICE|AMOUNT|TOTAL)*")
+private val COUNT_BEFORE_LABEL = Regex("^ITEMS?(?=TOTAL|BALANCE|AMOUNT)")
 private val REGULAR_PRICE = Regex("(REG|REGULAR|ORIGINAL|WAS|LIST)PRICE")
 private val DISCOUNT_WORDS = listOf("DISCOUNT", "COUPON", "SAVINGS", "SAVED", "PROMOTION", "MARKDOWN")
+private val REDUCTION = Regex(
+    "%|\\b(SAV(E|ING)|OFF|DISC|REDUC|REDUCED|REDUCTION|PROMO|OFFER|DEAL|VOUCHER|MEMBER|CLUBCARD|NECTAR|LIDL PLUS|LOYALTY|REFUND|PRICE|CC)\\b",
+)
+
+/** Words that say why something was taken off, as opposed to the name of a product with a stray mark after its price. */
+internal fun namesAReduction(text: String): Boolean = REDUCTION.containsMatchIn(text.uppercase())
+
+private val COUNTED_OFFER = Regex("\\b\\d{1,2}\\s?FOR\\s?.?\\s?(\\d{1,3})(?:[.,](\\d{2}))?\\b")
+
+/** What "3 for £10" asks for the lot, in cents. */
+internal fun offerPrice(text: String): Long? = COUNTED_OFFER.find(text.uppercase())?.let { m ->
+    m.groupValues[1].toLong() * 100 + (m.groupValues[2].toLongOrNull() ?: 0)
+}
 
 private val SHARED_OFFER = Regex("MULTI-?\\s?(SAVE|BUY)|MEAL\\s?DEAL|\\bOFFER|\\bBUNDLE|MIX\\s?(&|AND|N)\\s?MATCH|\\b(ANY\\s)?\\d{1,2}\\sFOR\\b|\\bANY\\s\\d")
 
@@ -32,9 +56,11 @@ internal fun kindOf(text: String): RowKind {
     val words = text.uppercase().split(' ').filter { w -> w.any { it.isLetter() } }.map { w ->
         w.map { DIGIT_TO_LETTER[it] ?: it }.filter { it.isLetter() }.joinToString("")
     }
-    val label = words.joinToString("")
+    val label = words.joinToString("").replace(COUNT_BEFORE_LABEL, "")
     return when {
         label.isEmpty() -> RowKind.OTHER
+        BEFORE_OFFERS.matches(label) -> RowKind.SUBTOTAL
+        VAT_WORD.containsMatchIn(text) || RATE_TABLE.containsMatchIn(text) -> RowKind.VAT_TABLE
         HEADING_OR_COUNT.matches(label) -> RowKind.HEADING_OR_COUNT
         REGULAR_PRICE.matches(label) -> RowKind.REGULAR_PRICE
         words.any { w -> DISCOUNT_WORDS.any { near(w, it) } } -> RowKind.DISCOUNT
@@ -42,7 +68,7 @@ internal fun kindOf(text: String): RowKind {
         TOTAL_TAX.any { near(label, it) } -> RowKind.TOTAL_TAX
         TAX.matches(label) -> RowKind.TAX
         TOTALS.any { near(label, it) } -> RowKind.TOTAL
-        label in TENDERS -> RowKind.TENDER
+        label in TENDERS || TENDERED.matches(label) -> RowKind.TENDER
         else -> RowKind.OTHER
     }
 }
@@ -72,9 +98,10 @@ internal fun editDistance(a: String, b: String): Int {
     return previous[b.length]
 }
 
-/** "2 @ $4.49", "2 x 4.39", "3 @ 2/$5.00" or "0.64 lb @ $1.49/lb". */
+/** "2 @ $4.49", "2 x 4.39", "3 @ 2/$5.00", "0.64 lb @ $1.49/lb" or a unit price alone. */
 internal data class QuantityRow(
-    val count: Int,
+    /** Null when only a unit price was read, so the item's own price has to tell. */
+    val count: Int?,
     /** "0.64 lb" for something sold by weight; [count] is 1 then. */
     val weight: String?,
     /** What the item should cost before discounts. Null when no single price was read. */
@@ -83,11 +110,20 @@ internal data class QuantityRow(
     /** False when the "@" was read as something else, so only the arithmetic can tell what this is. */
     val sure: Boolean,
 ) {
-    fun explains(cents: Long): Boolean = expectedCents != null && abs(expectedCents - cents) <= if (weight != null) 1 else 0
+    fun explains(cents: Long): Boolean = when {
+        expectedCents != null -> abs(expectedCents - cents) <= if (weight != null) 1 else 0
+        count == null && unitCents != null -> impliedCount(cents, unitCents)?.let { it > 1 } == true
+        else -> false
+    }
 }
 
+/** How many at [unitCents] make [cents], if that comes out even and could be a shopper's number. */
+internal fun impliedCount(cents: Long, unitCents: Long): Int? =
+    if (unitCents > 0 && cents % unitCents == 0L) (cents / unitCents).toInt().takeIf { it in 1..24 } else null
+
 private const val AMOUNT = "[sS$£€Ef]?\\s?(\\d{1,4})\\s?[.,]\\s?(\\d{2})"
-private val COUNTED = Regex("^(\\d{1,2})(?:[.,]0{1,3})?\\s?([@xX\u00d7©®]|[QGOaeo0])\\s?(?:(\\d{1,2})\\s?(?:/|[Ff][Oo][Rr])\\s?)?$AMOUNT(?:\\s?(?:ea|EA|each|EACH))?$")
+private val COUNTED = Regex("^(\\d{1,2})(?:[.,]0{1,3})?\\s?([@xX\u00d7©®]|[QGOaeo0])\\s?(?:(\\d{1,2})\\s?(?:/|[Ff][Oo][Rr])\\s?)?$AMOUNT(?:\\s?(?:ea|EA|each|EACH))?(\\s\\S.*)?$")
+private val UNIT_ONLY = Regex("^$AMOUNT$")
 private val COUNT_ONLY = Regex("^(\\d{1,2})\\s?[xX\u00d7@]$")
 private val WEIGHED = Regex("^(?:WT\\s)?(\\d{1,3})[.,](\\d{1,3})\\s?(lb|1b|Ib|kg|oz)s?\\s?.{0,3}?$AMOUNT\\s?(?:/\\s?\\S{1,3})?(?:\\s.{0,3})?$", RegexOption.IGNORE_CASE)
 
@@ -96,13 +132,17 @@ internal fun quantityRow(text: String): QuantityRow? {
         val count = m.groupValues[1].toInt()
         return QuantityRow(count, null, null, null, sure = false).takeIf { count > 0 }
     }
+    UNIT_ONLY.matchEntire(text)?.let { m ->
+        return QuantityRow(null, null, null, m.groupValues[1].toLong() * 100 + m.groupValues[2].toLong(), sure = false)
+    }
     COUNTED.matchEntire(text)?.let { m ->
         val count = m.groupValues[1].toInt()
         val price = m.groupValues[4].toLong() * 100 + m.groupValues[5].toLong()
         val per = m.groupValues[3].toIntOrNull() ?: 1
         if (count == 0 || per == 0) return null
         val total = (count * price).toDouble() / per
-        return QuantityRow(count, null, total.roundToLong(), price.takeIf { per == 1 }, m.groupValues[2][0] !in "QGOaeo0")
+        val sure = m.groupValues[2][0] !in "QGOaeo0" && m.groupValues[6].isEmpty()
+        return QuantityRow(count, null, total.roundToLong(), price.takeIf { per == 1 }, sure)
     }
     WEIGHED.matchEntire(text)?.let { m ->
         val (whole, part, unit, dollars, cents) = m.destructured
@@ -115,7 +155,7 @@ internal fun quantityRow(text: String): QuantityRow? {
 }
 
 /** An item row that also tells how many: "2 PEPSI MAX 4.00 | 8.00" or "Sparkling Water 2 x 0.39 | 0.78". */
-internal data class CountedItem(val nameStart: Int, val nameWords: Int, val count: Int?, val unitCents: Long)
+internal data class CountedItem(val nameStart: Int, val nameWords: Int, val count: Int?, val unitCents: Long?)
 
 private val COUNT_AFTER_NAME = Regex("^(.+?)\\s(\\d{1,2})\\s?[xX\u00d7@]\\s?$AMOUNT$")
 private val UNIT_COLUMN = Regex("^(?:(\\d{1,2})\\s)?(.+?)\\s$AMOUNT$")
