@@ -64,7 +64,7 @@ internal class TagNames(private val page: TagPage) {
             val block = out.firstOrNull { b ->
                 val last = b.last()
                 val size = max(last.height, line.height)
-                line.place.top - last.place.bottom in -size * 0.8..size * 0.9 && line.place.overlapX(last.place) > 0 &&
+                line.place.top - last.place.bottom in -size * 0.8..size * LEADING && line.place.overlapX(last.place) > 0 &&
                     size < 2 * min(last.height, line.height)
             }
             if (block != null) block += line else out += mutableListOf(line)
@@ -74,6 +74,9 @@ internal class TagNames(private val page: TagPage) {
 
     private companion object {
         const val MAX_DISTANCE = 2.6
+
+        /** Lines of one name stand closer than this; the shop's own name in a band above it does not. */
+        const val LEADING = 0.5
         const val MAX_ASIDE = 1.2
         val trailingSize = Regex("\\s*(?:\\d+\\s*[xX×]\\s*)?\\d*[.,]?\\d+\\s*(?:FL\\.? ?OZ|OZ|0Z|KG|G|GM|LBS?|ML|CL|L|CT|COUNT|PK|PACK)\\.?$", RegexOption.IGNORE_CASE)
         val trailingCount = Regex("(?:\\s+\\S{1,2})?\\s*(?<![A-Za-z])[xX×]\\s*$")

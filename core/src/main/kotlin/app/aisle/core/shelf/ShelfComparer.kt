@@ -3,6 +3,7 @@ package app.aisle.core.shelf
 import app.aisle.core.Dimension
 import app.aisle.core.SizeUnit
 import app.aisle.core.UnitPrice
+import app.aisle.core.itemKey
 import kotlin.math.min
 
 /** Ranks tags by what a unit of the product costs, comparing only like with like. */
@@ -12,14 +13,35 @@ object ShelfComparer {
 
     private val americanUnits = setOf(SizeUnit.OZ, SizeUnit.LB, SizeUnit.FL_OZ, SizeUnit.PT, SizeUnit.QT, SizeUnit.GAL)
 
+    /** Grams, millilitres or pieces. Anything outside is a misread, and would win or lose every comparison. */
+    private val possibleSizes = 0.01..100_000.0
+
     private class Priced(val tag: ShelfTag, val centsPerBase: Double, val unit: SizeUnit)
 
     fun rank(tags: List<ShelfTag>, useMemberPrices: Boolean): ShelfComparison {
-        val priced = tags.mapNotNull { priced(it, useMemberPrices) }
+        val products = withoutRepeats(tags)
+        val priced = products.mapNotNull { priced(it, useMemberPrices) }
         val groups = priced.groupBy { it.unit.dimension }.values.sortedByDescending { it.size }
         val comparable = groups.flatMap(::rankAlike)
-        val rest = shelfOrder(tags.filter { tag -> priced.none { it.tag === tag } })
+        val rest = shelfOrder(products.filter { tag -> priced.none { it.tag === tag } })
         return ShelfComparison(comparable + rest.map { RankedTag(it, unitPrice = null, isBest = false) })
+    }
+
+    /** Several labels for one product are one choice. The one with the most on it stays. */
+    private fun withoutRepeats(tags: List<ShelfTag>): List<ShelfTag> {
+        fun detail(t: ShelfTag) = listOf(t.quality == ReadQuality.GOOD, t.size != null, t.printedUnitPrice != null).count { it }
+        val kept = mutableListOf<ShelfTag>()
+        for (tag in tags) {
+            val at = kept.indexOfFirst { isRepeat(it, tag) }
+            if (at < 0) kept += tag else if (detail(tag) > detail(kept[at])) kept[at] = tag
+        }
+        return kept
+    }
+
+    private fun isRepeat(a: ShelfTag, b: ShelfTag): Boolean {
+        val name = itemKey(a.name)
+        return name.isNotEmpty() && name == itemKey(b.name) && a.priceCents == b.priceCents && a.memberPriceCents == b.memberPriceCents &&
+            a.multiBuy == b.multiBuy && (a.size == null || b.size == null || a.size == b.size)
     }
 
     private fun rankAlike(group: List<Priced>): List<RankedTag> {
@@ -42,16 +64,16 @@ object ShelfComparer {
     private fun priced(tag: ShelfTag, useMemberPrices: Boolean): Priced? {
         // Without the card, nobody knows what this costs.
         if (!useMemberPrices && tag.memberPriceCents == tag.priceCents) return null
-        val share = tag.multiBuy?.let { it.totalCents.toDouble() / it.quantity }
+        val share = tag.multiBuy?.takeIf { it.quantity > 0 && it.totalCents > 0 }?.let { it.totalCents.toDouble() / it.quantity }
         val anyone = min(tag.priceCents.toDouble(), share ?: Double.MAX_VALUE)
         val effective = min(anyone, tag.memberPriceCents?.takeIf { useMemberPrices }?.toDouble() ?: Double.MAX_VALUE)
         val printed = tag.printedUnitPrice
         val size = tag.size?.let { size -> printed?.let { matchDimension(size, it) } ?: size }
         return when {
             effective <= 0 -> null
-            size != null && size.baseAmount > 0 -> Priced(tag, effective / size.baseAmount, size.unit)
+            size != null && size.baseAmount in possibleSizes -> Priced(tag, effective / size.baseAmount, size.unit)
             // Unit prices are printed for a single pack. Whether they are for the card price cannot be told without a size.
-            printed != null && printed.cents > 0 -> Priced(tag, printed.centsPerBase * anyone / tag.priceCents, printed.unit)
+            printed != null && printed.centsPerBase > 0 && printed.centsPerBase.isFinite() -> Priced(tag, printed.centsPerBase * anyone / tag.priceCents, printed.unit)
             else -> null
         }
     }

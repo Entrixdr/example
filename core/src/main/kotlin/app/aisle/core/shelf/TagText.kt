@@ -87,12 +87,17 @@ internal class TagPage(val frame: OcrFrame) {
             val slopes = lines.mapNotNull { line ->
                 val first = line.words.minByOrNull { it.box.left }?.box ?: return@mapNotNull null
                 val last = line.words.maxByOrNull { it.box.left }?.box ?: return@mapNotNull null
-                val run = last.centerX - first.centerX
-                if (run < 3 * line.words.map { it.box.height.toDouble() }.median()) return@mapNotNull null
-                // Baselines: word heights differ within a line, bottoms mostly do not.
-                (last.bottom - first.bottom).toDouble() / run
-            }
-            return slopes.median().coerceIn(-0.25, 0.25)
+                if (last.centerX - first.centerX < 3 * line.words.map { it.box.height.toDouble() }.median()) return@mapNotNull null
+                // Baselines: word heights differ within a line, bottoms mostly do not. The box around a tilted word
+                // reaches lowest at the word's lower end.
+                val run = if (last.bottom > first.bottom) last.right - first.right else last.left - first.left
+                if (run <= 0) null else Slope((last.bottom - first.bottom).toDouble() / run, run)
+            }.sortedBy { it.value }
+            // Long lines count for more: a pixel of rounding matters less on them.
+            var left = slopes.sumOf { it.run } / 2
+            return (slopes.firstOrNull { left -= it.run; left < 0 }?.value ?: 0.0).coerceIn(-0.25, 0.25)
         }
+
+        class Slope(val value: Double, val run: Int)
     }
 }
