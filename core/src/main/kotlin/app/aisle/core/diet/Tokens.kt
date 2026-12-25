@@ -28,17 +28,24 @@ private val ITEM_BREAK = Regex("[,;:()\\[\\]\\{\\}.•·|/=!?、。，；：（�
 private val SENTENCE_BREAK = Regex("[.!?。](?=[\\s)\\]\"'”’*]|$)|\\n\\s*\\n")
 private val AND = Regex("[&+]")
 private val ENTITY = Regex("&(quot|amp|lt|gt|nbsp|#39);")
+private val SPAN = Regex("<span\\b[^<>]*>([^<>]*)</span>", RegexOption.IGNORE_CASE)
+
+/** Only tags that exist, because "<milk>" and "<1%" are text. */
+private val TAG = Regex("</?(?:span|b|strong|i|em|u|small|sub|sup|br|p|div|font|ul|li)\\b[^<>]*>", RegexOption.IGNORE_CASE)
 
 internal fun normalizeWord(word: String): String =
     MARKS.replace(Normalizer.normalize(word.lowercase(), Normalizer.Form.NFD), "")
         .replace("ß", "ss").replace("œ", "oe").replace("æ", "ae").replace("ø", "o")
 
-/** Undoes HTML entities and markup that turn up in crowd-sourced text, and spells it in ordinary letters. */
+/** Undoes web code and markup that turn up in crowd-sourced text, and spells it in ordinary letters. */
 internal fun cleanText(raw: String): String = unescaped(raw).replace('_', ' ').trim()
 
 /** Like [cleanText], but keeps the underscores that mark allergens. */
-internal fun unescaped(raw: String): String = plainLetters(
-    ENTITY.replace(raw) {
+internal fun unescaped(raw: String): String = plainLetters(withoutWebCode(raw))
+
+/** Undoes HTML entities and tags. An allergen set apart by `<span class="allergen">` gets the underscores other records have. */
+fun withoutWebCode(raw: String): String {
+    val text = ENTITY.replace(raw) {
         when (it.groupValues[1]) {
             "quot" -> "\""
             "amp" -> "&"
@@ -47,8 +54,11 @@ internal fun unescaped(raw: String): String = plainLetters(
             "#39" -> "'"
             else -> " "
         }
-    },
-)
+    }
+    if ('<' !in text) return text
+    val marked = SPAN.replace(text) { span -> span.groupValues[1].trim(' ', '_').let { if (it.isEmpty()) " " else "_${it}_" } }
+    return TAG.replace(marked, " ")
+}
 
 /** Some records set allergens in Unicode's bold letters, or mix in Cyrillic and Greek letters that look like Latin ones. */
 private fun plainLetters(text: String): String {
