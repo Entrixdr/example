@@ -1,13 +1,16 @@
 package app.aisle.ui.map
 
 import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.aisle.core.map.StoreMap
 import app.aisle.core.map.StoreMapper
 import app.aisle.core.map.TripTrace
 import app.aisle.core.walk.FloorPlan
 import app.aisle.core.walk.FloorPlanner
+import app.aisle.core.walk.WalkedTrip
 import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
@@ -53,6 +56,8 @@ internal class MapViewModel(
     private val settings: SettingsRepository,
     private val walk: WalkController,
     private val saved: SavedStateHandle,
+    private val draw: (List<TripTrace>, Long) -> StoreMap = StoreMapper::build,
+    private val plan: (List<WalkedTrip>) -> FloorPlan = FloorPlanner::plan,
     private val clock: () -> Long = System::currentTimeMillis,
     private val uptime: () -> Long = SystemClock::uptimeMillis,
 ) : ViewModel() {
@@ -60,23 +65,31 @@ internal class MapViewModel(
     @Serializable
     private data class Open(val view: MapView = MapView.ROUTE, val sheet: MapSheet? = null)
 
-    private class Drawn(val storeId: Long, val trips: List<TripTrace>, val finder: SectionFinder, val atMillis: Long)
+    /** [finder] is null when the map could not be drawn. */
+    private class Drawn(val storeId: Long, val trips: List<TripTrace>, val finder: SectionFinder?, val atMillis: Long)
 
-    private class Planned(val storeId: Long, val plan: FloorPlan)
+    /** [plan] is null when it could not be worked out. */
+    private class Planned(val storeId: Long, val plan: FloorPlan?)
 
     private val open = MutableStateFlow(saved.get<String>(OPEN)?.let { Json.decodeFromString<Open>(it) } ?: Open())
     private val refusal = MutableStateFlow<Refusal?>(null)
     private val isAllowed = MutableStateFlow(walk.isAllowed)
     private val writes = Mutex()
     private var lastTickAt = Long.MIN_VALUE / 2
+    private var lastAddAt = Long.MIN_VALUE / 2
 
     private val storeId: Flow<Long?> = shopping.activeTrip.map { it?.store?.id }.distinctUntilChanged()
 
-    private val drawn: Flow<Drawn?> = storeId.flatMapLatest { id ->
-        if (id == null) return@flatMapLatest flowOf(null)
-        storeMap.traces(id).settled(REDRAW_MILLIS).mapLatest { trips ->
+    private val storeAndTrip: Flow<Pair<Long, Long>?> =
+        shopping.activeTrip.map { trip -> trip?.let { it.store.id to it.id } }.distinctUntilChanged()
+
+    private val drawn: Flow<Drawn?> = storeAndTrip.flatMapLatest { ids ->
+        val (store, trip) = ids ?: return@flatMapLatest flowOf(null)
+        storeMap.traces(store).settled(REDRAW_MILLIS).mapLatest { noticed ->
             val now = clock()
-            Drawn(id, trips, SectionFinder(StoreMapper.build(trips, now)), now)
+            // Not among them until something is noticed on it, but a new trip starts at the door, not where the last one ended.
+            val trips = if (noticed.lastOrNull()?.tripId == trip) noticed else noticed + TripTrace(now, emptyList(), trip)
+            Drawn(store, trips, orNull("The map could not be drawn") { SectionFinder(draw(trips, now)) }, now)
         }
     }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
@@ -97,7 +110,12 @@ internal class MapViewModel(
     private val planned: Flow<Planned> = combine(drawn.filterNotNull(), storeId.flatMapLatest(::finishedWalks), ::Pair)
         .settled(REDRAW_MILLIS)
         .mapLatest { (drawn, walks) ->
-            Planned(drawn.storeId, FloorPlanner.plan(walks.map { SectionVisits.of(it, drawn.trips, drawn.finder) }))
+            Planned(
+                drawn.storeId,
+                drawn.finder?.let { finder ->
+                    orNull("The shape could not be drawn") { plan(walks.map { SectionVisits.of(it, drawn.trips, finder) }) }
+                },
+            )
         }
         .distinctUntilChanged { old, new -> old.storeId == new.storeId && old.plan == new.plan }
         .flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
@@ -116,12 +134,15 @@ internal class MapViewModel(
         val shape = combine(planned, drawn, walk.live, ::Triple).mapLatest { (planned, drawn, live) ->
             if (planned.storeId != drawn?.storeId) return@mapLatest Shape()
             val plan = planned.plan
-            val here = if (plan is FloorPlan.Ready && live != null) {
-                FloorPlanner.locate(plan, SectionVisits.of(live.startedAtMillis, live.path, drawn.trips, drawn.finder))
+            val finder = drawn.finder
+            val here = if (plan is FloorPlan.Ready && live != null && finder != null) {
+                orNull("The user could not be placed") {
+                    FloorPlanner.locate(plan, SectionVisits.of(live.startedAtMillis, live.path, drawn.trips, finder))
+                }
             } else {
                 null
             }
-            Shape(plan, here)
+            Shape(plan, here, hasFailed = plan == null)
         }.onStart { emit(Shape()) }
         combine(shape, tracking, refusal) { shape, tracking, refusal ->
             shape.copy(tracking = tracking, refusal = refusal.takeIf { tracking == Tracking.OFF })
@@ -133,7 +154,9 @@ internal class MapViewModel(
             trip == null -> MapState.NoShop
             // Right after a change of shop the map can still be the old one's.
             drawn == null || drawn.storeId != trip.store.id -> null
-            else -> readyMap(trip, drawn.finder, drawn.atMillis).let { ready ->
+            else -> {
+                val found = drawn.finder?.let { finder -> orNull("The map could not be read") { readyMap(trip, finder, drawn.atMillis) } }
+                val ready = found ?: failedMap(trip, drawn.atMillis)
                 ready.copy(view = open.view, shape = shape, sheet = open.sheet?.takeIf { it.isPossible(ready) })
             }
         }
@@ -166,7 +189,12 @@ internal class MapViewModel(
         write { shopping.untick(id) }
     }
 
-    fun add(name: String) = write { if (name.isNotBlank()) shopping.addItem(name) }
+    fun add(name: String) {
+        // The row goes once the product is on the list, and the next one moves up under the thumb.
+        if (name.isBlank() || uptime() - lastAddAt < DOUBLE_TAP_MILLIS) return
+        lastAddAt = uptime()
+        write { shopping.addItem(name) }
+    }
 
     /** Call when the user has answered the phone's question, and with [canAskAgain] whether it would ask once more. */
     fun answered(canAskAgain: Boolean) {
@@ -181,6 +209,9 @@ internal class MapViewModel(
         isAllowed.value = walk.isAllowed
         if (wasRefused && walk.isAllowed) turnOn()
     }
+
+    /** For this trip only. */
+    fun stopTracking() = walk.stop()
 
     private fun turnOn() {
         refusal.value = null
@@ -202,6 +233,14 @@ internal class MapViewModel(
         const val REDRAW_MILLIS = 400L
         const val DOUBLE_TAP_MILLIS = 300L
     }
+}
+
+/** The list and the rest of the screen have to stay usable, whatever a fault in the drawing does. */
+private fun <T : Any> orNull(failure: String, work: () -> T?): T? = try {
+    work()
+} catch (e: Exception) {
+    Log.w("Aisle", failure, e)
+    null
 }
 
 /** The first one at once, and after that only what still holds [millis] later. */

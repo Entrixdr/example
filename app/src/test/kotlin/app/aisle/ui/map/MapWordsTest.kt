@@ -31,6 +31,13 @@ class MapWordsTest {
         assertEquals(expected.map { it.second }, expected.map { ago(at(it.first), now, belfast) })
     }
 
+    @Test
+    fun `two long months in a row are never one month`() {
+        val now = at("2026-09-01T09:00")
+        assertEquals("8 weeks ago", ago(at("2026-07-02T09:00"), now, belfast))
+        assertEquals("2 months ago", ago(at("2026-07-01T09:00"), now, belfast))
+    }
+
     private fun stop(number: Int, vararg wanted: String, certainty: Certainty = Certainty.SETTLED, isStale: Boolean = false) = Stop(
         MapSection("s$number", "Section $number", null, emptyList(), certainty, isStale, 0), number,
         wanted.mapIndexed { i, name -> item(number * 10L + i, name) },

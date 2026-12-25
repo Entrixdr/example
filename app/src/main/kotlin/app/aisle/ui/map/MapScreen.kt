@@ -82,6 +82,7 @@ fun MapScreen(container: AppContainer, nav: AisleNav) {
             tick = model::tick,
             putBack = model::putBack,
             add = model::add,
+            stopTracking = model::stopTracking,
             turnOnTracking = { if (questions.isEmpty()) model.answered(canAskAgain = false) else question.launch(questions) },
             openPhoneSettings = { openAppSettings(context) },
             scanShelf = nav::toShelf,
@@ -91,7 +92,7 @@ fun MapScreen(container: AppContainer, nav: AisleNav) {
     MapContent(state, actions)
 }
 
-/** The first is needed to count steps. The second only shows the notification, and tracking works without it. */
+/** The first is needed to count steps. The second only shows the notification: without it the map still has a Stop button. */
 private val questions: Array<String> = listOfNotNull(
     Manifest.permission.ACTIVITY_RECOGNITION.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q },
     Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU },
@@ -123,10 +124,17 @@ private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, modifier: M
     var target by remember { mutableStateOf<Target?>(null) }
     val go = { id: String -> target = Target(id) }
     Column(modifier.fillMaxSize().statusBarsPadding()) {
-        Header(ready, actions.show)
+        Header(ready) {
+            target = null
+            actions.show(it)
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 ready.view == MapView.SHAPE -> ShapeView(ready, target, actions)
+                ready.hasFailed -> NothingYet(
+                    "The map could not be drawn", "Your list is still there. Aisle tries again after your next scan or tick.",
+                    "Scan a shelf", actions.scanShelf,
+                )
                 ready.stops.isEmpty() -> NothingYet(
                     "No map yet",
                     "Scan a shelf or tick something off, and this shop starts to appear here. Every trip fills in more of it.",

@@ -105,9 +105,10 @@ class MapScreenTest {
     fun `turning on step tracking asks the phone, and works without the notification`() {
         open()
         tap(hasText("Shape"))
+        await(hasText("A notification shows while it counts", substring = true))
         tap(hasText("Turn on step tracking"))
         answer(isAllowed = true)
-        await(hasText("Tracking starts with your next scan or tick."))
+        await(hasText("Tracking starts with your next shelf scan or tick."))
         assertTrue(isTracking())
     }
 

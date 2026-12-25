@@ -33,6 +33,8 @@ internal sealed interface MapState {
         val shape: Shape = Shape(),
         val sheet: MapSheet? = null,
         val nowMillis: Long = 0,
+        /** The map could not be drawn, so [map] is empty. */
+        val hasFailed: Boolean = false,
     ) : MapState {
         val here: Stop? get() = stop(map.lastHere)
         val isAllPicked: Boolean get() = listSize > 0 && missing.isEmpty() && stops.all { it.toGet.isEmpty() }
@@ -71,6 +73,8 @@ internal data class Shape(
     val here: Here? = null,
     val tracking: Tracking = Tracking.OFF,
     val refusal: Refusal? = null,
+    /** The shape could not be worked out. */
+    val hasFailed: Boolean = false,
 )
 
 internal enum class Tracking {
@@ -79,7 +83,7 @@ internal enum class Tracking {
 
     OFF,
 
-    /** On, and waiting for the first scan or tick. */
+    /** On, and waiting for the first shelf scan or tick. */
     WAITING,
 
     RUNNING,
@@ -112,6 +116,7 @@ internal class MapActions(
     val putBack: (id: Long) -> Unit = {},
     val add: (name: String) -> Unit = {},
     val turnOnTracking: () -> Unit = {},
+    val stopTracking: () -> Unit = {},
     val openPhoneSettings: () -> Unit = {},
     val scanShelf: () -> Unit = {},
     val openList: () -> Unit = {},
@@ -139,3 +144,8 @@ internal fun readyMap(trip: ActiveTrip, finder: SectionFinder, nowMillis: Long):
         trip.store, finder.map, stops, missing, nextStop(stops, finder.map.lastHere), trip.items.size, nowMillis = nowMillis,
     )
 }
+
+/** The screen without a map on it. */
+internal fun failedMap(trip: ActiveTrip, nowMillis: Long) = MapState.Ready(
+    trip.store, StoreMap(emptyList(), null, 0), emptyList(), listSize = trip.items.size, nowMillis = nowMillis, hasFailed = true,
+)

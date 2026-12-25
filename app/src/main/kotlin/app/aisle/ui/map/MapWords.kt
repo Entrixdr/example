@@ -51,7 +51,7 @@ internal fun ago(thenMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.system
         days <= 0 -> "today"
         days == 1L -> "yesterday"
         days < 14 -> "$days days ago"
-        days < 61 -> "${days / 7} weeks ago"
+        days < 62 -> "${days / 7} weeks ago"
         days < 730 -> "${ChronoUnit.MONTHS.between(then, now)} months ago"
         else -> "${days / 365} years ago"
     }
@@ -60,6 +60,6 @@ internal fun ago(thenMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.system
 /** "£2.00, 3 weeks ago" */
 @Composable
 internal fun lastSeen(product: MapProduct, nowMillis: Long): String {
-    val seen = ago(product.lastSeenAtMillis, nowMillis)
-    return product.lastPriceCents?.let { "${money(it)}, $seen" } ?: "seen $seen"
+    val price = product.lastPriceCents ?: return "seen ${ago(product.lastSeenAtMillis, nowMillis)}"
+    return "${money(price)}, ${ago(product.lastPriceAtMillis ?: product.lastSeenAtMillis, nowMillis)}"
 }

@@ -135,6 +135,16 @@ class MapScreenshots {
         shootWith("map_shape_off", "Step tracking is off")
     }
 
+    @Test fun `shape, with tracking no longer allowed`() {
+        show(shaped().let { it.copy(shape = it.shape.copy(here = null, tracking = Tracking.OFF, refusal = Refusal.ONLY_IN_SETTINGS)) })
+        shootWith("map_shape_refused", "Allow physical activity")
+    }
+
+    @Test fun `a map that could not be drawn`() {
+        show(empty.copy(hasFailed = true))
+        shootWith("map_failed", "The map could not be drawn")
+    }
+
     @Test fun `shape, closer`() {
         show(shaped())
         compose.onNodeWithContentDescription("Zoom in").performClick()

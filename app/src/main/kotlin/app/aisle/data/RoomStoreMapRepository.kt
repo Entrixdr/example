@@ -22,7 +22,7 @@ class RoomStoreMapRepository(
 
     override fun traces(storeId: Long): Flow<List<TripTrace>> =
         dao.sightings(storeId, MAX_TRIPS).distinctUntilChanged().map { rows ->
-            rows.groupBy { it.tripId }.values.map { trip -> TripTrace(trip.first().startedAtMillis, trip.map { it.toSighting() }) }
+            rows.groupBy { it.tripId }.map { (id, trip) -> TripTrace(trip.first().startedAtMillis, trip.map { it.toSighting() }, id) }
         }
 
     override fun walks(storeId: Long): Flow<List<Walk>> =

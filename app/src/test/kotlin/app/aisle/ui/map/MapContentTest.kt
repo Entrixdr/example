@@ -14,6 +14,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -64,6 +65,7 @@ class MapContentTest {
         putBack = { done += "put back $it" },
         add = { done += "add $it" },
         turnOnTracking = { done += "turn on" },
+        stopTracking = { done += "stop" },
         openPhoneSettings = { done += "phone settings" },
         scanShelf = { done += "scan" },
         openList = { done += "list" },
@@ -116,6 +118,23 @@ class MapContentTest {
     }
 
     @Test
+    fun `coming back to the route shows where the user was last, not what was looked for before`() {
+        val shop = MadeUpShop.big().state(list)
+        val wanted = shop.stops.last { it.toGet.isNotEmpty() }
+        show(shop.copy(next = Next(wanted, 9)))
+        compose.onNodeWithText("Next: ${wanted.section.label}").performClick()
+        compose.waitForIdle()
+        stop(wanted.section.label).assertIsDisplayed()
+        compose.onNodeWithText("Shape").performClick()
+        val here = shop.stops[1]
+        state = state.ready.copy(map = shop.map.copy(lastHere = here.id))
+        compose.onNodeWithText("Route").performClick()
+        compose.waitForIdle()
+        stop(here.section.label).assertIsDisplayed()
+        stop(wanted.section.label).assertIsNotDisplayed()
+    }
+
+    @Test
     fun `it opens where the user was last`() {
         val shop = MadeUpShop.big().state(list)
         val far = shop.stops[shop.stops.size - 3]
@@ -154,6 +173,33 @@ class MapContentTest {
         compose.onNode(hasText("Semi-skimmed milk") and hasClickAction()).performClick()
         compose.onNodeWithContentDescription("Add Buttermilk to your list").performScrollTo().performClick()
         assertEquals(listOf("tick 2", "put back 4", "add Buttermilk"), done)
+    }
+
+    @Test
+    fun `a price is as old as the day it was read`() {
+        val ready = shop()
+        val dairy = ready.stops.single { it.section.label == "Dairy" }
+        val products = dairy.section.products.map {
+            if (it.name == "Buttermilk") it.copy(lastPriceCents = 200, lastPriceAtMillis = MadeUpShop.NOW - 6 * MadeUpShop.WEEK, lastSeenAtMillis = MadeUpShop.NOW)
+            else it.copy(lastPriceCents = null, lastPriceAtMillis = null)
+        }
+        val stops = ready.stops.map { if (it == dairy) it.copy(section = it.section.copy(products = products)) else it }
+        show(ready.copy(stops = stops, sheet = MapSheet.Section(dairy.id)))
+        compose.onNodeWithText("£2.00, 6 weeks ago").performScrollTo().assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("seen today").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun `a map or a shape that cannot be drawn says so`() {
+        show(MadeUpShop(emptyList()).state(list).copy(hasFailed = true))
+        compose.onNodeWithText("The map could not be drawn").assertIsDisplayed()
+        compose.onAllNodesWithText("No map yet").assertCountEquals(0)
+        compose.onNodeWithText("Scan a shelf").performClick()
+        assertEquals(listOf("scan"), done)
+        state = shop().copy(view = MapView.SHAPE, shape = Shape(hasFailed = true, tracking = Tracking.RUNNING))
+        compose.onNodeWithText("The shape could not be drawn").assertIsDisplayed()
+        compose.onNodeWithText("Stop").performClick()
+        assertEquals("stop", done.last())
     }
 
     @Test
@@ -244,6 +290,7 @@ class MapContentTest {
     @Test
     fun `without tracking the shape offers it, and says what to do after a refusal`() {
         show(shapeWith(Tracking.OFF))
+        compose.onNodeWithText("A notification shows while it counts, and you can stop it there.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Turn on step tracking").performClick()
         state = shapeWith(Tracking.OFF, refusal = Refusal.CAN_ASK_AGAIN)
         compose.onNodeWithText("Route works without it.", substring = true).assertIsDisplayed()
@@ -261,7 +308,7 @@ class MapContentTest {
         show(shapeWith(Tracking.WAITING))
         compose.onNodeWithText("1 trip tracked so far. The shape takes about 2 more.").assertIsDisplayed()
         compose.onNodeWithText("scan a shelf in a few different parts of the shop", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Tracking starts with your next scan or tick.").assertIsDisplayed()
+        compose.onNodeWithText("Tracking starts with your next shelf scan or tick.").assertIsDisplayed()
         state = shapeWith(Tracking.STOPPED)
         compose.onNodeWithText("Tracking is stopped for this trip.", substring = true).assertIsDisplayed()
     }
@@ -272,6 +319,31 @@ class MapContentTest {
         plan.assertIsDisplayed()
         compose.onNodeWithText("Turn on").performClick()
         assertEquals(listOf("turn on"), done)
+    }
+
+    @Test
+    fun `when the phone no longer asks, a finished shape leads to its settings`() {
+        show(shaped(Tracking.OFF).let { it.copy(shape = it.shape.copy(refusal = Refusal.ONLY_IN_SETTINGS)) })
+        plan.assertIsDisplayed()
+        compose.onNodeWithText("Allow physical activity for Aisle in the phone’s settings.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Open settings").performClick()
+        compose.onAllNodesWithText("Turn on").assertCountEquals(0)
+        assertEquals(listOf("phone settings"), done)
+    }
+
+    @Test
+    fun `tracking can be stopped wherever it says that it is going on`() {
+        show(shapeWith(Tracking.RUNNING))
+        for (shape in listOf(shapeWith(Tracking.RUNNING), shaped())) {
+            state = shape
+            compose.onNodeWithText("Tracking your steps on this trip.").assertIsDisplayed()
+            compose.onNodeWithText("Stop").assertIsDisplayed().performClick()
+        }
+        assertEquals(listOf("stop", "stop"), done)
+        for (shape in listOf(shapeWith(Tracking.STOPPED), shaped(Tracking.STOPPED), shapeWith(Tracking.WAITING))) {
+            state = shape
+            compose.onAllNodesWithText("Stop").assertCountEquals(0)
+        }
     }
 
     private fun assertEasyToHitAndRead() {
@@ -299,7 +371,11 @@ class MapContentTest {
             compose.waitForIdle()
             assertEasyToHitAndRead()
         }
-        for (shape in listOf(shaped(), shapeWith(Tracking.OFF), shapeWith(Tracking.WAITING), shapeWith(Tracking.OFF, refusal = Refusal.CAN_ASK_AGAIN))) {
+        val refused = shaped(Tracking.OFF).let { it.copy(shape = it.shape.copy(refusal = Refusal.ONLY_IN_SETTINGS)) }
+        for (shape in listOf(
+            shaped(), refused, shapeWith(Tracking.OFF), shapeWith(Tracking.WAITING), shapeWith(Tracking.RUNNING),
+            shapeWith(Tracking.OFF, refusal = Refusal.CAN_ASK_AGAIN),
+        )) {
             state = shape
             compose.waitForIdle()
             assertEasyToHitAndRead()

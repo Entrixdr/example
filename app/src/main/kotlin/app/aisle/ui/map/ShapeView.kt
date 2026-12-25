@@ -94,6 +94,11 @@ internal fun Shape.spotOf(id: String): SectionSpot? = (plan as? FloorPlan.Ready)
 @Composable
 internal fun ShapeView(ready: MapState.Ready, target: Target?, actions: MapActions) {
     val shape = ready.shape
+    if (shape.hasFailed || ready.hasFailed) return Page {
+        Title("The shape could not be drawn")
+        Words("Aisle tries again when there is something new to draw.")
+        TrackingNow(shape.tracking, actions)
+    }
     when (val plan = shape.plan) {
         null -> Page { Words("Working out the shape") }
         is FloorPlan.Ready -> PlanPage(ready, plan, target, actions)
@@ -103,7 +108,7 @@ internal fun ShapeView(ready: MapState.Ready, target: Target?, actions: MapActio
                 Words("It has no sensors that count steps and feel turns, so it cannot draw the shape of a shop. Route works without them.")
             }
             Tracking.OFF -> Offer(shape.refusal, actions)
-            else -> NotYet(plan, shape.tracking)
+            else -> NotYet(plan, shape.tracking, actions)
         }
     }
 }
@@ -128,6 +133,7 @@ private fun Offer(refusal: Refusal?, actions: MapActions) = Page {
         null -> {
             Title("See the shop’s real shape")
             Words("Aisle counts your steps and turns during a trip to work out where the shelves are, without using your location.")
+            Words("A notification shows while it counts, and you can stop it there.")
             MainButton("Turn on step tracking", actions.turnOnTracking, Modifier.fillMaxWidth())
         }
         Refusal.CAN_ASK_AGAIN -> {
@@ -144,7 +150,7 @@ private fun Offer(refusal: Refusal?, actions: MapActions) = Page {
 }
 
 @Composable
-private fun NotYet(plan: FloorPlan.NotYet, tracking: Tracking) = Page {
+private fun NotYet(plan: FloorPlan.NotYet, tracking: Tracking, actions: MapActions) = Page {
     TripCount(plan, Modifier.fillMaxWidth().height(56.dp))
     Title("Not enough trips yet")
     Words(
@@ -155,12 +161,25 @@ private fun NotYet(plan: FloorPlan.NotYet, tracking: Tracking) = Page {
         },
     )
     Words("It comes sooner when you keep the phone in your hand, and scan a shelf in a few different parts of the shop on each trip.")
-    trackingInWords(tracking)?.let { Text(it, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
+    TrackingNow(tracking, actions)
 }
+
+@Composable
+private fun TrackingNow(tracking: Tracking, actions: MapActions) {
+    val words = trackingInWords(tracking) ?: return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(words, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        if (tracking == Tracking.RUNNING) WordButton("Stop", actions.stopTracking)
+    }
+}
+
+@Composable
+private fun WordButton(text: String, onClick: () -> Unit) =
+    TextButton(onClick, Modifier.heightIn(min = 48.dp)) { Text(text, style = MaterialTheme.typography.labelLarge) }
 
 private fun trackingInWords(tracking: Tracking) = when (tracking) {
     Tracking.RUNNING -> "Tracking your steps on this trip."
-    Tracking.WAITING -> "Tracking starts with your next scan or tick."
+    Tracking.WAITING -> "Tracking starts with your next shelf scan or tick."
     Tracking.STOPPED -> "Tracking is stopped for this trip. The next one is tracked again."
     Tracking.OFF, Tracking.IMPOSSIBLE -> null
 }
@@ -270,25 +289,25 @@ private fun PlanWords(ready: MapState.Ready, actions: MapActions) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TrackingLine(ready.shape.tracking, actions.turnOnTracking)
+        TrackingLine(ready.shape, actions)
     }
 }
 
 @Composable
-private fun TrackingLine(tracking: Tracking, onTurnOn: () -> Unit) {
-    if (tracking == Tracking.OFF) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Step tracking is off, so new trips do not improve it.",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onTurnOn, Modifier.heightIn(min = 48.dp)) { Text("Turn on", style = MaterialTheme.typography.labelLarge) }
-        }
-    } else {
-        trackingInWords(tracking)?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun TrackingLine(shape: Shape, actions: MapActions) {
+    val mustAllow = shape.refusal == Refusal.ONLY_IN_SETTINGS
+    val words = when {
+        shape.tracking != Tracking.OFF -> trackingInWords(shape.tracking) ?: return
+        mustAllow -> "Step tracking is off. Allow physical activity for Aisle in the phone’s settings."
+        else -> "Step tracking is off, so new trips do not improve it."
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(words, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            shape.tracking == Tracking.RUNNING -> WordButton("Stop", actions.stopTracking)
+            shape.tracking != Tracking.OFF -> Unit
+            mustAllow -> WordButton("Open settings", actions.openPhoneSettings)
+            else -> WordButton("Turn on", actions.turnOnTracking)
         }
     }
 }
