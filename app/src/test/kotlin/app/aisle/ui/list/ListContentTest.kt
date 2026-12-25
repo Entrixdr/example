@@ -2,10 +2,12 @@ package app.aisle.ui.list
 
 import android.app.Application
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -37,6 +39,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,11 +48,13 @@ import app.aisle.ui.list.Samples.ready
 import app.aisle.ui.list.Samples.withPad
 import app.aisle.ui.theme.AisleTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = PHONE, application = Application::class)
@@ -59,9 +65,13 @@ class ListContentTest {
     private var draft by mutableStateOf("")
     private val heard = mutableListOf<String>()
 
-    private fun show(state: ListState, modifier: Modifier = Modifier) {
+    private fun show(state: ListState, modifier: Modifier = Modifier, fontScale: Float = 1f) {
         this.state = state
-        compose.setContent { AisleTheme(dark = false) { ListContent(this.state, draft, actions, modifier) } }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                AisleTheme(dark = false) { ListContent(this.state, draft, actions, modifier) }
+            }
+        }
     }
 
     private val actions = ListActions(
@@ -247,6 +257,41 @@ class ListContentTest {
     @Test
     @Config(qualifiers = "w640dp-h320dp-land-xhdpi")
     fun `on the smallest phone on its side the whole price pad is in view`() = assertPadIsInView(statusBar = 24.dp)
+
+    private fun assertLargeLettersFit(statusBar: Dp) {
+        val bread = Samples.item(13, "Gluten free seeded sourdough bread", 1_175, quantity = 2, remembered = true, picked = true)
+        show(ready().withPad(bread), Modifier.padding(top = statusBar, bottom = 80.dp), fontScale = 2f)
+        compose.onNode(hasText("Put back") and hasClickAction()).assertHeightIsAtLeast(32.dp)
+        for (button in listOf("Skip", "Still £11.75")) compose.onNode(hasText(button) and hasClickAction()).assertHeightIsAtLeast(56.dp)
+        for (words in listOf("Put back", "Skip", "Still £11.75", "Offer")) assertUncut(words)
+        tap("Offer")
+        for (key in listOf("8", "0", "0")) tap(key)
+        for (words in listOf("Put back", "Skip", "Save 2 for £8.00", "One price")) assertUncut(words)
+    }
+
+    /** All its lines are there, and none ends in the middle of a word. */
+    private fun assertUncut(words: String) {
+        val found = mutableListOf<TextLayoutResult>()
+        assertTrue(compose.onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(found))
+        val text = found.single()
+        assertFalse("$words is cut off", text.didOverflowHeight)
+        for (line in 0 until text.lineCount - 1) assertEquals(words, ' ', words[text.getLineEnd(line) - 1])
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    fun `the largest letters leave the price pad whole on a small phone on its side`() = assertLargeLettersFit(statusBar = 0.dp)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
+    fun `the largest letters leave the price pad whole on a small phone on its side with a status bar`() = assertLargeLettersFit(statusBar = 24.dp)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = ON_ITS_SIDE)
+    fun `the largest letters leave the price pad whole on its side`() = assertLargeLettersFit(statusBar = 24.dp)
 
     @Test
     @Config(qualifiers = "w411dp-h400dp-420dpi")

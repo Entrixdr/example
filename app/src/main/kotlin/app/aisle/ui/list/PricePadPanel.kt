@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,10 +42,12 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aisle.core.CartMath
 import app.aisle.data.ListItem
 import app.aisle.ui.components.AisleIcons
+import app.aisle.ui.components.LettersUpTo
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.PriceText
 import app.aisle.ui.components.SideButton
@@ -58,7 +61,7 @@ internal val PadHeight = 392.dp
  * or not a price was given.
  */
 @Composable
-internal fun PricePadPanel(open: OpenPad, actions: ListActions) {
+internal fun PricePadPanel(open: OpenPad, screenHeight: Dp, actions: ListActions) {
     val (item, pad) = open
     AnimatedVisibility(
         remember { MutableTransitionState(false).apply { targetState = true } },
@@ -75,14 +78,17 @@ internal fun PricePadPanel(open: OpenPad, actions: ListActions) {
         ) {
             val inside = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
             if (isLowWindow()) {
-                Row(inside.height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1.2f).fillMaxHeight(), Arrangement.spacedBy(4.dp)) {
-                        // The one line that can do with less height when there is not enough.
-                        Name(item, actions, Modifier.weight(1f))
-                        Amount(item, pad, actions)
-                        SkipOrSave(item, pad, actions)
+                // Letters larger than this would push Save or Put back out of the pad.
+                LettersUpTo((screenHeight - 96.dp) / 100.dp) {
+                    Row(inside.height(IntrinsicSize.Min), Arrangement.spacedBy(16.dp)) {
+                        Column(Modifier.weight(1.2f).fillMaxHeight(), Arrangement.spacedBy(4.dp)) {
+                            // The one line that can do with less height when there is not enough.
+                            Name(item, actions, Modifier.weight(1f))
+                            Amount(item, pad, actions)
+                            SkipOrSave(item, pad, actions)
+                        }
+                        WideKeys(pad, actions, Modifier.weight(1f))
                     }
-                    WideKeys(pad, actions, Modifier.weight(1f))
                 }
             } else {
                 Column(inside, Arrangement.spacedBy(4.dp)) {
@@ -107,7 +113,7 @@ private fun Name(item: ListItem, actions: ListActions, modifier: Modifier = Modi
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        TextButton({ actions.putBack(item.id) }, Modifier.heightIn(min = 48.dp)) {
+        TextButton({ actions.putBack(item.id) }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
             Text("Put back", style = MaterialTheme.typography.labelLarge)
         }
     }

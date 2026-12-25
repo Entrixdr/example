@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.aisle.core.quality.RankBy
+import app.aisle.ui.components.LettersUpTo
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.isLowWindow
 
@@ -103,10 +104,12 @@ private fun SortSwitch(by: RankBy, onChange: (RankBy) -> Unit) {
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 icon = {},
             ) {
-                Text(
-                    if (choice == RankBy.HEALTHIEST) "Healthiest" else "Least artificial",
-                    style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
-                )
+                LettersUpTo(if (isLowWindow()) 1.6f else Float.MAX_VALUE) {
+                    Text(
+                        if (choice == RankBy.HEALTHIEST) "Healthiest" else "Least artificial",
+                        style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
