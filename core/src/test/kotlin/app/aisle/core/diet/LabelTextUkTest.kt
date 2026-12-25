@@ -130,6 +130,39 @@ class LabelTextUkTest {
         }
     }
 
+    @Test fun `a first line lost under a heading of its own is noticed`() {
+        fun lines(vararg texts: Pair<Int, String>) = LabelText.toFacts(OcrFrame(1000, 1000, texts.map { (y, t) -> OcrLine(t, OcrBox(50, y, 50 + t.length * 14, y + 30)) }))!!
+        val rest = arrayOf("cocoa powder, potato starch, dried yeast,", "salt, flavouring.")
+        fun from(y: Int) = lines(100 to "INGREDIENTS", *rest.mapIndexed { i, t -> y + i * 42 to t }.toTypedArray())
+        for (y in listOf(142, 156, 170)) assertEquals("$y", NOTHING_FOUND, verdict(MILK, from(y)))
+        for (y in listOf(184, 189)) assertEquals("$y", UNKNOWN, verdict(MILK, from(y)))
+    }
+
+    @Test fun `a gap after a full stop is a lost line when the text goes on in small letters`() {
+        fun lines(vararg texts: Pair<Int, String>) = LabelText.toFacts(OcrFrame(1000, 1000, texts.map { (y, t) -> OcrLine(t, OcrBox(50, y, 50 + t.length * 14, y + 30)) }))!!
+        val start = arrayOf(100 to "Ingredients: rice flour, sugar, palm oil,", 142 to "cocoa powder, salt, flavouring.")
+        assertEquals(NOTHING_FOUND, verdict(MILK, lines(*start, 184 to "May contain soya, celery", 226 to "and sesame.")))
+        assertEquals(UNKNOWN, verdict(MILK, lines(*start, 226 to "and sesame.")))
+        assertEquals(NOTHING_FOUND, verdict(MILK, lines(*start, 226 to "Allergy advice: contains soya.")))
+    }
+
+    @Test fun `a warning that starts with the word warning is read`() {
+        for (line in listOf("Warning: contains milk.", "WARNING CONTAINS MILK.", "Caution: contains milk.", "Allergy warning: contains milk.")) {
+            for (pack in listOf(arrayOf(line), arrayOf("Store in a cool, dry place.", line))) assertEquals("${pack.toList()}", CONFLICT, verdict(MILK, read("Ingredients: rice, sugar, salt.", *pack)))
+        }
+        assertEquals(CONFLICT, verdict(MILK, read("Ingredients: rice, sugar,", "salt. Warning: contains milk.")))
+        assertEquals(MAY_CONTAIN, verdict(MILK, read("Ingredients: rice, sugar, salt.", "Warning: may contain milk.")))
+        assertEquals("rice, sugar, salt.", read("Ingredients: rice, sugar, salt.", "Warning: chicken may be hot.").ingredientsText)
+    }
+
+    @Test fun `a free from mark on the line below does not cancel a warning`() {
+        for (mark in listOf("Gluten free", "GLUTEN FREE", "Wheat & gluten free")) {
+            val f = read("Ingredients: rice, sugar, salt.", "May contain nuts and milk", mark)
+            assertEquals("${f.ingredientsText}", MAY_CONTAIN, verdict(MILK, f))
+            assertEquals("${f.ingredientsText}", MAY_CONTAIN, verdict(TREE_NUTS, f))
+        }
+    }
+
     @Test fun `a vegetarian mark anywhere on the pack settles where an emulsifier comes from`() {
         fun check(vararg lines: String) = read("Ingredients: rice, palm oil,", "emulsifier (E471), salt.", *lines)
         assertEquals(MAY_CONTAIN, finding(Diet.VEGETARIAN, check()).verdict)

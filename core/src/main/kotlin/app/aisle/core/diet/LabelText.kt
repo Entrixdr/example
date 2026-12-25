@@ -78,7 +78,7 @@ object LabelText {
 
         /** Where text that is not part of the list begins, or null. */
         val stop: Int? by lazy(LazyThreadSafetyMode.NONE) {
-            tokens.indices.firstOrNull { i -> STOPS.any { startsWith(i, it) } || startsSentence(i) && SENTENCE_START_STOPS.any { startsWith(i, it) } }?.let { tokens[it].start }
+            tokens.indices.firstOrNull { i -> STOPS.any { startsWith(i, it) } || startsSentence(i) && STATEMENTS.none { startsWith(i, it) } && SENTENCE_START_STOPS.any { startsWith(i, it) } }?.let { tokens[it].start }
         }
 
         /** Where allergen statements begin. */
@@ -124,7 +124,7 @@ object LabelText {
         }
         val text = join(parts)
         val read = used.map { lines[it] }
-        val isIncomplete = runsOffTheEdge(frame, read) || skipsALine(if (parts.first().isEmpty()) read.drop(1) else read)
+        val isIncomplete = runsOffTheEdge(frame, read) || skipsALine(read, isHeadingAlone = parts.first().isEmpty())
         return Listing(if (isIncomplete) unfinished(text) else text, used)
     }
 
@@ -146,22 +146,24 @@ object LabelText {
 
     /**
      * True when two lines are so much further apart than the others that one between them was probably not read. A tilted photo moves the tops of long
-     * lines or their bottoms, but not both. Packs leave a space of their own after a full stop and before an allergy statement.
+     * lines or their bottoms, but not both. Packs leave a space of their own under a heading, after a full stop and before an allergy statement.
      */
-    private fun skipsALine(read: List<Line>): Boolean {
+    private fun skipsALine(read: List<Line>, isHeadingAlone: Boolean = false): Boolean {
         val rows = read.filterIndexed { i, line -> i == 0 || !isBeside(read[i - 1], line) }
         val pairs = rows.zipWithNext().filter { (a, b) -> b.box.top > a.box.top && b.box.bottom > a.box.bottom }
-        if (pairs.isEmpty()) return false
+        fun isHeading(line: Line) = isHeadingAlone && line === read[0]
         val height = rows.map { it.box.height }.sorted()[rows.size / 2]
-        fun limit(steps: List<Int>): Double {
-            val median = steps.sorted()[(steps.size - 1) / 2]
-            return 1.6 * if (steps.size < 3) minOf(median.toDouble(), 1.3 * height) else median.toDouble()
+        fun step(edge: (Line) -> Int): Double {
+            val steps = pairs.filterNot { isHeading(it.first) }.map { (a, b) -> edge(b) - edge(a) }.sorted()
+            val median = steps.getOrNull((steps.size - 1) / 2)?.toDouble() ?: Double.MAX_VALUE
+            return if (steps.size < 3) minOf(median, 1.3 * height) else median
         }
-        val topLimit = limit(pairs.map { (a, b) -> b.box.top - a.box.top })
-        val bottomLimit = limit(pairs.map { (a, b) -> b.box.bottom - a.box.bottom })
+        val topStep = step { it.box.top }
+        val bottomStep = step { it.box.bottom }
         return pairs.any { (a, b) ->
-            val isParagraph = a.endsSentence || b.statements.firstOrNull() == 0 && !UNFINISHED.containsMatchIn(a.text)
-            !isParagraph && b.box.top - a.box.top >= topLimit && b.box.bottom - a.box.bottom >= bottomLimit
+            val limit = if (isHeading(a)) 1.85 else 1.6
+            val isParagraph = a.endsSentence && !b.text.first().isLowerCase() || b.statements.firstOrNull() == 0 && !UNFINISHED.containsMatchIn(a.text)
+            !isParagraph && b.box.top - a.box.top >= limit * topStep && b.box.bottom - a.box.bottom >= limit * bottomStep
         }
     }
 
@@ -294,7 +296,7 @@ object LabelText {
     )
     private val STATEMENTS = phrases(
         """
-        contains, contain, allergens, allergen information, allergy advice, allergy information, traces of, made in a facility, made on equipment, made on shared
+        contains, contain, warning contains, caution contains, allergens, allergen information, allergen advice, allergen warning, allergy advice, allergy information, allergy warning, traces of, made in a facility, made on equipment, made on shared
         manufactured in a, manufactured on, produced in a, produced on, processed in a, processed on, packaged in a, packed in a, prepared in a, baked in a
         contient, peut contenir, contiene, puede contener, enthalt, kann, puo contenere
         """,
