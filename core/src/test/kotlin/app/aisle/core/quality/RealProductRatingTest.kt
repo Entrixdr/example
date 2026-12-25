@@ -43,20 +43,20 @@ class RealProductRatingTest {
     private fun additives(facts: ProductFacts) = ProductRater.rate(facts).artificial.additives.map { it.name }
 
     @Test fun `Froot Loops`() {
-        assertEquals(listOf("High in sugar, 31 g per 100 g", "High in fiber, 7.7 g per 100 g", "Low in saturated fat, 1.3 g per 100 g"), reasons(frootLoops))
-        assertEquals(listOf("Red 40", "Yellow 5", "Blue 1", "Yellow 6", "BHT", "modified starch", "natural flavor", "vitamin C"), additives(frootLoops))
+        assertEquals(listOf("High in sugar, 31 g per 100 g", "High in fibre, 7.7 g per 100 g", "Low in saturated fat, 1.3 g per 100 g"), reasons(frootLoops))
+        assertEquals(listOf("Allura Red (E129)", "tartrazine (E102)", "Brilliant Blue (E133)", "Sunset Yellow (E110)", "BHT (E321)", "modified starch", "natural flavour", "vitamin C (E300)"), additives(frootLoops))
         assertEquals(5, ProductRater.rate(frootLoops).artificial.artificialCount)
     }
 
     @Test fun `Diet Coke`() {
-        assertEquals(listOf("Low in salt, 0.03 g per 100 ml"), reasons(dietCoke))
-        assertEquals(listOf("aspartame", "potassium benzoate", "caramel color", "phosphoric acid", "natural flavor", "citric acid"), additives(dietCoke))
+        assertEquals(emptyList<String>(), reasons(dietCoke))
+        assertEquals(listOf("aspartame (E951)", "potassium benzoate (E212)", "caramel colour (E150)", "phosphoric acid (E338)", "natural flavour", "citric acid (E330)"), additives(dietCoke))
         assertEquals(ProcessingLevel.HIGHLY_PROCESSED, ProductRater.rate(dietCoke).artificial.level)
     }
 
     @Test fun `Cheerios`() {
-        assertEquals(listOf("High in fiber, 10 g per 100 g", "Low in saturated fat, 1.3 g per 100 g", "Source of protein, 13 g per 100 g"), reasons(cheerios))
-        assertEquals(listOf("potassium phosphate", "vitamin E", "calcium carbonate", "vitamin C"), additives(cheerios))
+        assertEquals(listOf("High in fibre, 10 g per 100 g", "Low in saturated fat, 1.3 g per 100 g", "Source of protein, 13 g per 100 g"), reasons(cheerios))
+        assertEquals(listOf("potassium phosphates (E340)", "vitamin E (E306)", "calcium carbonate (E170)", "vitamin C (E301)"), additives(cheerios))
         val artificial = ProductRater.rate(cheerios).artificial
         assertEquals(ProcessingLevel.PROCESSED, artificial.level)
         assertFalse(artificial.estimated)

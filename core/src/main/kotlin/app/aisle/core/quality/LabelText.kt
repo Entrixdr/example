@@ -22,6 +22,9 @@ internal class LabelText(raw: String) {
     fun isThereByNature(start: Int, end: Int): Boolean =
         OCCURS_NATURALLY.containsMatchIn(text.substring(maxOf(0, start - 60), start)) || NATURALLY_AFTER.matchesAt(text, end)
 
+    /** True for "BHT is added to the packaging material". */
+    fun isInPackaging(end: Int): Boolean = PACKAGING_AFTER.matchesAt(text, end)
+
     /** True when the words are named as a color: "colored with beet juice", "paprika (color)", "colors (turmeric)". */
     fun isForColor(start: Int, end: Int): Boolean {
         if (COLOR_AFTER.matchesAt(text, end)) return true
@@ -110,7 +113,7 @@ internal class LabelText(raw: String) {
         private val BRITISH = listOf("colour" to "color", "flavour" to "flavor", "sulph" to "sulf", "aluminium" to "aluminum", "hydrolys" to "hydrolyz", "fibre" to "fiber")
 
         /** "not" only counts with a verb: "not from concentrate" leaves nothing out. */
-        private val NO = Regex("""\b(?:no|without|never(?: any)?|free (?:of|from)|(?:does|do|is|are)? ?not (?:contain|include|use|have)(?:ing|s)?|zero(?= (?:artificial|preservative|additive|added))|neither) (?!\d|#)""")
+        private val NO = Regex("""\b(?:no|without|never(?: any)?|free (?:of|from)|(?:does|do|is|are)? ?not (?:contain|include|use|have)(?:ing|s)?|zero(?= (?:artificial|preservative|additive|added))|neither)(?: ?: ?| )(?!\d|#)""")
         private val CLAIM_END = Regex("""[.()]|\b(?:but|except|other than|only|contains?|made with|ingredients)\b""")
         private val LIST_SEPARATOR = Regex(""",? ?\b(?:or|nor|and or|and)\b ?|,""")
         private val FILLER = Regex("""^(?:(?:added|any|use of|other|detectable|organic) )+""")
@@ -123,6 +126,8 @@ internal class LabelText(raw: String) {
         private val NON_BEFORE = Regex("""\bnon $""")
         private val OCCURS_NATURALLY = Regex("""\bnatural(?:ly)? occurring (?:[a-z]+ ){0,3}$""")
         private val NATURALLY_AFTER = Regex(""" (?:that |which |are )*(?:naturally occurring|occurs? naturally|naturally occurs?)""")
+
+        private val PACKAGING_AFTER = Regex(""" ?\)?,? ?(?:(?:is|are|has been|as a preservative|preservative) )*(?:added )?(?:to|in) (?:the )?(?:packag|liner|inner)""")
 
         private const val BY_COLOR = "colou?r(?:s|ing|ings|ed|ant|ants)?"
         private val COLOR_AFTER = Regex(""" ?(?:(?:juice|extract|powder|concentrate|root|puree|oil|oleoresin) ){0,2}\(?(?:(?:for|as|a|an|added|natural|provides?|used|vegetable|to|enhance) ){0,4}$BY_COLOR\b""")
@@ -196,13 +201,13 @@ internal class PhraseMatcher<T>(phrases: List<Pair<String, T>>) {
     }
 }
 
-/** What a known phrase stands for: an additive, a factory-only ingredient, or neither for a [LOOKALIKES] entry. */
-internal class Phrase(val row: AdditiveRow?, val factoryOnly: Boolean, val onlyAsColor: Boolean = false)
+/** What a known phrase stands for: an additive, an ingredient that says how the food was made, or neither for a [LOOKALIKES] entry. */
+internal class Phrase(val row: AdditiveRow?, val factoryOnly: Boolean, val onlyAsColor: Boolean = false, val isCosmetic: Boolean = false)
 
 internal val ADDITIVE_WORDS: PhraseMatcher<Phrase> by lazy {
     PhraseMatcher(
         ADDITIVE_ROWS.flatMap { row ->
             row.words.map { it to Phrase(row, row.factoryOnly) } + row.colorWords.map { it to Phrase(row, row.factoryOnly, onlyAsColor = true) }
-        } + FACTORY_WORDS.map { it to Phrase(null, true) } + LOOKALIKES.map { it to Phrase(null, false) },
+        } + FACTORY_WORDS.map { it to Phrase(null, true) } + COSMETIC_WORDS.map { it to Phrase(null, false, isCosmetic = true) } + LOOKALIKES.map { it to Phrase(null, false) },
     )
 }

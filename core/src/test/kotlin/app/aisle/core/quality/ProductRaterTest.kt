@@ -64,19 +64,21 @@ class ProductRaterTest {
         assertEquals(listOf("High in saturated fat"), reasons(Nutrition(saturatedFat = 5.1)))
     }
 
-    @Test fun `drink limits are half the food limits`() {
-        assertEquals(listOf("High in sugar"), reasons(Nutrition(sugars = 11.3), "en:beverages"))
-        assertEquals(emptyList<String>(), reasons(Nutrition(sugars = 11.25), "en:beverages"))
+    @Test fun `drink limits are half the food limits, and lower for sugar in what is drunk by the glass`() {
+        assertEquals(listOf("High in sugar"), reasons(Nutrition(sugars = 11.3), "en:beverages", "en:fruit-juices"))
+        assertEquals(listOf("Contains sugar"), reasons(Nutrition(sugars = 11.25), "en:beverages", "en:fruit-juices"))
+        assertEquals(listOf("High in sugar"), reasons(Nutrition(sugars = 5.41), "en:beverages"))
+        assertEquals(listOf("Contains sugar"), reasons(Nutrition(sugars = 5.4), "en:beverages"))
         assertEquals(listOf("Low in sugar"), reasons(Nutrition(sugars = 2.5), "en:beverages"))
-        assertEquals(emptyList<String>(), reasons(Nutrition(sugars = 2.6), "en:beverages"))
+        assertEquals(listOf("Contains sugar"), reasons(Nutrition(sugars = 2.6), "en:beverages"))
         assertEquals(listOf("High in salt"), reasons(Nutrition(salt = 0.76), "en:beverages"))
         assertEquals(listOf("High in saturated fat"), reasons(Nutrition(saturatedFat = 2.6), "en:beverages"))
     }
 
     @Test fun `fiber limits are three and six grams`() {
         assertEquals(emptyList<String>(), reasons(Nutrition(fiber = 2.9)))
-        assertEquals(listOf("Source of fiber"), reasons(Nutrition(fiber = 3.0)))
-        assertEquals(listOf("High in fiber"), reasons(Nutrition(fiber = 6.0)))
+        assertEquals(listOf("Source of fibre"), reasons(Nutrition(fiber = 3.0)))
+        assertEquals(listOf("High in fibre"), reasons(Nutrition(fiber = 6.0)))
     }
 
     @Test fun `protein limits for food and for drinks`() {
@@ -89,7 +91,7 @@ class ProductRaterTest {
     }
 
     @Test fun `tortilla chips are not a source of protein`() =
-        assertEquals(listOf("Low in sugar", "Source of fiber"), reasons(Nutrition(sugars = 0.0, salt = 1.0, saturatedFat = 3.6, fiber = 3.6, protein = 7.1)))
+        assertEquals(listOf("Low in sugar", "Source of fibre"), reasons(Nutrition(sugars = 0.0, salt = 1.0, saturatedFat = 3.6, fiber = 3.6, protein = 7.1)))
 
     @Test fun `candy with a little protein is not praised for it`() =
         assertEquals(
@@ -100,7 +102,7 @@ class ProductRaterTest {
     @Test fun `bad reasons come first, the furthest over its limit leading`() {
         val rating = health(facts(nutrition = Nutrition(sugars = 25.0, salt = 6.0, saturatedFat = 0.5, fiber = 8.0, protein = 13.0)))
         assertEquals(
-            listOf("High in salt", "High in sugar", "High in fiber", "Low in saturated fat", "Source of protein"),
+            listOf("High in salt", "High in sugar", "High in fibre", "Low in saturated fat", "Source of protein"),
             rating.reasons.map { it.text },
         )
         assertEquals(listOf(Leaning.BAD, Leaning.BAD, Leaning.GOOD, Leaning.GOOD, Leaning.GOOD), rating.reasons.map { it.leaning })
@@ -214,7 +216,7 @@ class ProductRaterTest {
     }
 
     @Test fun `no factory-only ingredient means it can't be rated, not that it is fine`() {
-        for (text in listOf(null, "", "oats", "tomatoes, salt, citric acid", "no artificial flavors, no high fructose corn syrup, non-hydrogenated palm oil", "corn syrup, lecithin, pectin, natural flavor")) {
+        for (text in listOf(null, "", "oats", "tomatoes, salt, citric acid", "no artificial flavors, no high fructose corn syrup, non-hydrogenated palm oil", "corn syrup, pectin, baking soda, annatto")) {
             val rating = artificial(facts(text = text))
             assertNull("$text", rating.level)
             assertFalse("$text", rating.estimated)
@@ -249,7 +251,7 @@ class ProductRaterTest {
         val rating = artificial(facts(text = "sucre, sans aspartame", language = "fr"))
         assertNull(rating.level)
         assertEquals(emptyList<Additive>(), rating.additives)
-        assertEquals("aspartame", artificial(facts(text = "sugar, aspartame", language = null)).additives.single().name)
+        assertEquals("aspartame (E951)", artificial(facts(text = "sugar, aspartame", language = null)).additives.single().name)
     }
 
     @Test(timeout = 20_000) fun `endless junk text neither crashes nor hangs`() {
@@ -262,18 +264,18 @@ class ProductRaterTest {
 
     @Test fun `tags and ingredient names are joined without repeats`() {
         val rating = artificial(facts(nova = 4, additives = setOf("en:e322", "en:e322i", "en:e330", "en:e415"), text = "sugar, soy lecithin, Red 40, xanthan gum"))
-        assertEquals(listOf("Red 40", "lecithin", "xanthan gum", "citric acid"), rating.additives.map { it.name })
+        assertEquals(listOf("Allura Red (E129)", "lecithin (E322)", "xanthan gum (E415)", "citric acid (E330)"), rating.additives.map { it.name })
         assertEquals(1, rating.artificialCount)
     }
 
     @Test fun `a general tag gives way to the specific one`() {
-        assertEquals(listOf("sodium carbonate"), artificial(facts(additives = setOf("en:e500", "en:e500i"))).additives.map { it.name })
-        assertEquals(listOf("DATEM"), artificial(facts(additives = setOf("en:e472", "en:e472e"))).additives.map { it.name })
-        assertEquals(listOf("sodium acid pyrophosphate"), artificial(facts(additives = setOf("en:e450"), text = "sodium acid pyrophosphate")).additives.map { it.name })
+        assertEquals(listOf("sodium carbonate (E500)"), artificial(facts(additives = setOf("en:e500", "en:e500i"))).additives.map { it.name })
+        assertEquals(listOf("DATEM (E472e)"), artificial(facts(additives = setOf("en:e472", "en:e472e"))).additives.map { it.name })
+        assertEquals(listOf("disodium diphosphate (E450)"), artificial(facts(additives = setOf("en:e450"), text = "sodium acid pyrophosphate")).additives.map { it.name })
     }
 
     @Test fun `additives are listed even when the level is unknown`() =
-        assertEquals(listOf("potassium sorbate", "citric acid"), artificial(facts(additives = setOf("en:e330", "en:e202"))).additives.map { it.name })
+        assertEquals(listOf("potassium sorbate (E202)", "citric acid (E330)"), artificial(facts(additives = setOf("en:e330", "en:e202"))).additives.map { it.name })
 
     @Test fun `an unknown number stays on the list`() =
         assertEquals(listOf("E9999"), artificial(facts(additives = setOf("en:e9999", "en:nonsense"))).additives.map { it.name })
