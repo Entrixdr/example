@@ -30,9 +30,28 @@ class ProductSearch(seen: EverSeen) {
         val spans = spans(wanted)
         val sections = Drawing(map)
         val hits = ranked(wanted, spans, isWithSlips = false).ifEmpty { ranked(wanted, spans, isWithSlips = true) }.ifEmpty { cutOff(wanted) }
-        val found = hits.take(MOST_ANSWERS).map { answer(it, sections, nowMillis) }
+        val found = hits.take(MOST_ANSWERS).map { answer(it.product, it.isOnlyClose, sections, nowMillis) }
         val guesses = if (hits.all { it.isOnlyClose }) Guesses(wanted, spans, sections).best() else emptyList()
         return Answers(found, guesses)
+    }
+
+    /** True when nothing was ever seen in the shop. */
+    val isEmpty: Boolean get() = products.isEmpty()
+
+    /** How many products were seen in each aisle, by its id. An aisle without any is not in it. */
+    val productsIn: Map<Long, Int> = shelves.places.flatten().mapNotNull { it.aisle?.id }.groupingBy { it }.eachCount()
+
+    /** What there is to say now about the product that was read as [itemKey]. Null when it was never seen, or was taken out. */
+    @Synchronized
+    fun about(itemKey: String, map: StoreMap, nowMillis: Long): Found? =
+        products.indices.firstOrNull { p -> products[p].readings.any { it.key == itemKey } }?.let { answer(it, isOnlyClose = false, Drawing(map), nowMillis) }
+
+    /** Everything seen in an aisle, by name, whether it was seen elsewhere since or not. */
+    @Synchronized
+    fun inAisle(aisleId: Long, map: StoreMap, nowMillis: Long): List<Found> {
+        val sections = Drawing(map)
+        return products.indices.filter { p -> shelves.places[p].any { it.aisle?.id == aisleId } }
+            .map { answer(it, isOnlyClose = false, sections, nowMillis) }.sortedBy { it.name.lowercase() }
     }
 
     /** Words of the query that mean one thing, and how surely each product is meant by them. */
@@ -166,15 +185,15 @@ class ProductSearch(seen: EverSeen) {
     private fun sizeAgrees(wanted: Reading, product: ProductNames.Product): Int =
         product.readings.maxOf { reading -> (if (wanted.size != null && wanted.size == reading.size) 1 else 0) + wanted.numbers.count { it in reading.numbers } }
 
-    private fun answer(hit: Hit, sections: Drawing, nowMillis: Long): Found {
-        val product = products[hit.product]
-        val places = shelves.places[hit.product].map { place ->
+    private fun answer(p: Int, isOnlyClose: Boolean, sections: Drawing, nowMillis: Long): Found {
+        val product = products[p]
+        val places = shelves.places[p].map { place ->
             SeenPlace(
-                place.aisle, sections.of(hit.product, place), shelves.namesBeside(hit.product, place), place.lastSeenAtMillis,
-                shelves.mayHaveMoved(hit.product, place, nowMillis),
+                place.aisle, sections.of(p, place), shelves.namesBeside(p, place), place.lastSeenAtMillis,
+                shelves.mayHaveMoved(p, place, nowMillis),
             )
         }
-        return Found(product.key, product.name, places[0], places.drop(1), product.readings.mapTo(LinkedHashSet()) { it.key }, hit.isOnlyClose)
+        return Found(product.key, product.name, places[0], places.drop(1), product.readings.mapTo(LinkedHashSet()) { it.key }, isOnlyClose)
     }
 
     /** Finds products on the drawing, which has each of them once and leaves out what was not seen for long. */

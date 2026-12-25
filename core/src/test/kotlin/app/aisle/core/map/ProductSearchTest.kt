@@ -231,6 +231,30 @@ class ProductSearchTest {
         assertEquals(Answers(emptyList(), emptyList()), empty.ask("milk"))
         assertEquals("a shop without aisles has guesses too", null, Shop(trip(1) { shelf("Caster Sugar 500g", "Plain Flour") }).ask("icing sugar").guesses.single().aisle)
     }
+
+    @Test fun `one product can be looked up again by any of its spellings`() {
+        val shop = Shop(
+            trip(9) { inAisle(five) { shelf("Avonmore Custard", "Trifle") } }, trip(5) { inAisle(five) { shelf("Avonmore Custard", "Trifle") } },
+            trip(1) { inAisle(four) { shelf("Avonmre Custard", "Jelly") } },
+        )
+        val asked = shop.ask("avonmore custard").found.single()
+        for (key in asked.itemKeys) assertEquals(key, asked, shop.search.about(key, shop.map, NOW))
+        assertNull(shop.search.about("mustard", shop.map, NOW))
+    }
+
+    @Test fun `what is in an aisle is everything seen there, by name`() {
+        val shop = Shop(
+            trip(8) { inAisle(four) { shelf("Heinz Ketchup", "Mustard", "Brown Sauce") } },
+            trip(1) { inAisle(five) { shelf("Heinz Ketchup", "burger Buns") }; shelf("Jam") },
+        )
+        assertEquals(listOf("Brown Sauce", "Heinz Ketchup", "Mustard"), shop.search.inAisle(four.id, shop.map, NOW).map { it.name })
+        assertEquals(listOf("burger Buns", "Heinz Ketchup"), shop.search.inAisle(five.id, shop.map, NOW).map { it.name })
+        assertEquals("both places are given", listOf(five, four), shop.search.inAisle(four.id, shop.map, NOW)[1].let { listOf(it.place) + it.otherPlaces }.map { it.aisle })
+        assertEquals(mapOf(four.id to 3, five.id to 2), shop.search.productsIn)
+        assertEquals(emptyList<Found>(), shop.search.inAisle(three.id, shop.map, NOW))
+        assertFalse(shop.search.isEmpty)
+        assertTrue(Shop().search.isEmpty)
+    }
 }
 
 /** As the app adds it up. */
