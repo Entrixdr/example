@@ -26,8 +26,8 @@ internal data class PlanBounds(val left: Double, val bottom: Double, val right: 
     }
 }
 
-/** Room around the outermost blocks for their names, in pixels. */
-internal data class PlanMargins(val side: Float, val top: Float, val bottom: Float)
+/** Room around the outermost blocks for their names, in pixels. Names keep out of the lowest [door], where the door is drawn. */
+internal data class PlanMargins(val side: Float, val top: Float, val bottom: Float, val door: Float = 0f)
 
 /**
  * Which part of the plan is on screen. With [zoom] 1 it is all of it, and it never gets smaller than that, so the plan
@@ -71,7 +71,7 @@ internal class PlanCamera(private val bounds: PlanBounds, private val margins: P
             val x = ((bounds.left + bounds.right) / 2).toFloat()
             val y = -((bounds.bottom + bounds.top) / 2).toFloat()
             val middle = (margins.top + screen.height - margins.bottom) / 2
-            return Rect(x - screen.width / 2f / fitted, y - middle / fitted, x + screen.width / 2f / fitted, y + (screen.height - middle) / fitted)
+            return Rect(x - screen.width / 2f / fitted, y - middle / fitted, x + screen.width / 2f / fitted, y + (screen.height - margins.door - middle) / fitted)
         }
 
     fun pinch(at: Offset, pan: Offset, by: Float) {

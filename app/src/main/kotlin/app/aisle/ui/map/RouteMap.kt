@@ -159,7 +159,7 @@ internal fun routeColours(): RouteColours {
 
 /** The shop as one line from the door past every section, like a line on a tube map. */
 @Composable
-internal fun RouteMap(ready: MapState.Ready, geometry: RouteGeometry, shown: String?, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun RouteMap(ready: MapState.Ready, geometry: RouteGeometry, shown: Set<String>, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val colours = routeColours()
     val stops = ready.stops
     val here = ready.here
@@ -167,7 +167,7 @@ internal fun RouteMap(ready: MapState.Ready, geometry: RouteGeometry, shown: Str
     val tagColour = MaterialTheme.colorScheme.inverseSurface
     Layout(
         contents = listOf(
-            { for (stop in stops) key(stop.id) { StopCell(stop, stops.size, isHere = stop == here, isShown = stop.id == shown) { onOpen(stop.id) } } },
+            { for (stop in stops) key(stop.id) { StopCell(stop, stops.size, isHere = stop == here, isShown = stop.id in shown) { onOpen(stop.id) } } },
             { if (here != null) HereTag() },
             { DoorTag(ready.map.tripsUsed) },
         ),
@@ -241,6 +241,17 @@ private fun StopCell(stop: Stop, of: Int, isHere: Boolean, isShown: Boolean, onO
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
+        stop.section.aisle?.let {
+            Text(
+                it.name,
+                Modifier.padding(top = 2.dp).background(scheme.surfaceContainerHighest, MaterialTheme.shapes.extraSmall).padding(horizontal = 6.dp, vertical = 1.dp),
+                style = StopItems,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         if (isWanted) {
             // With large letters the number in the mark has to do, or the names would not fit.
             if (LocalDensity.current.fontScale < 1.3f) {

@@ -54,6 +54,8 @@ class MapScreenTest {
         override fun toShelf() { opened += "shelf" }
         override fun toCheck(barcode: String?) = Unit
         override fun toMap() = Unit
+        override fun toAddShelves() { opened += "add shelves" }
+        override fun toAisles() { opened += "aisles" }
         override fun toReceipt() = Unit
         override fun toDiet() = Unit
         override fun toSettings() = Unit
