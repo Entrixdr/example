@@ -213,6 +213,13 @@ class CheckScreenshots {
         shootWith("label_camera", "Fill the frame")
     }
 
+    @Test fun `label being read`() {
+        compose.mainClock.autoAdvance = false
+        show(CheckView.Label("Wheaten bread", isReading = true))
+        compose.mainClock.advanceTimeBy(1_000)
+        shootWith("label_reading", "Reading the label")
+    }
+
     @Config(qualifiers = SMALL_PHONE)
     @LargeText
     @Test fun `label camera with a problem, small phone, large letters`() {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -145,6 +146,9 @@ internal fun LabelView(view: CheckView.Label, camera: CheckCamera, notices: Snac
                 camera, LabelGuide,
                 hint = if (camera.hasFailed) "The camera could not be opened. Read the ingredients on the packet yourself." else "Fill the frame with the ingredients list",
             )
+        }
+        if (view.isReading) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).background(Shade, CircleShape).padding(16.dp).size(56.dp), color = OnShade)
         }
         CompositionLocalProvider(LocalContentColor provides OnShade) {
             BackButton(actions.back, Modifier.padding(4.dp).background(Shade, CircleShape))

@@ -5,6 +5,7 @@ import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -380,11 +382,15 @@ class CheckContentTest {
         assertEquals(listOf("read", "back"), heard)
         state = CheckState(CheckView.Label(null, isReading = true))
         compose.onNodeWithText("Reading the label").assertIsNotEnabled()
+        compose.onNode(turningCircle).assertIsDisplayed()
         state = CheckState(CheckView.Label("Digestives"))
+        compose.onNode(turningCircle).assertDoesNotExist()
         compose.onNodeWithText("Ingredients of Digestives").assertIsDisplayed()
         state = CheckState(CheckView.Label("Digestives", problem = LabelProblem.NO_LIST))
         compose.onNodeWithText("No ingredients list found.", substring = true).assertIsDisplayed()
     }
+
+    private val turningCircle = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
     private fun comparison(by: RankBy = RankBy.HEALTHIEST) = CheckView.Compare(
         by, listOf(ComparedProduct(1, rated(porridge))), listOf(ComparedProduct(2, rated(bare))),
