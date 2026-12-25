@@ -1,9 +1,11 @@
 package app.aisle.ui.list
 
 import android.app.Application
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -17,6 +19,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -29,9 +33,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.ui.list.Samples.ready
@@ -53,9 +59,9 @@ class ListContentTest {
     private var draft by mutableStateOf("")
     private val heard = mutableListOf<String>()
 
-    private fun show(state: ListState) {
+    private fun show(state: ListState, modifier: Modifier = Modifier) {
         this.state = state
-        compose.setContent { AisleTheme(dark = false) { ListContent(this.state, draft, actions) } }
+        compose.setContent { AisleTheme(dark = false) { ListContent(this.state, draft, actions, modifier) } }
     }
 
     private val actions = ListActions(
@@ -204,6 +210,52 @@ class ListContentTest {
         tap("Skip")
         tap("Put back")
         assertHeard("save", "save", "save", "skip", "put back 13")
+    }
+
+    /** Nothing of it is cut off by what lies around it. */
+    private fun assertWhole(what: SemanticsMatcher) = compose.onNode(what).run { assertEquals(getUnclippedBoundsInRoot(), getBoundsInRoot()) }
+
+    private val padKeys = (0..9).map { hasText("$it") } + hasText("Skip") + hasText("Put back") + hasContentDescription("Delete a digit")
+
+    /** Between the status bar and the app's own bottom bar. */
+    private fun assertPadIsInView(statusBar: Dp) {
+        show(ready().withPad(Samples.item(13, "Veda", 175, remembered = true, picked = true)), Modifier.padding(top = statusBar, bottom = 80.dp))
+        for (key in padKeys + hasText("Offer") + hasText("Still £1.75")) assertWhole(key and hasClickAction())
+        for (key in listOf("7", "9", "0")) tap(key)
+        assertWhole(hasContentDescription("£7.90"))
+        tap("Offer")
+        for (key in listOf("8", "0", "0")) tap(key)
+        for (key in padKeys + hasText("One price") + hasText("Save 2 for £8.00") + hasContentDescription("One more")) assertWhole(key and hasClickAction())
+        assertWhole(hasContentDescription("£8.00"))
+        tap("Save 2 for £8.00")
+        assertHeard("save")
+    }
+
+    @Test
+    @Config(qualifiers = ON_ITS_SIDE)
+    fun `on its side the whole price pad is in view, and a row of the list`() {
+        assertPadIsInView(statusBar = 24.dp)
+        assertWhole(hasText("Bananas") and hasClickAction())
+        for (key in padKeys) compose.onNode(key and hasClickAction()).assertHeightIsAtLeast(48.dp)
+    }
+
+    /** 360 by 640, less the status bar and the buttons at the side, which Android does not count in before 15. */
+    @Test
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    fun `on a small phone on its side the whole price pad is in view`() = assertPadIsInView(statusBar = 0.dp)
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land-xhdpi")
+    fun `on the smallest phone on its side the whole price pad is in view`() = assertPadIsInView(statusBar = 24.dp)
+
+    @Test
+    @Config(qualifiers = "w411dp-h400dp-420dpi")
+    fun `in half a screen the price and Save stay in view while the keys scroll`() {
+        show(ready().withPad(Samples.item(13, "Veda", 175, remembered = true, picked = true)), Modifier.padding(bottom = 80.dp))
+        compose.onNode(hasText("0") and hasClickAction()).performScrollTo().assertIsDisplayed()
+        for (key in listOf("9", "0")) compose.onNode(hasText(key) and hasClickAction()).performScrollTo().performClick()
+        assertWhole(hasContentDescription("£0.90"))
+        for (button in listOf("Save £0.90", "Skip")) assertWhole(hasText(button) and hasClickAction())
     }
 
     @Test

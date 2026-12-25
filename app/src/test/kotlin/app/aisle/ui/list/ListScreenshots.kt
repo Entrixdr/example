@@ -1,20 +1,23 @@
 package app.aisle.ui.list
 
 import android.app.Application
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.core.MultiBuy
 import app.aisle.data.Store
@@ -35,8 +38,8 @@ class ListScreenshots {
     @get:Rule(order = 0) val largeText = LargeTextRule()
     @get:Rule(order = 1) val compose = createComposeRule()
 
-    private fun show(state: ListState, dark: Boolean = false, draft: String = "") = compose.setContent {
-        AisleTheme(dark) { Surface(color = MaterialTheme.colorScheme.background) { ListContent(state, draft, ListActions()) } }
+    private fun show(state: ListState, dark: Boolean = false, draft: String = "", modifier: Modifier = Modifier) = compose.setContent {
+        AisleTheme(dark) { Surface(color = MaterialTheme.colorScheme.background) { ListContent(state, draft, ListActions(), modifier) } }
     }
 
     private fun shootWith(name: String, text: String) {
@@ -165,6 +168,26 @@ class ListScreenshots {
     @Test fun `price pad with an offer, small phone, large letters`() {
         show(longNames.withPad(item(10, "Fabric conditioner, unscented", 12_450, MULTI, MultiBuy(3, 12_500), picked = true)))
         shootWith("list_pad_offer_large", "Fabric")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @Test fun `price pad on its side`() {
+        show(ready().withPad(remembered) { it.digit(7).digit(9).digit(0) }, modifier = BetweenBars)
+        shootWith("list_pad_side", "Save £7.90")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @LargeText
+    @Test fun `price pad with an offer on its side, large letters, dark`() {
+        show(longNames.withPad(item(10, "Fabric conditioner, unscented", 12_450, MULTI, MultiBuy(3, 12_500), picked = true)), dark = true, modifier = BetweenBars)
+        shootWith("list_pad_side_large_dark", "Save 3 for £125.00")
+    }
+
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    @LargeText
+    @Test fun `price pad on its side, small phone, large letters`() {
+        show(ready().withPad(item(12, "Potato bread", 120, quantity = 2, remembered = true, picked = true)), modifier = Modifier.padding(bottom = 80.dp))
+        shootWith("list_pad_side_small_large", "Still £1.20")
     }
 
     @Test fun `deleted`() {

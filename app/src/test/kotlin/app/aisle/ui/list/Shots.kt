@@ -1,5 +1,8 @@
 package app.aisle.ui.list
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
@@ -13,6 +16,11 @@ internal const val PHONE = "w411dp-h891dp-420dpi"
 
 /** The narrowest phone that has to work. Together with [LargeText] the hardest screen to fit on. */
 internal const val SMALL_PHONE = "w320dp-h640dp-xhdpi"
+
+internal const val ON_ITS_SIDE = "w891dp-h411dp-land-420dpi"
+
+/** What the status bar and the app's own bottom bar take off a screen. */
+internal val BetweenBars = Modifier.padding(top = 24.dp, bottom = 80.dp)
 
 /** Runs the test with the letters a person with poor sight would choose. */
 @Target(AnnotationTarget.FUNCTION)
