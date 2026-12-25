@@ -231,6 +231,7 @@ class CheckViewModelTest {
             ProductResult.NotFound to Trouble.NOT_LISTED,
             ProductResult.PackedInShop to Trouble.PACKED_IN_SHOP,
             ProductResult.Failed(FailReason.OFFLINE) to Trouble.NO_SIGNAL,
+            ProductResult.Failed(FailReason.NO_ROOM) to Trouble.NO_ROOM,
             ProductResult.Failed(FailReason.BUSY) to Trouble.BUSY,
             ProductResult.Failed(FailReason.SERVER) to Trouble.SERVER,
         )

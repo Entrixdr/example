@@ -228,7 +228,7 @@ class CheckScreenshots {
 
     @Test fun `compare nothing`() {
         show(CheckView.Compare(RankBy.HEALTHIEST, emptyList(), emptyList(), emptyList(), emptyList()))
-        shootWith("compare_empty", "Nothing checked on this trip yet")
+        shootWith("compare_empty", "Nothing to compare")
     }
 
     @Test fun `compare by how artificial, dark`() {

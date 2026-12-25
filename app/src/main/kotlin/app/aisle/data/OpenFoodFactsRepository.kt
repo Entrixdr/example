@@ -23,9 +23,17 @@ internal class OpenFoodFactsRepository(
         if (readings.any { it.isPrintedInShop }) return ProductResult.PackedInShop
         val cached = readings.firstNotNullOfOrNull { stored(it.cacheKey) }
         if (cached != null && cached.isFresh()) return cached.toResult()
-        readings.firstNotNullOfOrNull { shipped(it.cacheKey) }?.let {
-            return ProductResult.Found(it, BuiltInProducts.AS_OF_MILLIS, fromCache = true)
-        }
+        var hasRoom = true
+        readings.firstNotNullOfOrNull { reading ->
+            unlessItFails {
+                try {
+                    builtIn.find(reading.cacheKey)
+                } catch (e: IOException) {
+                    hasRoom = false
+                    throw e
+                }
+            }
+        }?.let { return ProductResult.Found(it, BuiltInProducts.AS_OF_MILLIS, fromCache = true) }
         for (reading in readings.sortedByDescending { it.cacheKey == cached?.barcode }) {
             when (val fetched = client.product(reading.code)) {
                 is Fetched.Ok -> {
@@ -34,7 +42,8 @@ internal class OpenFoodFactsRepository(
                     return ProductResult.Found(fetched.facts, now, fromCache = false)
                 }
                 Fetched.Missing -> unlessItFails { dao.delete(reading.cacheKey) }
-                is Fetched.Failed -> return cached?.toResult() ?: ProductResult.Failed(fetched.reason)
+                is Fetched.Failed -> return cached?.toResult()
+                    ?: ProductResult.Failed(if (hasRoom || fetched.reason != FailReason.OFFLINE) fetched.reason else FailReason.NO_ROOM)
             }
         }
         return ProductResult.NotFound

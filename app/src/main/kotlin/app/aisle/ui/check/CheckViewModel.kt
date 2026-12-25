@@ -499,6 +499,7 @@ private fun ProductResult.trouble(): Trouble = when (this) {
     ProductResult.PackedInShop -> Trouble.PACKED_IN_SHOP
     is ProductResult.Failed -> when (reason) {
         FailReason.OFFLINE -> Trouble.NO_SIGNAL
+        FailReason.NO_ROOM -> Trouble.NO_ROOM
         FailReason.BUSY -> Trouble.BUSY
         FailReason.SERVER -> Trouble.SERVER
     }

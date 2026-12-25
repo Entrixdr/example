@@ -32,8 +32,9 @@ UK allergens, UK price tags and receipts, £ and €.
 
 About 95,000 UK and Irish products are built in, and text and barcodes are read on the phone. So the app works without signal.
 
-- **Goes over the internet:** the barcode of a product that is not built in, unless it was found in the last 30 days. It is
-  sent to [Open Food Facts](https://world.openfoodfacts.org), at most 15 times a minute. Nothing about you goes with it.
+- **Goes over the internet:** the barcode of a product that is not built in, or that could not be unpacked for lack of space,
+  unless it was found in the last 30 days. It is sent to [Open Food Facts](https://world.openfoodfacts.org), at most 15 times a
+  minute. Nothing about you goes with it.
 - **Stays on the phone:** your list, prices, diet, trips, maps and steps. Pictures are read and then dropped, never saved
   or sent. There are no accounts, no adverts and no usage reports. The app never asks for your location.
 
@@ -45,7 +46,8 @@ About 95,000 UK and Irish products are built in, and text and barcodes are read 
 - Handwritten tags, glare and small print often do not read. You can always type the price.
 - The map is a sketch, not a floor plan. Its shape appears only when separate trips agree with each other. So far it has only been tested
   with simulated walks.
-- The built-in products need about 60 MB of free space. On a phone with less, every barcode you check is looked up over the internet.
+- The built-in products need about 60 MB of free space. On a phone with less, every barcode you check is
+  looked up over the internet, unless it was found in the last 30 days.
 - There is no backup. If you uninstall the app, your data is gone.
 
 ## Build

@@ -49,7 +49,7 @@ internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, ac
             item {
                 PageTitle(
                     "Compare", actions.back,
-                    if (view.size == 0) "Nothing checked on this trip yet" else "Checked on this trip",
+                    if (view.size == 0) "Nothing to compare" else "Checked on this trip",
                 )
             }
             item { Spacer(Modifier.height(8.dp)) }

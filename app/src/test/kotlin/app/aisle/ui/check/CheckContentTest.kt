@@ -335,6 +335,16 @@ class CheckContentTest {
     }
 
     @Test
+    fun `without room for the product list it says how much is needed, not only that there is no signal`() {
+        show(CheckView.NoResult("5000168198491", Trouble.NO_ROOM))
+        compose.onNode(isHeading() and hasText("Not enough space")).assertIsDisplayed()
+        compose.onNodeWithText("Aisle needs about 60 MB of free space", substring = true).assertIsDisplayed()
+        tap("Photograph the ingredients")
+        tap("Try again")
+        assertEquals(listOf("photograph", "again"), heard)
+    }
+
+    @Test
     fun `a full phone offers another try and no photo, which could not be kept either`() {
         show(CheckView.NoResult("5000168198491", Trouble.PHONE_FULL))
         assertEquals(0, compose.onAllNodesWithText("Photograph", substring = true).fetchSemanticsNodes().size)
@@ -383,9 +393,9 @@ class CheckContentTest {
     }
 
     @Test
-    fun `an emptied compare list leads back to the camera`() {
+    fun `an emptied compare list leads back to the camera without saying that nothing was checked`() {
         show(CheckView.Compare(RankBy.HEALTHIEST, emptyList(), emptyList(), emptyList(), emptyList()))
-        compose.onNodeWithText("Nothing checked on this trip yet").assertIsDisplayed()
+        compose.onNodeWithText("Nothing to compare").assertIsDisplayed()
         tap("Scan a product")
         assertEquals(listOf("scan"), heard)
     }
