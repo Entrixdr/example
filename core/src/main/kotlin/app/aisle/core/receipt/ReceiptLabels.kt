@@ -47,12 +47,33 @@ internal fun offerPrice(text: String): Long? = COUNTED_OFFER.find(text.uppercase
     m.groupValues[1].toLong() * 100 + (m.groupValues[2].toLongOrNull() ?: 0)
 }
 
-private val SHARED_OFFER = Regex("MULTI-?\\s?(SAVE|BUY)|MEAL\\s?DEAL|\\bOFFER|\\bBUNDLE|MIX\\s?(&|AND|N)\\s?MATCH|\\b(ANY\\s)?\\d{1,2}\\sFOR\\b|\\bANY\\s\\d")
+/** "T0TAL": a nought between letters is an O. */
+private fun plain(text: String) = text.uppercase().replace(NOUGHT_IN_WORD, "O")
+private val NOUGHT_IN_WORD = Regex("(?<=[A-Z])0(?=[A-Z])")
 
-/** An offer earned by several items together, so no one item can be said to have cost less. */
-internal fun isSharedOffer(text: String): Boolean = SHARED_OFFER.containsMatchIn(text.uppercase())
+private val SHARED_OFFER = Regex(
+    "MULTI-?\\s?(SAVE|BUY)|MEAL\\s?DEAL|\\bOFFER|\\bBUNDLE|MIX\\s?(&|AND|N)\\s?MATCH|\\b(ANY\\s)?\\d{1,2}\\sFOR\\b|\\bANY\\s\\d|" +
+        "\\bBUY\\s(\\d|ONE|TWO|ANY)\\b|\\bBOGOF\\b|\\bCHEAPEST\\b|\\b(2ND|SECOND)\\b|\\bREFUND\\b",
+)
 
-internal fun kindOf(text: String): RowKind {
+/** An offer earned by several items together or a refund, so no one item can be said to have cost less. */
+internal fun isSharedOffer(text: String): Boolean = SHARED_OFFER.containsMatchIn(plain(text))
+
+private const val SAVINGS_SUMMED = "\\b(TOTAL (\\w+ )?|YOU |YOUR )(SAVED|SAVINGS?|DISCOUNTS?)\\b"
+private val WHOLE_SHOP = Regex(
+    "\\b(SHOP|SHOPPING|BASKET|SPEND)\\b|\\bVOUCHER|\\b(STAFF|COLLEAGUE|STUDENT|POINTS)\\b|$SAVINGS_SUMMED|" +
+        "(?<![\\d.,])[£$€]?\\s?\\d+(?:[.,]\\d{2})?\\s?OFF\\s?[£$€]?\\s?\\d",
+)
+
+/** Money off everything that was bought. */
+internal fun isForWholeShop(text: String): Boolean = WHOLE_SHOP.containsMatchIn(plain(text))
+
+private val SUM_OF_SAVINGS = Regex(SAVINGS_SUMMED)
+
+internal fun isSumOfSavings(text: String): Boolean = SUM_OF_SAVINGS.containsMatchIn(plain(text))
+
+/** [cents] is what the row takes off or adds, null when that was not read. */
+internal fun kindOf(text: String, cents: Long? = null): RowKind {
     val words = text.uppercase().split(' ').filter { w -> w.any { it.isLetter() } }.map { w ->
         w.map { DIGIT_TO_LETTER[it] ?: it }.filter { it.isLetter() }.joinToString("")
     }
@@ -63,7 +84,9 @@ internal fun kindOf(text: String): RowKind {
         VAT_WORD.containsMatchIn(text) || RATE_TABLE.containsMatchIn(text) -> RowKind.VAT_TABLE
         HEADING_OR_COUNT.matches(label) -> RowKind.HEADING_OR_COUNT
         REGULAR_PRICE.matches(label) -> RowKind.REGULAR_PRICE
-        words.any { w -> DISCOUNT_WORDS.any { near(w, it) } } -> RowKind.DISCOUNT
+        words.any { w -> DISCOUNT_WORDS.any { w.removeSuffix("S") == it.removeSuffix("S") } } -> RowKind.DISCOUNT
+        // "HAM SHAVINGS" and "VISCOUNT" are close too, but they cost something.
+        (cents == null || cents < 0) && words.any { w -> DISCOUNT_WORDS.any { near(w, it) } } -> RowKind.DISCOUNT
         SUBTOTALS.any { near(label, it) } -> RowKind.SUBTOTAL
         TOTAL_TAX.any { near(label, it) } -> RowKind.TOTAL_TAX
         TAX.matches(label) -> RowKind.TAX

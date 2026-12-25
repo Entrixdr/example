@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -51,9 +52,14 @@ fun CameraGate(
     fun isAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var allowed by rememberSaveable { mutableStateOf(isAllowed()) }
     var mustUseSettings by rememberSaveable { mutableStateOf(false) }
+    // Android only says that it will not ask again. That is also so before the first answer, and closing the question is none.
+    var couldAskAgain by rememberSaveable { mutableStateOf(false) }
+    var wasUnclear by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         allowed = granted
-        mustUseSettings = !granted && !activity.canAskAgain()
+        val isRefused = !granted && !activity.canAskAgain()
+        mustUseSettings = isRefused && (couldAskAgain || wasUnclear)
+        wasUnclear = isRefused
     }
     // The user may come back from the system settings with another answer.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = isAllowed() }
@@ -61,7 +67,11 @@ fun CameraGate(
     CameraNeeded(
         purpose = purpose,
         mustUseSettings = mustUseSettings,
-        onAllow = { ask.launch(Manifest.permission.CAMERA) },
+        mayNeedSettings = wasUnclear,
+        onAllow = {
+            couldAskAgain = activity.canAskAgain()
+            ask.launch(Manifest.permission.CAMERA)
+        },
         onOpenSettings = {
             try {
                 context.startActivity(
@@ -87,9 +97,11 @@ internal fun CameraNeeded(
     onOpenSettings: () -> Unit,
     withoutCamera: Pair<String, () -> Unit>?,
     modifier: Modifier = Modifier,
+    /** Nothing may have happened after "Allow camera", so there is another way beside it. */
+    mayNeedSettings: Boolean = false,
 ) {
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -107,6 +119,7 @@ internal fun CameraNeeded(
             MainButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
         } else {
             MainButton("Allow camera", onAllow, Modifier.fillMaxWidth())
+            if (mayNeedSettings) SideButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
         }
         withoutCamera?.let { (label, action) -> SideButton(label, action, Modifier.fillMaxWidth()) }
     }

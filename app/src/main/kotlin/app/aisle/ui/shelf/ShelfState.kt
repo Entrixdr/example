@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import app.aisle.core.Dimension
 import app.aisle.core.MultiBuy
 import app.aisle.core.PackSize
+import app.aisle.core.SizeUnit
 import app.aisle.core.UnitPrice
 import kotlinx.serialization.Serializable
 
@@ -75,6 +76,10 @@ data class ShelfRow(
     val offer: MultiBuy?,
     val card: CardPrice?,
     val note: RowNote,
+    /** Of an offer like "3 for 2" the 2. */
+    val paidFor: Int? = null,
+    /** A kilo or a pound when the price is for that much of something weighed at the till. */
+    val soldPer: SizeUnit? = null,
 )
 
 /** A tag with a price for card holders. */
@@ -115,6 +120,11 @@ data class Choice(
     val isDoubtful: Boolean,
     val offerQuantity: Int? = null,
     val offerCents: Long? = null,
+    /** "3 for 2" has 2 here: the offer costs that many times the price for one. */
+    val paidFor: Int? = null,
+    /** What the tag asks for a kilo or a pound of something weighed at the till. */
+    val soldPer: SizeUnit? = null,
+    val soldPerCents: Long? = null,
     val isEditingName: Boolean = false,
     val isEditingPrice: Boolean = false,
     /** The user said it is not [target]. */
@@ -126,7 +136,10 @@ data class Choice(
     @kotlinx.serialization.Transient val hasShop: Boolean = true,
     @kotlinx.serialization.Transient val isSaving: Boolean = false,
 ) {
-    val offer: MultiBuy? get() = offerQuantity?.let { q -> offerCents?.let { MultiBuy(q, it) } }
+    val offer: MultiBuy? get() = offerQuantity?.let { q ->
+        val cents = if (paidFor == null) offerCents else parsePrice(price)?.let { paidFor * it }
+        cents?.let { MultiBuy(q, it) }
+    }
 
     /** What gets ticked off. Null when it goes in as a new item or the user has to pick. */
     val target: ListOption? get() = matches.same.takeUnless { isAnother }
@@ -143,7 +156,7 @@ data class ListMatches(
     val others: List<ListOption> = emptyList(),
 )
 
-enum class AddedWhere { TROLLEY, LIST, PRICE_ON_LIST, TAKEN_BACK }
+enum class AddedWhere { TROLLEY, LIST, PRICE_ON_LIST, OFFER_ON_LIST, TAKEN_BACK }
 
 @Immutable
 data class Added(

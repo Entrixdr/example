@@ -190,4 +190,29 @@ class ListedProductTest {
         }
         assertTrue("cut off at the edge", Sheet().text("£2.50", 10, 300, 60).read().none { it.isBare })
     }
+
+    // Weighed at the till
+
+    @Test fun `a listed kilo makes it a pack, unless the label calls it loose`() {
+        fun perKilo(name: String) = tag(name, cents = 69, printed = UnitPrice(69.0, SizeUnit.KG)).copy(soldPer = SizeUnit.KG)
+        val carrots = ListedProduct("Carrots", PackSize(1.0, SizeUnit.KG))
+        assertNull(perKilo("CARROTS").with(carrots).soldPer)
+        assertEquals(PackSize(1.0, SizeUnit.KG), perKilo("CARROTS").with(carrots).size)
+        assertEquals(SizeUnit.KG, perKilo("CARROTS LOOSE").with(carrots).soldPer)
+        assertEquals(SizeUnit.KG, perKilo("CARROTS").with(ListedProduct("Carrots", null)).soldPer)
+    }
+
+    @Test fun `a price per kilo is not divided by the weight of a listed bag`() {
+        val loose = tag("ROOSTER POTATOES", cents = 110, printed = UnitPrice(110.0, SizeUnit.KG)).copy(soldPer = SizeUnit.KG)
+        val named = loose.with(ListedProduct("Rooster Potatoes", PackSize(2.5, SizeUnit.KG)))
+        assertEquals(SizeUnit.KG, named.soldPer)
+        assertEquals(11.0, ShelfComparer.rank(listOf(named), false).ranked.single().unitPrice!!.cents, 1e-9)
+        val largePrint = loose.copy(size = PackSize(1.0, SizeUnit.KG)).with(ListedProduct("Rooster Potatoes", PackSize(2.5, SizeUnit.KG)))
+        assertEquals(SizeUnit.KG, largePrint.soldPer)
+    }
+
+    @Test fun `three for two stays with a tag named by its barcode`() {
+        val named = tag("", cents = 200, offer = MultiBuy(3, 400)).copy(paidFor = 2).with(jam)
+        assertEquals(MultiBuy(3, 400) to 2, named.multiBuy to named.paidFor)
+    }
 }

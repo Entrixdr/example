@@ -162,4 +162,12 @@ class SizeParserTest {
         assertEquals(UnitPrice(199.0, SizeUnit.KG), SizeParser.parseUnitPrice("£1.99/kg"))
         assertEquals(UnitPrice(72.1, SizeUnit.ML, 100.0), SizeParser.parseUnitPrice("(72.1p/100ml)"))
     }
+
+    @Test fun `three in one is no count`() {
+        size("Persil 3 in 1 Capsules 15 Washes", 15.0, COUNT)
+        size("Bold 3 in 1 Pods 40 Washes", 40.0, COUNT)
+        size("Finish All in 1 Tablets 42 Tablets", 42.0, COUNT)
+        size("Peaches in 410g juice", 410.0, G)
+        noSize("Finish All in 1 Tablets", "Persil 3 in 1 Capsules")
+    }
 }

@@ -39,8 +39,10 @@ internal class ControllerNav(private val controller: NavController) : AisleNav {
     override fun toReceipt() = open(ReceiptRoute)
     override fun toDiet() = open(DietRoute)
     override fun toSettings() = open(SettingsRoute)
+
+    /** A second tap while the screen is still leaving must not close the one below it, or nothing is left to show. */
     override fun back() {
-        controller.popBackStack()
+        if (controller.previousBackStackEntry != null) controller.popBackStack()
     }
 
     private fun open(route: Any) = controller.navigate(route) { launchSingleTop = true }

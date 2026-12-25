@@ -25,6 +25,8 @@ object ReceiptParser {
     fun merge(parts: List<Receipt>): Receipt = mergeParts(parts)
 }
 
+private fun kindOf(row: PrintedRow) = kindOf(row.text, row.price?.cents)
+
 private class Item(val name: String, val code: String?, val gross: Long, var doubtful: Boolean) {
     var quantity = 1
     var weight: String? = null
@@ -43,7 +45,8 @@ private sealed interface Entry {
     class Sold(val item: Item) : Entry
     /** A name whose price was not read, or a price whose name was not. What follows may belong to it. */
     class Unpriced(val name: String, val code: String?) : Entry
-    class SharedOffer(val item: Item) : Entry
+    /** [mayRepeat] when it may only say what was taken off already, so that the sum has to vouch for it. */
+    class SharedOffer(val item: Item, val mayRepeat: Boolean = false) : Entry
     class Quantity(val row: QuantityRow) : Entry
     object RegularPrice : Entry
     /** [cents] is null when the amount was not read. */
@@ -59,12 +62,12 @@ private class ReceiptReader(rows: List<PrintedRow>) {
     private val prices = rows.mapNotNull { it.price }.filter { it.cents != null }
 
     /** Shops print a sign on every item or on none, so a few are enough to miss it on the others. */
-    private val pricesHaveSigns = rows.filter { it.price?.cents != null && kindOf(it.text) == RowKind.OTHER }.let { items ->
+    private val pricesHaveSigns = rows.filter { it.price?.cents != null && kindOf(it) == RowKind.OTHER }.let { items ->
         items.count { it.price!!.hasCurrencySign }.let { it >= 2 && it >= 0.15 * items.size }
     }
 
     /** Every item starts with how many: "1 CARROTS". */
-    private val hasCounts = rows.filter { it.price?.cents != null && kindOf(it.text) == RowKind.OTHER }.let { items ->
+    private val hasCounts = rows.filter { it.price?.cents != null && kindOf(it) == RowKind.OTHER }.let { items ->
         items.count { it.words.size > 1 && COUNT.matches(it.words[0].text) } >= 0.6 * items.size &&
             items.count { it.words.size > 1 && it.words[0].text == "1" } >= 2
     }
@@ -80,9 +83,11 @@ private class ReceiptReader(rows: List<PrintedRow>) {
         settleDiscounts()
         val items = entries.mapNotNull { (it as? Entry.Sold)?.item ?: (it as? Entry.SharedOffer)?.item }.filter { !it.withheld }
         val offers = entries.mapNotNull { (it as? Entry.SharedOffer)?.item }.toSet()
+        val repeats = entries.mapNotNull { (it as? Entry.SharedOffer)?.takeIf { offer -> offer.mayRepeat }?.item }.toSet()
         val candidates = sequence {
-            for (kept in listOf(items, items.filter { !it.doubtful })) for (withOffers in listOf(true, false)) {
-                for (takeSavings in listOf(true, false)) yield(kept.filter { withOffers || it !in offers }.map { it.line(takeSavings) })
+            for (kept in listOf(items, items.filter { !it.doubtful })) {
+                for (takeSavings in listOf(true, false)) for (left in listOf(emptySet(), repeats)) yield((kept - left).map { it.line(takeSavings) })
+                for (takeSavings in listOf(true, false)) yield((kept - offers).map { it.line(takeSavings) })
             }
         }
         val lines = candidates.firstOrNull { c -> summary.confirms(c.sumOf { it.totalCents }) }
@@ -97,7 +102,7 @@ private class ReceiptReader(rows: List<PrintedRow>) {
         for ((index, row) in rows.withIndex()) {
             val price = row.price
             val cents = price?.cents
-            val kind = kindOf(row.text)
+            val kind = kindOf(row)
             when (kind) {
                 RowKind.SUBTOTAL, RowKind.TAX, RowKind.TOTAL_TAX, RowKind.TOTAL ->
                     if (price != null || runningCents > 0) return index
@@ -112,13 +117,14 @@ private class ReceiptReader(rows: List<PrintedRow>) {
                 RowKind.DISCOUNT, RowKind.OTHER -> Unit
             }
             if (cents != null && nameOf(row.words).first.isEmpty() && isPaidBelow(index, cents, runningCents - discountCents)) return index
-            val offer = cents?.let { sharedOffer(row, it) }
+            val offer = cents?.let { sharedOffer(row, it) ?: offWholeShop(row, it, kind) }
             if (offer != null) {
-                entries += Entry.SharedOffer(offer)
-                discountCents -= offer.gross
+                entries += offer
+                discountCents -= offer.item.gross
                 continue
             }
             val savingsNote = kind == RowKind.DISCOUNT
+            if (savingsNote && cents == null && isForWholeShop(row.text)) continue
             val code = discountCode(row)
             val name = nameOf(row.words).first
             if (cents != null && cents < 0 && !savingsNote && code == null && name.isNotEmpty() && !namesAReduction(row.text)) {
@@ -148,7 +154,8 @@ private class ReceiptReader(rows: List<PrintedRow>) {
             val entry = soldOrUnpriced(row) ?: continue
             if (entry is Entry.Sold) {
                 val gross = entry.item.gross
-                val repeatsSum = gross == runningCents || gross == runningCents - discountCents
+                val repeatsSum = (gross == runningCents || gross == runningCents - discountCents) &&
+                    !hasItemsBelow(index, runningCents - discountCents) && !isInTotalBelow(index, runningCents - discountCents + gross)
                 if ((repeatsSum || isPaidBelow(index, gross, runningCents - discountCents)) && entries.count { it is Entry.Sold } >= 3) return index
                 if (!entry.item.doubtful) runningCents += gross
             }
@@ -159,18 +166,37 @@ private class ReceiptReader(rows: List<PrintedRow>) {
 
     /** An amount no smaller than the items so far that a later total or payment repeats is the total, whatever its label says. */
     private fun isPaidBelow(index: Int, cents: Long, soFar: Long): Boolean = soFar in 1..cents &&
-        rows.drop(index + 1).any { it.price?.cents == cents && kindOf(it.text) in listOf(RowKind.TENDER, RowKind.TOTAL) }
+        rows.drop(index + 1).any { it.price?.cents == cents && kindOf(it) in listOf(RowKind.TENDER, RowKind.TOTAL) }
+
+    /** The total is twice as much, so the row that repeats the sum so far was the last item. */
+    private fun isInTotalBelow(index: Int, withIt: Long): Boolean =
+        rows.drop(index + 1).any { it.price?.cents == withIt && kindOf(it) in listOf(RowKind.SUBTOTAL, RowKind.TOTAL) }
+
+    /** An item may cost just what all those above it do. A subtotal has nothing but totals and payments below it. */
+    private fun hasItemsBelow(index: Int, soFar: Long): Boolean =
+        (index + 1..rows.lastIndex).asSequence().takeWhile { kindOf(rows[it]) !in ENDS }.any { i ->
+            val cents = rows[i].price?.cents
+            cents != null && cents > 0 && kindOf(rows[i]) == RowKind.OTHER && quantityRow(rows[i].text) == null &&
+                nameOf(rows[i].words).first.isNotEmpty() && !isPaidBelow(i, cents, soFar)
+        }
 
     /**
      * A reduction earned by several items. "3 for £10" with £1.34 beside it can only be one, whether or not its minus
      * was read; "Meal Deal £3.99" without a minus could be a price, so only the sum can vouch for it.
      */
-    private fun sharedOffer(row: PrintedRow, cents: Long): Item? {
+    private fun sharedOffer(row: PrintedRow, cents: Long): Entry.SharedOffer? {
         if (!isSharedOffer(row.text)) return null
         val asked = offerPrice(row.text)
         val inferred = cents > 0
         if (inferred && (asked == null || cents >= asked)) return null
-        return Item(nameOf(row.words).first.ifEmpty { row.text }, null, -abs(cents), isDoubtful(row.price!!))
+        return Entry.SharedOffer(Item(nameOf(row.words).first.ifEmpty { row.text }, null, -abs(cents), isDoubtful(row.price!!)))
+    }
+
+    /** "£5 OFF YOUR SHOP" and staff discount. */
+    private fun offWholeShop(row: PrintedRow, cents: Long, kind: RowKind): Entry.SharedOffer? {
+        if (!isForWholeShop(row.text) || discountCode(row) != null || cents > 0 && kind != RowKind.DISCOUNT) return null
+        val mayRepeat = cents > 0 || isSumOfSavings(row.text)
+        return Entry.SharedOffer(Item(nameOf(row.words).first.ifEmpty { row.text }, null, -abs(cents), isDoubtful(row.price!!) || mayRepeat), mayRepeat)
     }
 
     /**
@@ -316,7 +342,7 @@ private class ReceiptReader(rows: List<PrintedRow>) {
             when {
                 alreadyReduced -> Unit
                 entry.cents == null -> item.withheld = true
-                entry.cents > item.gross -> {
+                entry.cents > item.gross - (if (entry.savingsNote) 0 else item.discounts.sumOf { it.cents }) -> {
                     item.doubtful = true
                     if (entry.label.isNotEmpty()) {
                         entries[i] = Entry.Sold(Item(entry.label, null, -entry.cents, doubtful = true))
@@ -343,6 +369,7 @@ private class ReceiptReader(rows: List<PrintedRow>) {
 
     private companion object {
         const val MAX_GAP = 2.5
+        val ENDS = setOf(RowKind.SUBTOTAL, RowKind.TAX, RowKind.TOTAL_TAX, RowKind.TOTAL, RowKind.TENDER)
         const val EDGE_MARKS = "-\u2013_.,:;|*'\"~=/\\"
         val COUNT = Regex("\\d{1,2}")
         val CODE = Regex("(?=(?:.*\\d){3})[0-9OolISB]{4,14}")
@@ -382,7 +409,7 @@ private class Summary(rows: List<PrintedRow>, signMayBeDigit: (EndPrice) -> Bool
         private set
 
     init {
-        val owed = rows.map { row -> row.price?.cents to kindOf(row.text) }
+        val owed = rows.map { row -> row.price?.cents to kindOf(row) }
         for ((i, row) in rows.withIndex()) {
             val price = row.price ?: continue
             val cents = price.cents

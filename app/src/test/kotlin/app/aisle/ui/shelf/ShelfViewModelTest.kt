@@ -7,6 +7,8 @@ import androidx.lifecycle.SavedStateHandle
 import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
+import app.aisle.core.SizeUnit
+import app.aisle.core.map.SightingSource
 import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -244,6 +246,193 @@ class ShelfViewModelTest {
         assertTrue(rig.items().all { it.pickedAtMillis == null })
     }
 
+    // Prices that are not for one
+
+    /** Goes back to the shelf and taps the tag called [name]. */
+    private suspend fun ShelfViewModel.pick(shelf: OcrFrame, name: String) {
+        see(shelf, 3)
+        choose(mark(this, name))
+        rig.until("the shop") { rig.shopping.activeTrip.first() != null && state.value.choice!!.hasShop }
+    }
+
+    private suspend fun ShelfViewModel.toTrolley() {
+        val before = state.value.added?.id
+        addToTrolley(state.value.choice!!.target?.id)
+        rig.until("the confirmation") { state.value.added.let { it != null && it.id != before } }
+    }
+
+    private suspend fun ShelfViewModel.toList() {
+        val before = state.value.added?.id
+        addToList()
+        rig.until("the confirmation") { state.value.added.let { it != null && it.id != before } }
+    }
+
+    private val twoForThree = Page().tag("Ginger Nuts 300g", "2 for £3.00", left = 40).frame()
+
+    /** Bought at £1.75 last time, and on the list again. */
+    private suspend fun rememberGingerNuts() {
+        rig.shopping.addStore("Shop")
+        rig.shopping.tick(rig.shopping.addItem("Ginger nuts"), 175)
+        rig.shopping.finishTrip(false)
+        rig.shopping.addItem("Ginger nuts")
+        assertEquals(listOf(175L to true), rig.items().map { it.priceCents to it.priceIsRemembered })
+    }
+
+    @Test fun `a tag with only an offer leaves the price for one empty`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(twoForThree, "Ginger")
+        assertEquals("" to MultiBuy(2, 300), vm.state.value.choice!!.run { price to offer })
+        assertTrue(vm.state.value.choice!!.isEditingPrice)
+        vm.toTrolley()
+        assertEquals(listOf(null to MultiBuy(2, 300)), rig.items().map { it.priceCents to it.multiBuy })
+    }
+
+    @Test fun `an offer without a price for one keeps the price that was known`() = rig.run {
+        rememberGingerNuts()
+        val before = rig.items()
+        val vm = viewModel()
+        for (add in listOf<suspend () -> Unit>({ vm.toList() }, { vm.toTrolley() })) {
+            vm.pick(twoForThree, "Ginger")
+            rig.until("the match") { vm.state.value.choice!!.target != null }
+            add()
+            assertEquals(listOf(Triple(175L, true, MultiBuy(2, 300))), rig.items().map { Triple(it.priceCents, it.priceIsRemembered, it.multiBuy) })
+            vm.undoAdding()
+            rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+            assertEquals(before, rig.items())
+        }
+    }
+
+    @Test fun `saving only an offer does not say that a price was saved`() = rig.run {
+        rememberGingerNuts()
+        val vm = viewModel()
+        vm.pick(twoForThree, "Ginger")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.toList()
+        assertEquals(AddedWhere.OFFER_ON_LIST, vm.state.value.added!!.where)
+    }
+
+    @Test fun `saving the price without one asks for it`() = rig.run {
+        rig.shopping.addStore("Shop")
+        rig.shopping.addItem("Raspberry jam")
+        val vm = viewModel()
+        vm.pick(jamShelf(), "Raspberry")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.setPrice("")
+        vm.addToList()
+        assertTrue(vm.state.value.choice!!.run { priceIsUnreadable && isEditingPrice && !isSaving })
+        assertNull(rig.items().single().priceCents)
+    }
+
+    @Test fun `three for two follows the price of one`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val shelf = Page().tag("Colgate Toothpaste 75ml", "£2.00", "3 for 2", left = 40).frame()
+        val vm = viewModel()
+        vm.pick(shelf, "Colgate")
+        assertEquals("2.00" to MultiBuy(3, 400), vm.state.value.choice!!.run { price to offer })
+        vm.setPrice("2.50")
+        assertEquals(MultiBuy(3, 500), vm.state.value.choice!!.offer)
+        vm.setPrice("")
+        assertNull("no price, no offer", vm.state.value.choice!!.offer)
+        vm.setPrice("2.50")
+        vm.toTrolley()
+        assertEquals(listOf(250L to MultiBuy(3, 500)), rig.items().map { it.priceCents to it.multiBuy })
+    }
+
+    @Test fun `a price per kilo is not the price of a bag`() = rig.run {
+        val shop = rig.shopping.addStore("Shop")
+        val shelf = Page().tag("Rooster Potatoes Loose", "£1.10", "£1.10 per kg", left = 40).frame()
+        val vm = viewModel()
+        vm.pick(shelf, "Rooster")
+        val choice = vm.state.value.choice!!
+        assertEquals("", choice.price)
+        assertEquals(110L to SizeUnit.KG, choice.soldPerCents to choice.soldPer)
+        vm.toTrolley()
+        assertNull("nothing typed, nothing stored", rig.items().single().priceCents)
+
+        vm.pick(shelf, "Rooster")
+        vm.setPrice("2.75")
+        vm.toTrolley()
+        assertEquals("two bags weigh what they weigh", listOf(null, 275L), rig.items().map { it.priceCents })
+        vm.onHidden()
+        rig.until("the shelf on the map") { rig.map.traces(shop).first().flatMap { it.sightings }.isNotEmpty() }
+        val seen = rig.map.traces(shop).first().flatMap { it.sightings }.filter { it.source == SightingSource.SHELF }
+        assertEquals(listOf(null), seen.map { it.priceCents }.distinct())
+    }
+
+    // The second pack
+
+    private val gingerNuts = Page().tag("Ginger Nuts 300g", "£1.75", "2 for £3.00", left = 40).frame()
+
+    @Test fun `a second pack joins the first, so that the offer counts`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        repeat(2) {
+            vm.pick(gingerNuts, "Ginger")
+            vm.toTrolley()
+        }
+        val item = rig.items().single()
+        assertEquals(2, item.quantity)
+        assertNotNull(item.pickedAtMillis)
+        assertEquals(300L, vm.state.value.added!!.trolleyCents)
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+        assertEquals("the first pack stays in the trolley", listOf(item.copy(quantity = 1)), rig.items())
+        assertEquals(175L, vm.state.value.added!!.trolleyCents)
+    }
+
+    @Test fun `a second pack is known under the name on the list, and by its offer alone`() = rig.run {
+        rig.shopping.addStore("Shop")
+        rig.shopping.addItem("Ginger nuts", 2)
+        val vm = viewModel()
+        repeat(2) {
+            vm.pick(twoForThree, "Ginger")
+            if (it == 0) rig.until("the match") { vm.state.value.choice!!.target != null }
+            vm.toTrolley()
+        }
+        assertEquals(listOf("Ginger nuts" to 3), rig.items().map { it.name to it.quantity })
+    }
+
+    @Test fun `another price, another product or a line still to get stays apart`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        vm.toTrolley()
+        vm.pick(gingerNuts, "Ginger")
+        vm.setPrice("1.50")
+        vm.toTrolley()
+        vm.pick(Page().tag("Fig Rolls 300g", "£1.75", "2 for £3.00", left = 40).frame(), "Fig")
+        vm.toTrolley()
+        assertEquals(listOf(1, 1, 1), rig.items().map { it.quantity })
+        rig.shopping.addItem("Ginger nuts")
+        vm.pick(gingerNuts, "Ginger")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.toTrolley()
+        assertEquals("the one on the list was ticked off", 4, rig.items().count { it.pickedAtMillis != null && it.quantity == 1 })
+    }
+
+    @Test fun `a pack whose price is not known does not take the price of the one before`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        val granola = Page().tag("Oat Granola 500g", "£2.50", left = 40).frame()
+        vm.pick(granola, "Oat")
+        vm.toTrolley()
+        vm.pick(granola, "Oat")
+        vm.setPrice("")
+        vm.toTrolley()
+        assertEquals("what it cost last time is only a guess", listOf(1 to false, 1 to true), rig.items().map { it.quantity to it.priceIsRemembered }.sortedBy { it.second })
+    }
+
+    @Test fun `two quick taps add one pack`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        vm.addToTrolley(null)
+        vm.addToTrolley(null)
+        rig.until("the adding") { vm.state.value.added != null }
+        assertEquals(listOf(1), rig.items().map { it.quantity })
+    }
+
     @Test fun `a price that makes no sense or a missing name stops the adding`() = rig.run {
         rig.shopping.addStore("Shop")
         val vm = viewModel()
@@ -287,6 +476,18 @@ class ShelfViewModelTest {
         assertEquals("1.4", again.state.value.choice?.price)
         again.dismissChoice()
         assertNull(again.state.value.choice)
+
+        val threeForTwo = Page().tag("Ginger Nuts 300g", "£1.75", "3 for 2", left = 40).frame()
+        val potatoes = Page().tag("Rooster Potatoes", "£1.10", "£1.10 per kg", left = 40).frame()
+        for ((shelf, name) in listOf(threeForTwo to "Ginger", potatoes to "Rooster")) {
+            val kept = SavedStateHandle()
+            val first = viewModel(kept)
+            first.pick(shelf, name)
+            val before = first.state.value.choice!!
+            assertTrue(name, before.paidFor == 2 || before.soldPer == SizeUnit.KG)
+            val restored = viewModel(SavedStateHandle(mapOf("choice" to kept.get<String>("choice")))).state.value.choice!!
+            assertEquals(listOf(before.price, before.offer, before.paidFor, before.soldPer, before.soldPerCents), restored.run { listOf(price, offer, paidFor, soldPer, soldPerCents) })
+        }
     }
 
     @Test fun `a photo is read at two sizes and what only one could read is doubtful`() = rig.run {

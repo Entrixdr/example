@@ -114,7 +114,9 @@ object ReceiptMatcher {
             val byWeight = (weight.substringBefore(' ').replace(',', '.').toDouble() * entry.priceCents).roundToLong()
             if (abs(byWeight - charged) <= 1) return null
         }
-        val plausible = weight == null &&
+        // Where the shelf only gave a price for two, nobody knows what one costs.
+        val isPriced = entry.priceCents != null || entry.multiBuy == null || entry.quantity % entry.multiBuy.quantity == 0
+        val plausible = isPriced && weight == null &&
             line.quantity == entry.quantity &&
             expected > 0 && charged.toDouble() / expected in 0.5..1.99 &&
             addsUp == true &&

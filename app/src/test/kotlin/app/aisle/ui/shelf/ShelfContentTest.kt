@@ -1,11 +1,16 @@
 package app.aisle.ui.shelf
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -19,8 +24,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -42,11 +48,13 @@ import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
 import app.aisle.core.PackSize
 import app.aisle.core.SizeUnit
+import app.aisle.core.UnitPrice
 import app.aisle.core.shelf.ReadQuality
 import app.aisle.core.shelf.ShelfTag
 import app.aisle.core.shelf.ShelfTagParser
 import app.aisle.ui.theme.AisleTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -100,7 +108,10 @@ class ShelfContentTest {
         ShelfState(results = r.results, outlines = r.outlines { Rect(it.left * 0.9f, it.top + 200f, it.right * 0.9f, it.bottom + 200f) }, help = null)
     }
 
+    private lateinit var systemBack: OnBackPressedDispatcher
+
     private fun show(state: ShelfState, dark: Boolean = false, fontScale: Float = 1f, hasFailed: Boolean = false, content: (@Composable () -> Unit)? = null) = compose.setContent {
+        systemBack = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
             AisleTheme(dark) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -249,6 +260,55 @@ class ShelfContentTest {
         compose.onNodeWithText("Save the price only").performClick()
         compose.onNodeWithText("It is something else").performClick()
         assertEquals(listOf("trolley 7", "list", "another"), done)
+    }
+
+    @Test fun `a price per kilo says so and asks for the one on the sticker`() {
+        val potatoes = Choice("Rooster Potatoes", "", isDoubtful = false, soldPer = SizeUnit.KG, soldPerCents = 110, isEditingPrice = true)
+        show(live().copy(mode = ShelfMode.HELD, choice = potatoes))
+        compose.onNodeWithText("£1.10 per kg").assertIsDisplayed()
+        compose.onNodeWithText("Price on the sticker").assertIsDisplayed()
+        compose.onAllNodesWithText("Price for one").assertCountEquals(0)
+        shoot("choice_per_kilo")
+    }
+
+    @Test fun `three for two is never shown in pounds`() {
+        show(live().copy(mode = ShelfMode.HELD, choice = picked.copy(price = "2.00", offerQuantity = 3, offerCents = 400, paidFor = 2)))
+        compose.onNodeWithText("Offer: 3 for 2").assertIsDisplayed()
+        val tag = tag("Toothpaste", 200, 75, unit = SizeUnit.ML, offer = MultiBuy(3, 400)).copy(paidFor = 2)
+        assertEquals("1: Toothpaste. £2.00. £1.78 per 100 ml. 75 ml, 3 for 2", spoken(readingOf(listOf(tag), false).results.rows.single(), "£"))
+    }
+
+    @Test fun `a row with a price per kilo says so`() {
+        val tag = tag("Rooster Potatoes", 110, null).copy(printedUnitPrice = UnitPrice(110.0, SizeUnit.KG), soldPer = SizeUnit.KG)
+        val large = tag.copy(size = PackSize(1.0, SizeUnit.KG))
+        for (one in listOf(tag, large)) {
+            assertEquals("1: Rooster Potatoes. £1.10. 11p per 100 g. Price per kg", spoken(readingOf(listOf(one), false).results.rows.single(), "£"))
+        }
+    }
+
+    @Test fun `the back gesture returns to the live view first`() {
+        var state by mutableStateOf(ShelfState(ShelfMode.PHOTO, help = null, photo = ShelfPhoto(ImageBitmap(1200, 1000), PhotoStatus.READ)))
+        show(state) { ShelfContent(state, actions, CameraControls(false, {}, {}), {}) { FakeShelf(frame) } }
+        compose.runOnIdle { systemBack.onBackPressed() }
+        assertEquals(listOf("live"), done)
+        state = live().copy(mode = ShelfMode.HELD)
+        compose.runOnIdle { systemBack.onBackPressed() }
+        assertEquals(listOf("live", "scan again"), done)
+        state = live()
+        compose.runOnIdle { assertFalse("the next one leaves", systemBack.hasEnabledCallbacks()) }
+    }
+
+    @Test fun `the back gesture lowers a panel that was pulled up`() {
+        show(live(busy))
+        compose.runOnIdle { assertFalse(systemBack.hasEnabledCallbacks()) }
+        val low = row("1:").getUnclippedBoundsInRoot().top
+        compose.onNodeWithText("9 prices").performTouchInput { down(center); moveBy(Offset(0f, -900f)); up() }
+        compose.waitForIdle()
+        assertTrue(row("1:").getUnclippedBoundsInRoot().top < low)
+        compose.runOnIdle { systemBack.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(low, row("1:").getUnclippedBoundsInRoot().top)
+        compose.runOnIdle { assertFalse("the next one leaves", systemBack.hasEnabledCallbacks()) }
     }
 
     private val unsure = picked.copy(

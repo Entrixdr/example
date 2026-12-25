@@ -2,14 +2,23 @@ package app.aisle.ui.receipt
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -26,12 +35,24 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ReceiptScreen(container: AppContainer, nav: AisleNav) {
-    val model = viewModel { ReceiptViewModel(container.shopping, createSavedStateHandle()) }
+    ReceiptScreen(viewModel { ReceiptViewModel(container.shopping, createSavedStateHandle()) }, nav)
+}
+
+@Composable
+internal fun ReceiptScreen(model: ReceiptViewModel, nav: AisleNav) {
     val state by model.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.isFinished) { if (state.isFinished) nav.toList() }
 
-    val goBack = { if (!model.back()) nav.back() }
-    BackHandler(state.canStepBack) { goBack() }
+    var isLeaving by rememberSaveable { mutableStateOf(false) }
+    val goBack = {
+        when {
+            model.back() -> Unit
+            state.parts.isEmpty() -> nav.back()
+            else -> isLeaving = true
+        }
+    }
+    BackHandler(state.canStepBack || state.parts.isNotEmpty()) { goBack() }
+    if (isLeaving) LeaveQuestion(onLeave = nav::back, onStay = { isLeaving = false })
     val check = state.check
     when {
         check != null -> ReceiptReport(state, check, model, goBack)
@@ -39,6 +60,15 @@ fun ReceiptScreen(container: AppContainer, nav: AisleNav) {
         else -> CameraGate("Check the receipt against your trolley", withoutCamera = "Go back" to goBack) { ReceiptCamera(state, model, goBack) }
     }
 }
+
+@Composable
+private fun LeaveQuestion(onLeave: () -> Unit, onStay: () -> Unit) = AlertDialog(
+    onDismissRequest = onStay,
+    title = { Text("Leave the receipt?", style = MaterialTheme.typography.headlineSmall) },
+    text = { Text("What was read is lost.", style = MaterialTheme.typography.bodyLarge) },
+    confirmButton = { TextButton(onLeave, Modifier.heightIn(min = 48.dp)) { Text("Leave", style = MaterialTheme.typography.labelLarge) } },
+    dismissButton = { TextButton(onStay, Modifier.heightIn(min = 48.dp)) { Text("Stay", style = MaterialTheme.typography.labelLarge) } },
+)
 
 @Composable
 private fun ReceiptCamera(state: ReceiptState, model: ReceiptViewModel, goBack: () -> Unit) {

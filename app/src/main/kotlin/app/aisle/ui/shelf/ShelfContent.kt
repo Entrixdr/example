@@ -1,5 +1,6 @@
 package app.aisle.ui.shelf
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,11 +32,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +58,7 @@ import app.aisle.ui.components.AisleIcons
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.money
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** What the user can do with the results. */
 interface ShelfActions {
@@ -86,6 +91,7 @@ fun ShelfContent(
     onSetUpShop: () -> Unit,
     livePicture: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
+    BackHandler(state.mode != ShelfMode.LIVE) { if (state.mode == ShelfMode.PHOTO) actions.backToLive() else actions.scanAgain() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row {
@@ -107,7 +113,11 @@ fun ShelfContent(
 @Composable
 private fun PulledUp(rest: Dp, highest: Dp, picture: @Composable () -> Unit, panel: @Composable () -> Unit) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val scaffold = rememberBottomSheetScaffoldState()
+    val scope = rememberCoroutineScope()
+    BackHandler(scaffold.bottomSheetState.currentValue == SheetValue.Expanded) { scope.launch { scaffold.bottomSheetState.partialExpand() } }
     BottomSheetScaffold(
+        scaffoldState = scaffold,
         sheetContent = { Box(Modifier.fillMaxWidth().heightIn(min = rest, max = highest - top - 72.dp)) { panel() } },
         sheetPeekHeight = rest,
         sheetMaxWidth = Dp.Unspecified,
@@ -278,6 +288,7 @@ private fun AddedNote(added: Added, actions: ShelfActions, modifier: Modifier) {
         AddedWhere.TROLLEY -> "${added.name} is in the trolley"
         AddedWhere.LIST -> "${added.name} is on your list"
         AddedWhere.PRICE_ON_LIST -> "Price saved for ${added.name}"
+        AddedWhere.OFFER_ON_LIST -> "Offer saved for ${added.name}"
         AddedWhere.TAKEN_BACK -> "${added.name}: undone"
     }
     val total = "Trolley ${money(added.trolleyCents)}" + if (added.withoutPrice > 0) ", ${added.withoutPrice} without a price" else ""

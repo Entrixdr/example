@@ -337,6 +337,10 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
         val fitted = size?.let { s -> printed?.let { matchDimension(s, it) } ?: s }
         val comparable = fitted != null && printed != null && fitted.dimension == printed.dimension
         val fits = comparable && listOfNotNull(price, member).any { agrees(it, fitted!!, printed!!) }
+        val before = track.shown?.takeIf { it.priceCents == price }
+        val soldPer = own.firstNotNullOfOrNull { it.soldPer } ?: before?.soldPer
+        // A pack of a kilo costs what a kilo costs, and its size is not read in every frame.
+        val isPack = own.any { it.size != null && it.soldPer == null } || own.none { it.size != null } && before?.size != null && before.soldPer == null
         val clear = !disputed && member != price
         val good = clear && if (comparable) fits else own.count { it.quality == ReadQuality.GOOD } * 2 >= own.size
         return ShelfTag(
@@ -350,6 +354,8 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
             memberPriceCents = member,
             isBare = clear && !good && !comparable && own.count { it.quality == ReadQuality.GOOD || it.isBare } * 2 >= own.size,
             print = track.readings.last().tag.print,
+            soldPer = soldPer.takeUnless { isPack },
+            paidFor = (own + listOfNotNull(before)).filter { it.multiBuy == offer }.firstNotNullOfOrNull { it.paidFor },
         )
     }
 

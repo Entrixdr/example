@@ -227,7 +227,7 @@ class ShelfViewModel(
     }
 
     private fun ShelfTag.seen(): SeenProduct? =
-        if (name.isBlank()) null else SeenProduct(name, priceFor(hasCard).takeIf { quality == ReadQuality.GOOD })
+        if (name.isBlank()) null else SeenProduct(name, priceOfOne(hasCard).takeIf { quality == ReadQuality.GOOD })
 
     // --- one photo -------------------------------------------------------------------------------------------------
 
@@ -296,7 +296,7 @@ class ShelfViewModel(
     override fun choose(mark: String) {
         val tag = reading.tags[mark] ?: return
         hold()
-        val price = tag.priceFor(hasCard)
+        val price = tag.priceOfOne(hasCard)
         setChoice {
             Choice(
                 name = tag.name,
@@ -304,6 +304,9 @@ class ShelfViewModel(
                 isDoubtful = tag.quality == ReadQuality.DOUBTFUL,
                 offerQuantity = tag.multiBuy?.quantity,
                 offerCents = tag.multiBuy?.totalCents,
+                paidFor = tag.paidFor.takeIf { price == tag.priceCents },
+                soldPer = tag.soldPer,
+                soldPerCents = if (tag.soldPer == null) null else tag.priceFor(hasCard),
                 isEditingName = tag.name.isBlank(),
                 isEditingPrice = price == null,
             )
@@ -321,10 +324,15 @@ class ShelfViewModel(
     /** Ticks [itemId] off with the price on the tag, or adds a new item when it is null. */
     override fun addToTrolley(itemId: Long?) = save { choice, price ->
         val item = onList(itemId) ?: waitingItem(choice.name)
+        val another = if (item == null) onePackOf(choice, price) else null
         if (item != null) {
             shopping.tick(item.id, price, choice.offer)
             undo = { putBack(item) }
             item.name to AddedWhere.TROLLEY
+        } else if (another != null) {
+            shopping.updateItem(another.id, another.name, another.quantity + 1)
+            undo = { shopping.updateItem(another.id, another.name, another.quantity) }
+            "${another.name} × ${another.quantity + 1}" to AddedWhere.TROLLEY
         } else {
             val id = shopping.addItem(choice.name.trim(), 1, price, choice.offer)
             shopping.tick(id, null)
@@ -334,12 +342,19 @@ class ShelfViewModel(
     }
 
     /** For later: puts it on the list, or notes the price when it is there already. */
-    override fun addToList() = save { choice, price ->
+    override fun addToList() {
+        val shown = state.value.choice ?: return
+        val isThere = (onList(shown.target?.id) ?: waitingItem(shown.name)) != null
+        if (isThere && shown.price.isBlank() && shown.offer == null) return setChoice { it?.copy(isEditingPrice = true, priceIsUnreadable = true) }
+        save(::noteOnList)
+    }
+
+    private suspend fun noteOnList(choice: Choice, price: Long?): Pair<String, AddedWhere> {
         val item = onList(choice.target?.id) ?: waitingItem(choice.name)
-        if (item != null) {
-            if (price != null || choice.offer != null) shopping.setPrice(item.id, price, choice.offer)
+        return if (item != null) {
+            shopping.notePrice(item.id, price, choice.offer)
             undo = { putBack(item) }
-            item.name to AddedWhere.PRICE_ON_LIST
+            item.name to if (price == null) AddedWhere.OFFER_ON_LIST else AddedWhere.PRICE_ON_LIST
         } else {
             val id = shopping.addItem(choice.name.trim(), 1, price, choice.offer)
             undo = { forget(id) }
@@ -350,6 +365,13 @@ class ShelfViewModel(
     private fun onList(id: Long?) = trip?.items?.find { it.id == id }
 
     private fun waitingItem(name: String) = trip?.items?.find { it.pickedAtMillis == null && it.key == itemKey(name) }
+
+    /**
+     * The line in the trolley that another pack of [choice] belongs to: an offer only counts within a line. Bags that were weighed
+     * each have a price of their own, and a pack without any price may cost something else.
+     */
+    private fun onePackOf(choice: Choice, price: Long?): ListItem? = if (price == null && (choice.soldPer != null || choice.offer == null)) null
+    else sameInTrolley(choice.name, trip?.items.orEmpty()).find { (price == null || it.priceCents == price) && it.multiBuy == choice.offer }
 
     private fun save(change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {
         val choice = state.value.choice ?: return

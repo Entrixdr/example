@@ -89,6 +89,8 @@ private fun rowOf(mark: String, tag: ShelfTag, hasCard: Boolean, note: RowNote) 
     offer = tag.multiBuy,
     card = tag.memberPriceCents?.let { CardPrice(it, tag.priceCents.takeIf { p -> p != it }, hasCard) },
     note = note,
+    paidFor = tag.paidFor,
+    soldPer = tag.soldPer,
 )
 
 /** A, B, ... Z, AA, AB. */
@@ -100,6 +102,9 @@ fun ShelfTag.priceFor(hasCard: Boolean): Long? = when {
     memberPriceCents == priceCents -> null
     else -> priceCents
 }
+
+/** What one costs this shopper. Null as well when the tag only gives the share of an offer or a price per kilo. */
+fun ShelfTag.priceOfOne(hasCard: Boolean): Long? = priceFor(hasCard)?.takeIf { isPriceOfOne || soldPer == null && it != priceCents }
 
 /** What a photo says. [sure] holds the tags that read the same at both sizes; the others are marked as doubtful. */
 class PhotoTags(val sure: List<ShelfTag>, val others: List<ShelfTag>) {

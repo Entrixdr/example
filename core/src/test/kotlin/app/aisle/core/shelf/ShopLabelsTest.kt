@@ -59,9 +59,28 @@ class ShopLabelsTest {
     }
 
     @Test
+    fun `every price on an electronic label agrees with itself`() {
+        for (cents in 100L..999L) {
+            val price = "£%d.%02d".format(cents / 100, cents % 100)
+            val seen = Shelf().label(300, 400, *electronic("BARLOW BEER MACHINE", price)).read()
+            assertEquals(price, listOf(cents to ReadQuality.GOOD), seen.map { it.priceCents to it.quality })
+        }
+    }
+
+    @Test
     fun `an electronic label whose two prices disagree is doubtful`() {
         val seen = Shelf().label(300, 400, *electronic("BARLOW BEER MACHINE", "£13.00", per = "£145.00 per ITEM")).read()
         assertTrue(seen.toString(), seen.all { it.quality == ReadQuality.DOUBTFUL })
+    }
+
+    @Test
+    fun `an electronic label for loose goods is known to be for a kilo`() {
+        for (slope in slopes) {
+            val seen = Shelf(slope).label(300, 400, *electronic("ROOSTER POTATOES LOOSE", "£1.10", per = "£1.10 per KG")).read()
+            assertEquals("slope $slope", listOf(110L to SizeUnit.KG), seen.map { it.priceCents to it.soldPer })
+        }
+        val pack = Shelf().label(300, 400, *electronic("CARROTS 1KG", "£0.69", per = "£0.69 per KG")).read()
+        assertEquals(listOf(69L to null), pack.map { it.priceCents to it.soldPer })
     }
 
     @Test
