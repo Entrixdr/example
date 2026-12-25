@@ -172,6 +172,7 @@ class RoomShoppingRepository(
             }
         }
         dao.deleteUntickedItems(trip.id)
+        db.checked().deleteAll()
         val isWorthKeeping = ticked.isNotEmpty() || db.storeMap().hasMapData(trip.id)
         if (isWorthKeeping) dao.updateTrip(trip.copy(finishedAtMillis = now)) else dao.deleteTrip(trip.id)
     }

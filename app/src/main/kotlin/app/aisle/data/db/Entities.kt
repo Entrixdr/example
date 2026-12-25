@@ -1,9 +1,11 @@
 package app.aisle.data.db
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.RoomWarnings
 
 @Entity(tableName = "stores")
 data class StoreEntity(
@@ -105,6 +107,19 @@ data class ProductEntity(
     indices = [Index("tag")],
 )
 data class ProductCategoryEntity(val barcode: String, val tag: String)
+
+/**
+ * A product checked on the active trip. It keeps its own copy of the facts, so the list needs no signal and does not change
+ * when the cache does. The barcode in [product] is empty for a photographed label that has none.
+ */
+@Entity(tableName = "checked_products", indices = [Index("barcode")])
+@Suppress(RoomWarnings.PRIMARY_KEY_FROM_EMBEDDED_IS_DROPPED)
+data class CheckedProductEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @Embedded val product: ProductEntity,
+    val isFromPhoto: Boolean,
+    val checkedAtMillis: Long,
+)
 
 /** A product noticed on a shelf or scanned. Ticks are not repeated here: trip_items has them. */
 @Entity(

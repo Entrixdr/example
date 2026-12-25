@@ -28,6 +28,8 @@ class AppContainer(context: Context, private val clock: () -> Long = System::cur
         OpenFoodFactsRepository(database.products(), client, BuiltInProducts(app, BuildConfig.VERSION_CODE), clock)
     }
 
+    val compare: CompareRepository by lazy { RoomCompareRepository(database, clock) }
+
     val storeMap: StoreMapRepository by lazy { RoomStoreMapRepository(database, clock) }
 
     val settings: SettingsRepository by lazy {
