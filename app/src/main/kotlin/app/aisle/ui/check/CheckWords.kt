@@ -1,5 +1,6 @@
 package app.aisle.ui.check
 
+import app.aisle.core.diet.Allergen
 import app.aisle.core.diet.Concern
 import app.aisle.core.diet.DietReport
 import app.aisle.core.diet.EvidenceSource
@@ -7,6 +8,7 @@ import app.aisle.core.diet.FactsSource
 import app.aisle.core.diet.Finding
 import app.aisle.core.diet.ProductFacts
 import app.aisle.core.diet.Verdict
+import app.aisle.core.diet.withoutWebCode
 import app.aisle.core.quality.ArtificialRating
 import app.aisle.core.quality.HealthRating
 import app.aisle.data.Barcode
@@ -34,7 +36,7 @@ internal fun DietReport.inWords(): DietWords {
         unknown.filterKeys { it != skipUnknown }.map { (missing, of) ->
             DietLine(Verdict.UNKNOWN, "$CANNOT_TELL about ${of.concerns("or")}", missing.asSentence())
         }
-    val nothingElse = if (clear.isEmpty()) emptyList() else listOf(DietLine(Verdict.NOTHING_FOUND, "Nothing found about ${clear.concerns("or")}"))
+    val nothingElse = if (clear.isEmpty()) emptyList() else listOf(DietLine(Verdict.NOTHING_FOUND, "Nothing found about ${clear.lookedFor("or")}"))
     return when (worst.verdict) {
         Verdict.CONFLICT, Verdict.MAY_CONTAIN -> DietWords(worst.verdict, worst.headline(), worst.detail(), lines() + nothingElse)
         Verdict.UNKNOWN -> DietWords(
@@ -42,7 +44,7 @@ internal fun DietReport.inWords(): DietWords {
             "${worst.evidence.trimEnd('.')}, so Aisle can’t check for ${unknown.getValue(worst.evidence).concerns("or")}.",
             lines(skipUnknown = worst.evidence) + nothingElse,
         )
-        Verdict.NOTHING_FOUND -> DietWords(worst.verdict, NOTHING_FOUND, "Aisle looked for ${clear.concerns("and")}.", emptyList())
+        Verdict.NOTHING_FOUND -> DietWords(worst.verdict, NOTHING_FOUND, "Aisle looked for ${clear.lookedFor("and")}.", emptyList())
     }
 }
 
@@ -76,8 +78,15 @@ private fun Finding.detail(): String = when (source) {
     else -> evidence.replaceFirstChar { it.titlecase(Locale.UK) }
 }
 
-private fun List<Finding>.concerns(last: String): String =
-    map { if (it.concern is Concern.ForDiet) "anything not ${it.concern.label}" else it.concern.label }.joined(last)
+private fun List<Finding>.concerns(last: String): String = map { it.concern.inWords }.joined(last)
+
+/** People also call peanuts nuts, so finding no nuts must not sound as if there were no peanuts. */
+private fun List<Finding>.lookedFor(last: String): String {
+    val hasPeanuts = any { it.concern == Concern.ForAllergen(Allergen.PEANUTS) }
+    return map { if (it.concern == Concern.ForAllergen(Allergen.TREE_NUTS) && !hasPeanuts) "nuts (not peanuts)" else it.concern.inWords }.joined(last)
+}
+
+private val Concern.inWords: String get() = if (this is Concern.ForDiet) "anything not $label" else label
 
 private fun List<String>.joined(last: String): String =
     if (size < 2) joinToString() else dropLast(1).joinToString() + " $last " + last()
@@ -103,11 +112,11 @@ internal val ArtificialRating.count: String?
 
 /** Titles for products the data has no name for. */
 internal val ProductFacts.title: String
-    get() = name.trim().ifEmpty { if (source == FactsSource.LABEL_PHOTO) "Label without a name" else brand?.trim().orEmpty().ifEmpty { "Product without a name" } }
+    get() = withoutWebCode(name).trim().ifEmpty { if (source == FactsSource.LABEL_PHOTO) "Label without a name" else brand?.trim().orEmpty().ifEmpty { "Product without a name" } }
 
 /** "McVitie's, 400 g". */
 internal val ProductFacts.brandAndSize: String
-    get() = listOfNotNull(brand?.takeIf { it.isNotBlank() && it.trim() != title }, quantityText?.takeIf { it.isNotBlank() }).joinToString(", ") { it.trim() }
+    get() = listOfNotNull(brand?.let(::withoutWebCode)?.takeIf { it.isNotBlank() && it.trim() != title }, quantityText?.takeIf { it.isNotBlank() }).joinToString(", ") { it.trim() }
 
 /** Where the facts came from and how old they are. */
 internal fun sourceOf(facts: ProductFacts, asOfMillis: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
@@ -142,20 +151,24 @@ private fun ageOf(millis: Long, nowMillis: Long, zone: ZoneId): String? {
 
 /** Ingredients with the allergens the data marks set apart: "_wheat_ flour" gives "wheat flour" and the range of "wheat". */
 internal fun ingredientsWithStress(raw: String): Pair<String, List<IntRange>> {
+    val marked = withoutWebCode(raw).replace(SPACES, " ")
     val text = StringBuilder()
     val stressed = ArrayList<IntRange>()
     var from = 0
-    for (mark in MARKED.findAll(raw)) {
-        text.append(raw, from, mark.range.first)
+    for (mark in MARKED.findAll(marked)) {
+        text.append(marked, from, mark.range.first)
+        if (text.lastOrNull()?.isLetterOrDigit() == true) text.append(' ')
         val start = text.length
         text.append(mark.groupValues[1])
         stressed += start until text.length
         from = mark.range.last + 1
+        if (marked.getOrNull(from)?.isLetterOrDigit() == true) text.append(' ')
     }
-    text.append(raw, from, raw.length)
+    text.append(marked, from, marked.length)
     return text.toString() to stressed
 }
 
+private val SPACES = Regex(" {2,}")
 private val MARKED = Regex("_+([^_\\n]+)_+")
 
 /** What is wrong with a barcode someone typed, or null when it can be looked up. */

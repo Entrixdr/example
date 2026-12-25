@@ -467,7 +467,10 @@ private val RatedProduct.givesReasonToSwap: Boolean
         rating.artificial.level == ProcessingLevel.HIGHLY_PROCESSED
 
 private fun ProductFacts.withIngredientsOf(label: ProductFacts) =
-    copy(ingredientsText = label.ingredientsText, ingredientsLanguage = label.ingredientsLanguage, source = FactsSource.LABEL_PHOTO)
+    copy(
+        ingredientsText = label.ingredientsText, ingredientsLanguage = label.ingredientsLanguage, labelTags = labelTags + label.labelTags,
+        source = FactsSource.LABEL_PHOTO,
+    )
 
 private fun ProductResult.trouble(): Trouble = when (this) {
     is ProductResult.Found, ProductResult.NotFound -> Trouble.NOT_LISTED

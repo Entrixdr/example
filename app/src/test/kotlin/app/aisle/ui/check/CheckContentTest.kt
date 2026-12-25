@@ -171,7 +171,7 @@ class CheckContentTest {
         val tops = order.map { text -> compose.onAllNodesWithText(text)[0].getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         compose.onNodeWithText("Contains milk").assertIsDisplayed()
-        compose.onNodeWithText("May contain tree nuts").assertIsDisplayed()
+        compose.onNodeWithText("May contain nuts").assertIsDisplayed()
         compose.onNodeWithText("Nothing found about eggs").assertIsDisplayed()
         assertEverythingIsBigEnoughToHit()
     }

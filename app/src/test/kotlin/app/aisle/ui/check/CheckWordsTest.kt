@@ -8,6 +8,7 @@ import app.aisle.core.diet.FactsSource
 import app.aisle.core.diet.ProductFacts
 import app.aisle.core.diet.Verdict
 import app.aisle.core.quality.ProductRater
+import app.aisle.ui.settings.ukName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,7 +36,7 @@ class CheckWordsTest {
         assertEquals("Contains milk", words.headline)
         assertEquals("“skimmed milk powder” in the ingredients", words.detail)
         assertEquals(
-            listOf("Not vegan", "Contains palm oil", "May contain tree nuts", "Nothing found about eggs or fish"),
+            listOf("Not vegan", "Contains palm oil", "May contain nuts", "Nothing found about eggs or fish"),
             words.others.map { it.headline },
         )
     }
@@ -70,6 +71,20 @@ class CheckWordsTest {
     }
 
     @Test
+    fun `nothing found about nuts does not sound as if peanuts were looked for too`() {
+        val rice = ProductFacts("1", "Rice cakes", ingredientsText = "Rice, sunflower oil, salt.", ingredientsLanguage = "en")
+        assertEquals("Aisle looked for nuts (not peanuts) and fish.", words(rice, Allergen.TREE_NUTS, Allergen.FISH).detail)
+        assertEquals("Aisle looked for peanuts, nuts and fish.", words(rice, Allergen.TREE_NUTS, Allergen.PEANUTS, Allergen.FISH).detail)
+        val peanuts = words(rice.copy(ingredientsText = "Rice, peanuts, salt."), Allergen.TREE_NUTS, Allergen.PEANUTS)
+        assertEquals(listOf("Contains peanuts", "Nothing found about nuts (not peanuts)"), listOf(peanuts.headline) + peanuts.others.map { it.headline })
+    }
+
+    @Test
+    fun `results call each allergen what the setting calls it`() {
+        for (allergen in Allergen.entries - Allergen.GLUTEN) assertEquals(allergen.ukName.lowercase(), allergen.label)
+    }
+
+    @Test
     fun `a letter misread on a photo is shown as it was read`() {
         val words = words(ProductFacts(null, "", ingredientsText = "Wheat flour, sugar, skimmed mi1k powder, salt.", source = FactsSource.LABEL_PHOTO), Allergen.MILK)
         assertTrue(words.toString(), words.headline == "May contain milk" || words.headline == "Contains milk")
@@ -83,7 +98,7 @@ class CheckWordsTest {
             "Contains milk and gluten. Not vegan",
             report(biscuits, Allergen.MILK, Allergen.GLUTEN, Allergen.TREE_NUTS, diets = setOf(Diet.VEGAN)).inShort(),
         )
-        assertEquals("May contain tree nuts", report(biscuits, Allergen.TREE_NUTS, Allergen.EGGS).inShort())
+        assertEquals("May contain nuts", report(biscuits, Allergen.TREE_NUTS, Allergen.EGGS).inShort())
         assertEquals("Can’t tell", report(biscuits.copy(ingredientsText = ""), Allergen.EGGS).inShort())
         assertEquals("Nothing found, check the label", report(biscuits, Allergen.EGGS).inShort())
     }
@@ -121,6 +136,23 @@ class CheckWordsTest {
         val (text, stressed) = ingredientsWithStress("_Wheat_ flour, skimmed _MILK_ powder, a_b")
         assertEquals("Wheat flour, skimmed MILK powder, a_b", text)
         assertEquals(listOf("Wheat", "MILK"), stressed.map(text::substring))
+    }
+
+    @Test
+    fun `a mark that touches the next word leaves a space`() {
+        val (text, stressed) = ingredientsWithStress("skim _milk_ powder, _SOYA_lecithin, whole_egg_powder, (_nuts_), _wheat_.")
+        assertEquals("skim milk powder, SOYA lecithin, whole egg powder, (nuts), wheat.", text)
+        assertEquals(listOf("milk", "SOYA", "egg", "nuts", "wheat"), stressed.map(text::substring))
+    }
+
+    @Test
+    fun `web code in the data is never shown`() {
+        val (text, stressed) = ingredientsWithStress(
+            "Fortified <span class=\"allergen\">WHEAT</span> </span>Flour, sugar (&lt;1%), &quot;<span class=\"allergen\">milk</span>&quot; powder<br/>May contain <span class=\"allergen\">nuts</span>.",
+        )
+        assertEquals("Fortified WHEAT Flour, sugar (<1%), \"milk\" powder May contain nuts.", text)
+        assertEquals(listOf("WHEAT", "milk", "nuts"), stressed.map(text::substring))
+        assertEquals("Peanuts & dark chocolate" to "M&S", ProductFacts("1", "Peanuts &amp; dark chocolate", "M&amp;S").let { it.title to it.brandAndSize })
     }
 
     @Test

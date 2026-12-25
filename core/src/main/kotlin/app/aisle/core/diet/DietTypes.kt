@@ -1,8 +1,8 @@
 package app.aisle.core.diet
 
 enum class Allergen(val label: String) {
-    MILK("milk"), EGGS("eggs"), PEANUTS("peanuts"), TREE_NUTS("tree nuts"), SOY("soya"), GLUTEN("gluten"),
-    FISH("fish"), CRUSTACEANS("shellfish"), MOLLUSCS("molluscs"), SESAME("sesame"), MUSTARD("mustard"),
+    MILK("milk"), EGGS("eggs"), PEANUTS("peanuts"), TREE_NUTS("nuts"), SOY("soya"), GLUTEN("gluten"),
+    FISH("fish"), CRUSTACEANS("crustaceans"), MOLLUSCS("molluscs"), SESAME("sesame"), MUSTARD("mustard"),
     CELERY("celery"), LUPIN("lupin"), SULPHITES("sulphites"),
 }
 
