@@ -3,13 +3,16 @@ package app.aisle.ui.check
 import android.Manifest
 import android.app.Application
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,11 +21,15 @@ import app.aisle.core.diet.DietProfile
 import app.aisle.data.AppContainer
 import app.aisle.ui.AisleNav
 import app.aisle.ui.check.Samples.frame
+import app.aisle.ui.check.Samples.porridge
+import app.aisle.ui.check.Samples.sweets
 import app.aisle.ui.list.PHONE
 import app.aisle.ui.theme.AisleTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -116,6 +123,49 @@ class CheckScreenTest {
         await(hasText("Contains gluten"))
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(listOf("back"), opened)
+    }
+
+    private fun isInView(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().any { it.boundsInRoot.height == it.size.height.toFloat() }
+
+    /** All healthy, and the last one the least artificial. */
+    private fun openLongComparison() {
+        runBlocking {
+            container.settings.setProfile(DietProfile())
+            for (i in 1..12) container.compare.add(sweets.copy(barcode = "$i", name = "Muesli $i", nutriScore = 'a', nutrition = porridge.nutrition), 0)
+            container.compare.add(sweets.copy(barcode = "13", name = "Sugar", ingredientsText = "Sugar", novaGroup = 1, additiveTags = emptySet()), 0)
+        }
+        open()
+        tap("Compare 13")
+        await(hasText("Checked on this trip"))
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Clear all"))
+        await(hasText("Sugar"))
+        assertFalse(isInView("Compare"))
+    }
+
+    @Test
+    fun `another order shows the new best product, also from further down`() {
+        openLongComparison()
+        tap("Least artificial")
+        compose.waitUntil("the best is in view", 10_000) { isInView("Sugar") && isInView("Compare") }
+        compose.waitForIdle()
+        val (best, next) = listOf("Sugar", "Muesli 1").map { compose.onNode(hasText(it)).getBoundsInRoot() }
+        assertTrue("$best is above $next", best.bottom <= next.top)
+    }
+
+    @Test
+    fun `coming back from a product finds the comparison where it was, and opening it anew starts at the top`() {
+        openLongComparison()
+        compose.onNode(hasText("Sugar")).performClick()
+        await(hasText("Compare with 12 others you checked"))
+        compose.onNodeWithContentDescription("Back").performClick()
+        await(hasText("Clear all"))
+        assertTrue(isInView("Sugar"))
+        assertFalse(isInView("Compare"))
+
+        tap("Scan next")
+        tap("Compare 13")
+        await(hasText("Checked on this trip"))
+        assertTrue(isInView("Compare"))
     }
 
     private companion object {

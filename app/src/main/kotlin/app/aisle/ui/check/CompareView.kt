@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -38,7 +39,7 @@ import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.isLowWindow
 
 @Composable
-internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, actions: CheckActions) {
+internal fun CompareView(view: CheckView.Compare, list: LazyListState, notices: SnackbarHostState, actions: CheckActions) {
     Docked(
         notices,
         dock = {
@@ -47,7 +48,7 @@ internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, ac
         },
         isAside = isLowWindow(),
     ) {
-        LazyColumn(Modifier.fillMaxSize().semantics { paneTitle = "Compare" }, contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().semantics { paneTitle = "Compare" }, list, contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 PageTitle(
                     "Compare", actions.back,
