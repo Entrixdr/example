@@ -214,4 +214,34 @@ class ReceiptStyleTest {
             )
         }
     }
+
+    @Test
+    fun `an offer across several items is a line of its own, not a cheaper last item`() {
+        for (offer in listOf("Multi-save", "Multibuy", "Meal Deal", "3 for £5.00", "Any 3 for £4", "Mix & Match", "Fruit Offer")) {
+            val sketch = ReceiptSketch()
+                .item("Chicken Wrap", "£3.25 A").item("Ready Salted Crisps", "£1.10 B").item("Still Water 500ml", "£0.85 B")
+                .item(offer, "-£1.20")
+                .item("Wheaten Bread", "£1.49 <").item("Washing Up Liquid", "£1.15 *")
+                .item("TOTAL", "£6.64")
+            val receipt = checkNotNull(sketch.parse())
+            assertEquals(
+                offer,
+                listOf(
+                    line("Chicken Wrap", 325), line("Ready Salted Crisps", 110), line("Still Water 500ml", 85), line(offer, -120),
+                    line("Wheaten Bread", 149), line("Washing Up Liquid", 115),
+                ),
+                receipt.lines,
+            )
+            assertEquals(offer, true, receipt.addsUp)
+        }
+    }
+
+    @Test
+    fun `a member price or reduction under an item still comes off that item`() {
+        val sketch = ReceiptSketch()
+            .item("Semi Skimmed Milk 2L", "£1.65").item("Cc £1.45", "-£0.20")
+            .item("Turkey Mince", "£4.00").item("Reduced to clear", "-£1.00")
+            .item("TOTAL", "£4.45")
+        assertEquals(listOf(line("Semi Skimmed Milk 2L", 145), line("Turkey Mince", 300)), checkNotNull(sketch.parse()).lines)
+    }
 }

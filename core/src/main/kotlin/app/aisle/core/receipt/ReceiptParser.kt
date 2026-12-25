@@ -9,7 +9,8 @@ object ReceiptParser {
      * Reads one upright photo of a receipt. Null when there are fewer than two priced lines and no total.
      *
      * A row is left out when its price or name could not be read with confidence, so [Receipt.addsUp] is the
-     * caller's sign that something is missing. A weighed item keeps its weight at the end of its name.
+     * caller's sign that something is missing. A weighed item keeps its weight at the end of its name. An offer
+     * earned by several items ("Meal Deal") is a line of its own with a negative total.
      */
     fun parse(frame: OcrFrame): Receipt? {
         val receipt = ReceiptReader(ReceiptLayout(frame).rows).read()
@@ -41,6 +42,7 @@ private sealed interface Entry {
     class Sold(val item: Item) : Entry
     /** A name whose price was not read. */
     class Unpriced(val name: String, val code: String?) : Entry
+    class SharedOffer(val item: Item) : Entry
     class Quantity(val row: QuantityRow) : Entry
     object RegularPrice : Entry
     /** [cents] is null when the amount was not read. */
@@ -66,7 +68,7 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
         val summary = Summary(rows.drop(end))
         settleQuantities()
         settleDiscounts()
-        val items = entries.filterIsInstance<Entry.Sold>().map { it.item }.filter { !it.withheld }
+        val items = entries.mapNotNull { (it as? Entry.Sold)?.item ?: (it as? Entry.SharedOffer)?.item }.filter { !it.withheld }
         val candidates = sequence {
             for (kept in listOf(items, items.filter { !it.doubtful })) {
                 for (takeSavings in listOf(true, false)) yield(kept.map { it.line(takeSavings) })
@@ -96,6 +98,11 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
                     continue
                 }
                 RowKind.DISCOUNT, RowKind.OTHER -> Unit
+            }
+            if (cents != null && cents < 0 && isSharedOffer(row.text)) {
+                entries += Entry.SharedOffer(Item(nameOf(row.words).first.ifEmpty { row.text }, null, cents, price.doubtful))
+                discountCents -= cents
+                continue
             }
             val savingsNote = kind == RowKind.DISCOUNT
             val code = discountCode(row)

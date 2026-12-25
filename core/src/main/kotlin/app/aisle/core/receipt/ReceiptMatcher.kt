@@ -16,10 +16,11 @@ object ReceiptMatcher {
      * several single lines, its match holds one line with their summed quantity and total.
      *
      * [PriceDifference.certain] is stricter than [ReceiptMatch.certain]: it also needs the quantities to agree and
-     * nothing to hint at a misread price or a different product.
+     * nothing to hint at a misread price, a different product or an offer taken off elsewhere on the receipt.
      */
     fun match(cart: List<CartEntry>, receipt: Receipt): ReceiptReport {
         val lines = receipt.lines
+        val offers = offersIn(receipt)
         val names = NameMatcher()
         val evidence = cart.map { entry -> lines.map { names.evidence(entry.name, it.name) } }
         val worth = cart.mapIndexed { i, entry -> lines.mapIndexed { j, line -> worth(evidence[i][j], entry, line) } }
@@ -38,7 +39,7 @@ object ReceiptMatcher {
             )
             val certain = evidence[i][j].strong && !hasRival(i, j, evidence, lines, shares)
             matches += ReceiptMatch(entry, line, certain)
-            differenceOf(entry, line, receipt.addsUp)?.let { (expected, plausible) ->
+            differenceOf(entry, line, receipt.addsUp, offers)?.let { (expected, plausible) ->
                 differences += PriceDifference(entry, line, expected, line.totalCents - expected, certain && plausible)
             }
         }
@@ -52,7 +53,7 @@ object ReceiptMatcher {
 
     /** Cubed so that one clear pair outweighs two mediocre ones. */
     private fun worth(evidence: NameEvidence, entry: CartEntry, line: ReceiptLine): Double {
-        if (evidence.score < NameEvidence.PLAUSIBLE) return 0.0
+        if (evidence.score < NameEvidence.PLAUSIBLE || line.totalCents < 0) return 0.0
         val ratio = priceRatio(entry, line)
         if (ratio != null && !evidence.strong && evidence.score < 0.7 && ratio !in 0.4..2.5) return 0.0
         val support = if (ratio == null) 0.0 else (1 - abs(ln(ratio)) / ln(2.0)).coerceAtLeast(0.0) * PRICE_SUPPORT
@@ -92,11 +93,18 @@ object ReceiptMatcher {
         return otherLine || otherEntry
     }
 
+    /** Amounts taken off without saying which item they were for. */
+    private fun offersIn(receipt: Receipt): List<Long> {
+        val beforeOffers = receipt.subtotalCents?.plus(receipt.taxCents ?: 0)
+        val afterTotal = if (beforeOffers == null || receipt.totalCents == null) 0 else beforeOffers - receipt.totalCents
+        return (receipt.lines.map { -it.totalCents } + afterTotal).filter { it > 0 }
+    }
+
     /** Expected cost and whether a difference from it can be taken at face value. Null when there is none. */
-    private fun differenceOf(entry: CartEntry, line: ReceiptLine, addsUp: Boolean?): Pair<Long, Boolean>? {
+    private fun differenceOf(entry: CartEntry, line: ReceiptLine, addsUp: Boolean?, offers: List<Long>): Pair<Long, Boolean>? {
         val expected = CartMath.lineCents(entry.quantity, entry.priceCents, entry.multiBuy) ?: return null
         val charged = line.totalCents
-        if (charged == expected) return null
+        if (charged == expected || entry.multiBuy != null && charged - expected in offers) return null
         val weight = weightIn(line.name)
         if (weight != null && entry.priceCents != null) {
             val byWeight = (weight.substringBefore(' ').replace(',', '.').toDouble() * entry.priceCents).roundToLong()
@@ -106,6 +114,7 @@ object ReceiptMatcher {
             line.quantity == entry.quantity &&
             expected > 0 && charged.toDouble() / expected in 0.5..1.99 &&
             addsUp != false &&
+            (charged < expected || charged - expected > offers.sum()) &&
             (addsUp == true || !looksAlike(charged, expected))
         return expected to plausible
     }

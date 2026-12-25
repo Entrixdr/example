@@ -23,6 +23,11 @@ private val HEADING_OR_COUNT =
 private val REGULAR_PRICE = Regex("(REG|REGULAR|ORIGINAL|WAS|LIST)PRICE")
 private val DISCOUNT_WORDS = listOf("DISCOUNT", "COUPON", "SAVINGS", "SAVED", "PROMOTION", "MARKDOWN")
 
+private val SHARED_OFFER = Regex("MULTI-?\\s?(SAVE|BUY)|MEAL\\s?DEAL|\\bOFFER|\\bBUNDLE|MIX\\s?(&|AND|N)\\s?MATCH|\\b(ANY\\s)?\\d{1,2}\\sFOR\\b|\\bANY\\s\\d")
+
+/** An offer earned by several items together, so no one item can be said to have cost less. */
+internal fun isSharedOffer(text: String): Boolean = SHARED_OFFER.containsMatchIn(text.uppercase())
+
 internal fun kindOf(text: String): RowKind {
     val words = text.uppercase().split(' ').filter { w -> w.any { it.isLetter() } }.map { w ->
         w.map { DIGIT_TO_LETTER[it] ?: it }.filter { it.isLetter() }.joinToString("")

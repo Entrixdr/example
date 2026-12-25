@@ -274,6 +274,38 @@ class ReceiptMatcherTest {
     }
 
     @Test
+    fun `an overcharge that an offer elsewhere on the receipt could explain is not certain`() {
+        val cart = listOf(want("Ready salted crisps", 90), want("Wheaten bread", 109))
+        val lines = arrayOf(line("Ready Salted Crisps", 110), line("Wheaten Bread", 149), line("Multi-save", -30))
+        val report = ReceiptMatcher.match(cart, receipt(*lines, subtotal = 229))
+        assertEquals(
+            listOf("Wheaten bread" to true, "Ready salted crisps" to false),
+            report.differences.map { it.entry.name to it.certain },
+        )
+    }
+
+    @Test
+    fun `offers taken off after the total make the overcharges they could explain uncertain too`() {
+        val lines = listOf(line("Ready Salted Crisps", 110), line("Wheaten Bread", 149))
+        val report = ReceiptMatcher.match(listOf(want("Ready salted crisps", 90)), Receipt(lines, 259, null, 229))
+        assertEquals(listOf(false), report.differences.map { it.certain })
+    }
+
+    @Test
+    fun `a multi-buy taken off on its own row is not an overcharge`() {
+        val cart = listOf(want("Greek yogurt", 200, quantity = 3, multiBuy = MultiBuy(3, 500)))
+        val report = ReceiptMatcher.match(cart, receipt(line("Greek Yogurt", 600, 3), line("3 for £5.00", -100), subtotal = 500))
+        assertEquals(emptyList<PriceDifference>(), report.differences)
+    }
+
+    @Test
+    fun `an offer row is never the item someone wanted`() {
+        val report = match(listOf(want("Meal deal", 350)), line("Meal Deal", -120), line("Chicken Wrap", 325))
+        assertEquals(emptyList<ReceiptMatch>(), report.matches)
+        assertEquals(listOf(-120L, 325L), report.notInCart.map { it.totalCents })
+    }
+
+    @Test
     fun `a different quantity on the receipt is worth checking, not an accusation`() {
         val more = match(listOf(want("Breakfast burrito", 449)), line("BURRITO BREAKFAST CHICKE", 898, 2))
         assertTrue(more.matches.single().certain)
