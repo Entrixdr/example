@@ -15,13 +15,29 @@ data class Sighting(
     val viewId: Long? = null,
 )
 
-/** Everything noticed on one trip, oldest first. The current trip counts too. */
-data class TripTrace(val startedAtMillis: Long, val sightings: List<Sighting>)
+/** Everything noticed on one trip, oldest first. The current trip counts too. [tripId] tells it apart where that matters. */
+data class TripTrace(val startedAtMillis: Long, val sightings: List<Sighting>, val tripId: Long = 0) {
+    /**
+     * Without the barcodes that were looked up far from any shelf reading or tick of the trip. A packet can be checked in the
+     * kitchen as well, days before the shop.
+     */
+    fun inShop(): List<Sighting> {
+        fun isLookedUp(sighting: Sighting) = sighting.source == SightingSource.PRODUCT_SCAN && sighting.viewId == null
+        val sure = sightings.filterNot(::isLookedUp).map { it.atMillis }
+        return sightings.filter { seen -> !isLookedUp(seen) || sure.any { Walks.gap(it, seen.atMillis) <= IN_SHOP_MILLIS } }
+    }
+
+    private companion object {
+        const val IN_SHOP_MILLIS = 30 * 60_000L
+    }
+}
 
 data class MapProduct(
     val itemKey: String,
     val name: String,
     val lastPriceCents: Long?,
+    /** When [lastPriceCents] was read. The product can have been noticed since without a price. */
+    val lastPriceAtMillis: Long?,
     val lastSeenAtMillis: Long,
     val timesSeen: Int,
 )

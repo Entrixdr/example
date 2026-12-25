@@ -40,7 +40,7 @@ class MappedOrderPropertiesTest {
     /** Sections as no shop has them: empty ones, the same product in several, any certainty. */
     private fun anySections(random: Random, names: List<String>): StoreMap = StoreMap(
         List(random.nextInt(12)) { s ->
-            val products = List(random.nextInt(6)) { names.random(random).let { MapProduct(itemKey(it), it, null, NOW, random.nextInt(1, 9)) } }
+            val products = List(random.nextInt(6)) { names.random(random).let { MapProduct(itemKey(it), it, null, null, NOW, random.nextInt(1, 9)) } }
             MapSection("s$s", "S$s", Category.entries.random(random).takeIf { random.nextBoolean() }, products, Certainty.entries.random(random), random.nextInt(4) == 0, NOW)
         },
         null, 3,

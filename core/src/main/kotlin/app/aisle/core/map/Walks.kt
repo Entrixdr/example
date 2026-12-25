@@ -14,7 +14,10 @@ internal class Moment(
     val firstKey: String,
 )
 
-/** All trips cleaned up, oldest first: misreadings resolved, till ticks dropped, views gathered. Trips left empty are gone. */
+/**
+ * All trips cleaned up, oldest first: misreadings resolved, till ticks and packets checked at home dropped, views gathered.
+ * Trips left empty are gone.
+ */
 internal class Walks(
     val products: List<ProductNames.Product>,
     val trips: List<List<Moment>>,
@@ -25,6 +28,7 @@ internal class Walks(
     val timesSeen = IntArray(products.size)
     val lastSeen = LongArray(products.size)
     val lastPrice = arrayOfNulls<Long>(products.size)
+    val lastPriceAt = arrayOfNulls<Long>(products.size)
 
     companion object {
         /** Till ticks: this many different items, each ticked at most [BURST_GAP_MILLIS] after the one before. */
@@ -37,7 +41,7 @@ internal class Walks(
 
         /** [trips] are oldest first. */
         fun of(trips: List<TripTrace>, names: ProductNames): Walks {
-            val all = trips.map { trip -> drafts(trip.sightings.mapNotNull(::usable)) }
+            val all = trips.map { trip -> drafts(trip.inShop().mapNotNull(::usable)) }
             val drafts = all.filter { it.isNotEmpty() }
             val seen = drafts.flatten().flatMapIndexed { view, draft ->
                 draft.sightings.map { ProductNames.Seen(it.itemKey, it.name, view.toLong(), it.priceCents) }
@@ -109,7 +113,9 @@ internal class Walks(
             for (sighting in draft.sightings) {
                 val product = grouped.indexOfKey.getValue(sighting.itemKey)
                 lastSeen[product] = sighting.atMillis
-                if (sighting.priceCents != null) lastPrice[product] = sighting.priceCents
+                if (sighting.priceCents == null) continue
+                lastPrice[product] = sighting.priceCents
+                lastPriceAt[product] = sighting.atMillis
             }
         }
     }
