@@ -465,6 +465,50 @@ class ShelfViewModelTest {
         assertEquals(before, rig.items())
     }
 
+    @Test fun `a pack at today's price joins one at last time's, and undo gives that back too`() = rig.run {
+        rememberGingerNuts()
+        rig.shopping.tick(rig.items().single().id, null)
+        fun shelf(price: String, offer: String = "") = Page().tag("Ginger Nuts 300g", price, offer, left = 40).frame()
+        val vm = viewModel()
+        for ((tag, line) in listOf(shelf("2 for £3.00") to Triple(2, 175L, 300L), shelf("£1.90") to Triple(3, 190L, 490L))) {
+            val before = rig.items()
+            vm.pick(tag, "Ginger")
+            assertTrue(vm.state.value.choice!!.isOneMore)
+            vm.toTrolley()
+            vm.undoAdding()
+            rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+            assertEquals(before, rig.items())
+            vm.pick(tag, "Ginger")
+            vm.toTrolley()
+            assertEquals(line, rig.items().single().let { Triple(it.quantity, it.priceCents, vm.state.value.added!!.trolleyCents) })
+        }
+        assertEquals(MultiBuy(2, 300) to false, rig.items().single().let { it.multiBuy to it.priceIsRemembered })
+    }
+
+    @Test fun `a weighed bag does not take the price of another, also when that is last time's`() = rig.run {
+        rig.shopping.addStore("Shop")
+        rig.shopping.tick(rig.shopping.addItem("Rooster potatoes loose"), 275)
+        rig.shopping.finishTrip(false)
+        rig.shopping.tick(rig.shopping.addItem("Rooster potatoes loose"), null)
+        val vm = viewModel()
+        vm.pick(Page().tag("Rooster Potatoes Loose", "£1.10", "£1.10 per kg", left = 40).frame(), "Rooster")
+        vm.setPrice("2.10")
+        vm.toTrolley()
+        assertEquals(listOf(275L to 1, 210L to 1), rig.items().map { it.priceCents to it.quantity })
+    }
+
+    @Test fun `an offer counts for packs that were ticked off on a line of their own`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        vm.toTrolley()
+        rig.shopping.addItem("Ginger nuts")
+        vm.pick(gingerNuts, "Ginger")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.toTrolley()
+        assertEquals(300L, vm.state.value.added!!.trolleyCents)
+    }
+
     @Test fun `undo takes one pack out of the line as it is by then`() = rig.run {
         rig.shopping.addStore("Shop")
         val vm = viewModel()
@@ -476,6 +520,35 @@ class ShelfViewModelTest {
         vm.undoAdding()
         rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
         assertEquals(listOf("Ginger biscuits" to 5), rig.items().map { it.name to it.quantity })
+    }
+
+    @Test fun `undo of a first pack leaves the ones that joined it on another screen`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        vm.toTrolley()
+        val first = rig.items().single()
+        rig.shopping.updateItem(first.id, first.name, 3)
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+        assertEquals(listOf(first.copy(quantity = 2)), rig.items())
+        assertEquals(300L, vm.state.value.added!!.trolleyCents)
+    }
+
+    @Test fun `undo puts back on the list only what was ticked off, not what joined it on another screen`() = rig.run {
+        rememberGingerNuts()
+        rig.shopping.addItem("Ginger nuts", barcode = "5000168001005")
+        val before = rig.items().single()
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        rig.until("the match") { vm.state.value.choice!!.target != null }
+        vm.toTrolley()
+        rig.shopping.updateItem(before.id, before.name, 3)
+        vm.undoAdding()
+        rig.until("the undo") { vm.state.value.added?.where == AddedWhere.TAKEN_BACK }
+        val (picked, waiting) = rig.items().partition { it.pickedAtMillis != null }
+        assertEquals(listOf(Triple(1, 175L, false)), picked.map { Triple(it.quantity, it.priceCents, it.priceIsRemembered) })
+        assertEquals(listOf(Triple(2, 175L, before.barcode)), waiting.map { Triple(it.quantity, it.priceCents, it.barcode) })
     }
 
     @Test fun `undo keeps a price corrected on the list, and does not bring back what was deleted there`() = rig.run {
@@ -572,6 +645,40 @@ class ShelfViewModelTest {
         vm.undoAdding()
         rig.until("the undo") { vm.state.value.added!!.where == AddedWhere.TAKEN_BACK }
         assertTrue(rig.items().isEmpty())
+    }
+
+    @Test fun `a phone that gets full halfway stores all of a change or nothing`() = rig.run {
+        rememberGingerNuts()
+        val figRolls = Page().tag("Fig Rolls 300g", "£1.20", "2 for £2.00", left = 40).frame()
+        val justThePrice = Page().tag("Fig Rolls 300g", "£1.20", left = 40).frame()
+        val vm = viewModel()
+        suspend fun store(change: () -> Unit) {
+            val before = rig.items()
+            for (room in 0..9) {
+                val said = vm.state.value.added?.id
+                rig.room = room
+                change()
+                rig.until("an answer with room for $room") { vm.state.value.isNotSaved || vm.state.value.added?.id != said }
+                rig.room = Int.MAX_VALUE
+                if (!vm.state.value.isNotSaved) return
+                assertEquals("with room for $room", before, rig.items())
+                vm.notSavedSeen()
+            }
+            throw AssertionError("never stored")
+        }
+        for ((shelf, name) in listOf(gingerNuts to "Ginger", justThePrice to "Fig", figRolls to "Fig")) {
+            val before = rig.items()
+            repeat(2) { round ->
+                vm.pick(shelf, name)
+                if (name == "Ginger") rig.until("the match") { vm.state.value.choice!!.target != null }
+                store { vm.addToTrolley(vm.state.value.choice!!.target?.id) }
+                if (round == 0) {
+                    store(vm::undoAdding)
+                    assertEquals(before, rig.items())
+                }
+            }
+        }
+        assertEquals(listOf(1, 2), rig.items().map { it.quantity })
     }
 
     @Test fun `a photo is still read on a full phone`() = rig.run {

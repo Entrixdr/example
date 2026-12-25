@@ -37,6 +37,9 @@ data class Suggestion(val name: String, val lastPriceCents: Long?, val timesBoug
  * without a single price is remembered as its per-unit share.
  */
 interface ShoppingRepository {
+    /** Stores all of [changes] or, when one of them fails, as on a full phone, none. */
+    suspend fun <T> atOnce(changes: suspend () -> T): T
+
     val stores: Flow<List<Store>>
 
     /** null until the first store exists; items in added order */

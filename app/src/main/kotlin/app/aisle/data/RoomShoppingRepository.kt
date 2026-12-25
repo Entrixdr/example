@@ -22,6 +22,8 @@ class RoomShoppingRepository(
 ) : ShoppingRepository {
     private val dao = db.shopping()
 
+    override suspend fun <T> atOnce(changes: suspend () -> T): T = db.withTransaction { changes() }
+
     override val stores: Flow<List<Store>> =
         dao.stores().map { list -> list.map { it.toStore() } }.distinctUntilChanged()
 
@@ -299,7 +301,7 @@ private fun cleanName(name: String): String = name.trim().also {
 
 private val invisible = setOf(CharCategory.FORMAT, CharCategory.CONTROL)
 
-private fun plus(a: Int, b: Int): Int = (a.toLong() + b).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+internal fun plus(a: Int, b: Int): Int = (a.toLong() + b).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 private fun requireQuantity(quantity: Int) = require(quantity >= 1) { "quantity must be at least 1" }
 

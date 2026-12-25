@@ -69,6 +69,23 @@ class ShoppingRepositoryTest {
     // Stores
 
     @Test
+    fun `when one of several changes fails, none of them is kept`() = runBlocking {
+        repo.addStore("Shop")
+        val milk = repo.addItem("Milk")
+        val before = items()
+        assertThrows<IllegalArgumentException> {
+            repo.atOnce {
+                repo.addItem("Bread")
+                repo.tick(milk, 120)
+                repo.updateItem(milk, "Milk", 0)
+            }
+        }
+        assertEquals(before, items())
+        assertEquals(2L, repo.atOnce { repo.addItem("Bread") })
+        assertEquals(listOf("Milk", "Bread"), items().map { it.name })
+    }
+
+    @Test
     fun `there is no trip until the first store exists`() = runBlocking {
         assertNull(repo.activeTrip.first())
         assertThrows<IllegalStateException> { repo.addItem("Milk") }

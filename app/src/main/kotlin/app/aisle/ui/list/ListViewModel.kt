@@ -22,6 +22,7 @@ import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.Store
 import app.aisle.data.StoreMapRepository
+import app.aisle.data.asTheTillCounts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -163,20 +164,21 @@ internal class ListViewModel(
     fun add() {
         val entries = ItemEntry.read(draft)
         if (entries.isEmpty()) return
-        changeDraft("")
         add(entries)
     }
 
     /** Takes the quantity that was typed, and adds what was typed before a comma as well. */
     fun addSuggestion(name: String) {
-        val entries = ItemEntry.beforeCurrent(draft) + ItemEntry.completed(draft, name)
-        changeDraft("")
-        add(entries)
+        add(ItemEntry.beforeCurrent(draft) + ItemEntry.completed(draft, name))
     }
 
-    private fun add(entries: List<Entry>) = write {
-        val ids = entries.map { shopping.addItem(it.name, it.quantity) }.toSet()
-        passing.update { it.copy(added = ids) }
+    private fun add(entries: List<Entry>) {
+        val text = draft
+        changeDraft("")
+        write(onRefused = { if (draft.isEmpty()) changeDraft(text) }) {
+            val ids = shopping.atOnce { entries.map { shopping.addItem(it.name, it.quantity) } }.toSet()
+            passing.update { it.copy(added = ids) }
+        }
     }
 
     fun addedShown() = passing.update { it.copy(added = emptySet()) }
@@ -187,7 +189,8 @@ internal class ListViewModel(
         if (uptime() - lastTickAt < DOUBLE_TAP_MILLIS) return
         lastTickAt = uptime()
         showPad(item)
-        write { shopping.tick(id, null) }
+        // A price saved on the pad would not put it in the trolley.
+        write(onRefused = { if (open.value.pad?.itemId == id) closePad() }) { shopping.tick(id, null) }
     }
 
     fun openPad(id: Long) {
@@ -331,7 +334,7 @@ internal class ListViewModel(
     }
 
     /** One after the other, and to the end even when the user leaves the screen. */
-    private fun write(change: suspend () -> Unit) {
+    private fun write(onRefused: () -> Unit = {}, change: suspend () -> Unit) {
         viewModelScope.launch {
             withContext(NonCancellable) {
                 writes.withLock {
@@ -339,6 +342,7 @@ internal class ListViewModel(
                         change()
                     } catch (e: SQLiteException) {
                         Log.w("Aisle", "The list could not be saved", e)
+                        onRefused()
                         passing.update { it.copy(notice = Notice.NotSaved) }
                     }
                 }
@@ -374,7 +378,7 @@ private fun ready(trip: SortedTrip?, shops: List<Store>, limitCents: Long?): Lis
 }
 
 private fun totals(items: List<ListItem>, limitCents: Long?): CartTotals =
-    CartMath.totals(items.map { PricedItem(it.quantity, it.priceCents, it.multiBuy, it.pickedAtMillis != null) }, limitCents)
+    CartMath.totals(items.asTheTillCounts().map { PricedItem(it.quantity, it.priceCents, it.multiBuy, it.pickedAtMillis != null) }, limitCents)
 
 private fun ActiveTrip.waitingKeys(): Set<String> = items.filter { it.pickedAtMillis == null }.mapTo(mutableSetOf()) { it.key }
 

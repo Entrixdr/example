@@ -42,11 +42,15 @@ class ViewModelRig : ExternalResource() {
     /** While it is, nothing can be stored. */
     var isFull = false
 
+    /** How many more calls get through before the phone is full. */
+    var room = Int.MAX_VALUE
+    private val isFullNow get() = isFull || room-- <= 0
+
     override fun before() {
         Dispatchers.setMain(main)
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Application>(), AisleDatabase::class.java).build()
-        shopping = refusingWhenFull<ShoppingRepository>(RoomShoppingRepository(db) { now }) { isFull }
-        map = refusingWhenFull<StoreMapRepository>(RoomStoreMapRepository(db) { now }) { isFull }
+        shopping = refusingWhenFull<ShoppingRepository>(RoomShoppingRepository(db) { now }) { isFullNow }
+        map = refusingWhenFull<StoreMapRepository>(RoomStoreMapRepository(db) { now }) { isFullNow }
     }
 
     /** Stopped before the main thread goes away, or its last coroutines would run into that. */
@@ -73,7 +77,7 @@ class ViewModelRig : ExternalResource() {
 /** Fails as the real storage does on a phone without space left, except that what can be watched can still be read. */
 internal inline fun <reified R : Any> refusingWhenFull(storage: R, crossinline isFull: () -> Boolean): R =
     Proxy.newProxyInstance(R::class.java.classLoader, arrayOf(R::class.java)) { _, method, args ->
-        if (isFull() && method.parameterTypes.lastOrNull() == Continuation::class.java) throw SQLiteFullException("database or disk is full")
+        if (method.parameterTypes.lastOrNull() == Continuation::class.java && isFull()) throw SQLiteFullException("database or disk is full")
         try {
             method.invoke(storage, *args.orEmpty())
         } catch (e: InvocationTargetException) {

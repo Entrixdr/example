@@ -44,8 +44,22 @@ internal class ShoppingBook {
     val inTrolley get() = lines.filter { it.isTicked }
 
     /** Counted out one by one, as at a till. */
-    val inTrolleyCents: Long get() = inTrolley.sumOf { cents(it) ?: 0 }
-    val projectedCents: Long get() = lines.sumOf { cents(it) ?: 0 }
+    val inTrolleyCents: Long get() = piles().sumOf { cents(it) ?: 0 }
+    val projectedCents: Long get() = inTrolleyCents + waiting.sumOf { cents(it) ?: 0 }
+
+    /** The till gives an offer on all packs of a thing, unless they are known to differ in price. Prices from last time come last. */
+    private fun piles(): List<Line> = inTrolley.filter { it.one != null }.sortedWith(compareBy({ it.isFromLastTime }, { it.id }))
+        .fold(listOf()) { piles, line ->
+            val pile = piles.find { it.key == line.key && isOnePile(it, line) } ?: return@fold piles + line
+            val both = pile.copy(quantity = pile.quantity + line.quantity, price = pile.price ?: line.price, offer = pile.offer ?: line.offer)
+            piles.map { if (it == pile) both else it }
+        }
+
+    private fun isOnePile(pile: Line, line: Line): Boolean {
+        val offers = setOfNotNull(pile.offer, line.offer)
+        val prices = setOfNotNull(pile.price, line.price.takeUnless { line.isFromLastTime })
+        return pile.price == line.price && pile.offer == line.offer || offers.size == 1 && (prices.size < 2 || pile.isFromLastTime)
+    }
 
     private fun cents(line: Line): Long? {
         var left = line.quantity

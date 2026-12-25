@@ -100,9 +100,11 @@ internal sealed interface CheckNotice {
     data object NotSaved : CheckNotice
 }
 
+/** Other packs may have joined the line since. They stay where they are. */
 internal sealed interface UndoAdd {
+    /** Takes one pack back, and the line with the last one. */
     data class Remove(val itemId: Long) : UndoAdd
-    data class PutBack(val itemId: Long) : UndoAdd
+    data class PutBack(val itemId: Long, val packs: Int) : UndoAdd
     data class OneLess(val itemId: Long) : UndoAdd
 }
 

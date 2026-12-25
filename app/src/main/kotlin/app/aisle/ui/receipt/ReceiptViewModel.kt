@@ -9,6 +9,8 @@ import app.aisle.core.OcrFrame
 import app.aisle.core.receipt.Receipt
 import app.aisle.core.receipt.ReceiptParser
 import app.aisle.data.ShoppingRepository
+import app.aisle.data.asTheTillCounts
+import app.aisle.data.countedWith
 import app.aisle.data.isStored
 import app.aisle.ui.shelf.parsePrice
 import app.aisle.ui.shelf.priceInput
@@ -145,7 +147,7 @@ class ReceiptViewModel(
         if (parts.isEmpty() || state.value.isBusy) return
         _state.update { it.copy(isBusy = true) }
         viewModelScope.launch {
-            if (!listIsFixed) list = shopping.activeTrip.first()?.items.orEmpty().map {
+            if (!listIsFixed) list = shopping.activeTrip.first()?.items.orEmpty().asTheTillCounts().map {
                 Expected(it.id, it.name, it.quantity, it.priceCents, it.multiBuy, it.priceIsRemembered, inTrolley = it.pickedAtMillis != null)
             }
             receipt = withContext(worker) { ReceiptParser.merge(parts) }
@@ -219,10 +221,13 @@ class ReceiptViewModel(
             withContext(NonCancellable) {
                 val offers = list.orEmpty().associate { it.id to it.offer }
                 val isStored = isStored {
-                    for (p in prices) {
-                        shopping.setPrice(p.itemId, p.priceCents, if (p.keepsOffer) offers[p.itemId] else null)
-                        listIsFixed = true
+                    val items = shopping.activeTrip.first()?.items.orEmpty()
+                    shopping.atOnce {
+                        for (p in prices) for (item in items.countedWith(p.itemId)) {
+                            shopping.setPrice(item.id, p.priceCents, if (p.keepsOffer) offers[p.itemId] else null)
+                        }
                     }
+                    listIsFixed = true
                 }
                 _state.update { it.copy(isBusy = false, savedPrices = if (isStored) prices.size else null, isNotSaved = !isStored) }
                 save()
