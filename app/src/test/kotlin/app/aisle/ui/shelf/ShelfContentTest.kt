@@ -3,6 +3,7 @@ package app.aisle.ui.shelf
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,14 +23,18 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -42,6 +47,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.core.MultiBuy
@@ -209,6 +216,32 @@ class ShelfContentTest {
         show(live())
         row("3: Apricot").assertIsDisplayed()
         shoot("landscape")
+    }
+
+    /** The phone draws its clock in the colour that goes with the theme, which cannot be read on a dark or a pale picture. */
+    private fun pictureStaysBelowTheClock(state: ShelfState, name: String, picture: SemanticsMatcher) {
+        val clock = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 63, 0, 0)).build()
+        show(state) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(clock)) {
+                ShelfContent(state, actions, CameraControls(false, {}, {}), {}) { Box(Modifier.testTag("live")) { FakeShelf(frame) } }
+            }
+        }
+        shoot("below_clock_$name")
+        assertEquals(24f, compose.onNode(picture).getUnclippedBoundsInRoot().top.value, 0.5f)
+    }
+
+    @Test fun `the clock is not on the live picture`() = pictureStaysBelowTheClock(live(), "live", hasTestTag("live"))
+
+    @Test @Config(qualifiers = "w781dp-h411dp-land-420dpi")
+    fun `the clock is not on the live picture of a turned phone`() = pictureStaysBelowTheClock(live(), "landscape", hasTestTag("live"))
+
+    @Test fun `the clock is not on a photo`() = pictureStaysBelowTheClock(
+        ShelfState(ShelfMode.PHOTO, help = null, photo = ShelfPhoto(ImageBitmap(1200, 1000), PhotoStatus.FAILED)), "photo", hasContentDescription("Photo of the shelf"),
+    )
+
+    @Test fun `labels that cannot be read are said on the picture too`() {
+        show(live().copy(resultsAreOld = true, outlines = emptyList(), help = ShelfHelp.TRY_PHOTO))
+        compose.onNodeWithText("Can’t read these labels. Try a photo").assertIsDisplayed()
     }
 
     @Test fun `nothing read yet says what helps`() {

@@ -160,6 +160,16 @@ class SwapRankerTest {
         assertEquals(listOf("Plain"), names(candidate("1", "Greek style yogurt", ingredients = cultures), candidate("2", "Thick skyr"), candidate("3", "Plain")))
     }
 
+    @Test fun `a product whose list is only a part of what must be in it is not offered`() {
+        val biscuits = listOf("en:snacks", "en:sweet-snacks", "en:biscuits-and-cakes", "en:biscuits")
+        val chocolateBiscuit = original.copy(categoryTags = biscuits)
+        val offered = SwapRanker.rank(profile, chocolateBiscuit, listOf(
+            candidate("8410376039719", "Choco Chip Biscuits", ingredients = "<span class=\"allergen\">wheat flour</span>", categories = biscuits),
+            candidate("2", "Oat biscuits", ingredients = "wheat flour, oats, sugar, palm oil", categories = biscuits),
+        ))
+        assertEquals(listOf("Oat biscuits"), offered.map { it.name })
+    }
+
     @Test fun `products without a name are not offered`() {
         assertEquals(listOf("Plain"), names(candidate("1", " "), candidate("2", "Plain")))
     }

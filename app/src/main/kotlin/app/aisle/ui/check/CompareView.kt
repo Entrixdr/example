@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -34,18 +35,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.aisle.core.quality.RankBy
+import app.aisle.ui.components.LettersUpTo
 import app.aisle.ui.components.MainButton
+import app.aisle.ui.components.isLowWindow
 
 @Composable
-internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, actions: CheckActions) {
+internal fun CompareView(view: CheckView.Compare, list: LazyListState, notices: SnackbarHostState, actions: CheckActions) {
     Docked(
         notices,
         dock = {
             if (view.size > 1) SortSwitch(view.by, actions.sortBy)
             MainButton(if (view.size == 0) "Scan a product" else "Scan next", actions.scanAnother, Modifier.fillMaxWidth())
         },
+        isAside = isLowWindow(),
     ) {
-        LazyColumn(Modifier.fillMaxSize().semantics { paneTitle = "Compare" }, contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize().semantics { paneTitle = "Compare" }, list, contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 PageTitle(
                     "Compare", actions.back,
@@ -96,12 +100,16 @@ private fun SortSwitch(by: RankBy, onChange: (RankBy) -> Unit) {
                 onClick = { onChange(choice) },
                 shape = SegmentedButtonDefaults.itemShape(i, RankBy.entries.size, MaterialTheme.shapes.medium),
                 modifier = Modifier.heightIn(min = 56.dp).fillMaxHeight(),
+                // Beside the page there is little width, and a word of large letters has to stay in one piece.
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 icon = {},
             ) {
-                Text(
-                    if (choice == RankBy.HEALTHIEST) "Healthiest" else "Least artificial",
-                    style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
-                )
+                LettersUpTo(if (isLowWindow()) 1.6f else Float.MAX_VALUE) {
+                    Text(
+                        if (choice == RankBy.HEALTHIEST) "Healthiest" else "Least artificial",
+                        style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }

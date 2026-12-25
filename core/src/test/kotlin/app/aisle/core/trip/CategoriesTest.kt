@@ -48,6 +48,11 @@ class CategoriesTest {
         "bell peppers" to PRODUCE, "red pepper flakes" to SPICES,
     )
 
+    @Test fun `wheats are a cereal, whatever fills them`() = check(
+        "apricot wheats" to BREAKFAST, "blueberry wheats" to BREAKFAST, "raisin wheats" to BREAKFAST, "malted wheats" to BREAKFAST,
+        "wholegrain apricot wheats" to BREAKFAST, "whole wheat bread" to BAKERY, "bread whole wheat" to BAKERY, "apricots" to PRODUCE,
+    )
+
     @Test fun `frozen wins over what is frozen`() = check(
         "frozen peas" to FROZEN, "peas frozen" to FROZEN, "frozen chicken breast" to FROZEN,
         "bag of frozen corn" to FROZEN, "frozen yogurt" to FROZEN, "frozen dog food" to PET,

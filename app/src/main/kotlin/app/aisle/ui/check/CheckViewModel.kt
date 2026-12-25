@@ -39,11 +39,12 @@ import app.aisle.data.keyOf
 import app.aisle.data.line
 import app.aisle.data.putBack
 import app.aisle.data.takeOneBack
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -293,9 +294,9 @@ internal class CheckViewModel(
             val label = try {
                 val frame = read()
                 withContext(Dispatchers.Default) { LabelText.toFacts(frame) }
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
+                // Turning the phone closes the camera, which cancels the reading but not this, and the page stays.
+                currentCoroutineContext().ensureActive()
                 Log.w("Aisle", "The label could not be photographed", e)
                 passing.update { it.copy(isReading = false, labelProblem = LabelProblem.NO_PICTURE) }
                 return@launch

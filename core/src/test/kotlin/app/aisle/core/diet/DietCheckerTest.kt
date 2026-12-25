@@ -220,6 +220,41 @@ class DietCheckerTest {
         assertEquals(CONFLICT, finding(TREE_NUTS, facts("almonds")).verdict)
     }
 
+    @Test fun `one part of a food that takes several is not its whole list`() {
+        val sweets = listOf("en:sweet-snacks", "en:confectioneries", "en:candies")
+        for ((name, list, categories) in listOf(
+            Triple("Choco Chip Biscuits", "<span class=\"allergen\">wheat flour</span>", listOf("en:biscuits-and-cakes", "en:biscuits")),
+            Triple("Ginger Nuts", "wheat flour", listOf("en:biscuits-and-cakes", "en:biscuits")),
+            Triple("Starmix", "glucose syrup", sweets),
+            Triple("Starmix", "glucose syrup", emptyList()),
+            Triple("Zero choc chip cookies", "whole wheat flour 65%", emptyList()),
+            Triple("Organic choc chip cookies", "organic oat flour", emptyList()),
+            Triple("Choc chip muffin", "xanthan gum", emptyList()),
+            Triple("Protein pizza", "Wheat flour", emptyList()),
+            Triple("Minestrone soup", "durum wheat semolina", listOf("en:meals", "en:soups")),
+            Triple("Chunky chopped tomatoes", "citric acid", listOf("en:canned-tomatoes")),
+        )) {
+            val found = finding(MILK, facts(list, name = name).copy(categoryTags = categories))
+            assertEquals(name, Finding(Concern.ForAllergen(MILK), UNKNOWN, "Only one ingredient is listed", EvidenceSource.MISSING_DATA), found)
+        }
+        assertEquals("what it names still counts", CONFLICT, finding(GLUTEN, facts("wheat flour", name = "Choco Chip Biscuits")).verdict)
+    }
+
+    @Test fun `a food that has only one or two ingredients needs no longer list`() {
+        for ((name, list, category) in listOf(
+            Triple("Easy cook rice", "Long grain rice", "en:rices"), Triple("Porridge", "Rolled oats (100%)", "en:breakfast-cereals"),
+            Triple("Mixed nuts", "Cashews, walnuts", "en:nuts"), Triple("Cashews", "Cashew nuts", "en:nuts"),
+            Triple("Extra virgin", "Olive oil", "en:olive-oils"), Triple("Frozen petits pois", "Garden peas", "en:frozen-vegetables"),
+            Triple("Fusilli", "Durum wheat semolina", "en:pastas"), Triple("Tagliatelle", "Durum wheat semolina", "en:pastas"),
+            Triple("Everyday", "Black tea", "en:teas"), Triple("Sirloin", "British beef", "en:beef"),
+            Triple("Rice cakes", "Wholegrain brown rice", "en:puffed-rice-cakes"), Triple("Strong white bread flour", "Wheat flour", "en:bread-flours"),
+            Triple("Golden syrup", "Partially inverted refiners syrup", "en:syrups"), Triple("Distilled vinegar", "Spirit vinegar", "en:vinegars"),
+            Triple("Absolute black chocolate", "Cocoa solids 100%", "en:chocolates"), Triple("Oven chips", "Potatoes, sunflower oil", "en:crisps"),
+            Triple("Meringue nests", "Sugar pasteurised egg white", "en:biscuits-and-cakes"),
+        )) assertEquals("$name: $list", NOTHING_FOUND, finding(MILK, facts(list, name = name).copy(categoryTags = listOf(category))).verdict)
+        assertEquals(NOTHING_FOUND, finding(EGGS, facts("Pasteurised whole milk", name = "Fresh milk").copy(categoryTags = listOf("en:milks"))).verdict)
+    }
+
     @Test fun `ordinary English lists are recognized whatever the language field says`() {
         for (t in listOf(
             "soluble coffee (34.3%), chicory fibre (oligofructose) (33%), soluble chicory (30.8%), magnesium sulphate.",

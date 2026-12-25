@@ -9,10 +9,15 @@ import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
 import app.aisle.core.SizeUnit
 import app.aisle.core.map.SightingSource
+import app.aisle.data.SeenProduct
+import app.aisle.data.StoreMapRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -226,6 +231,26 @@ class ShelfViewModelTest {
         vm.addToTrolley(spread)
         rig.until { vm.state.value.added != null }
         assertEquals(listOf(spread), rig.items().filter { it.pickedAtMillis != null }.map { it.id })
+    }
+
+    @Test fun `a tag without a name ticks off what was picked from the list, and only something new needs a name`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val beans = rig.shopping.addItem("Baked beans")
+        val vm = viewModel()
+        vm.see(Page().tag("", "£1.20", left = 40).frame(), 3)
+        vm.choose(vm.rows.single().mark)
+        rig.until("the list") { vm.state.value.choice?.matches?.others?.map { it.id } == listOf(beans) }
+        for (add in listOf({ vm.addToTrolley(null) }, vm::addToList)) {
+            vm.setName("")
+            add()
+            assertTrue(vm.state.value.choice!!.nameIsMissing)
+        }
+        vm.addToTrolley(beans)
+        rig.until("the item in the trolley") { vm.state.value.added != null }
+        assertEquals("Baked beans", vm.state.value.added!!.name)
+        val item = rig.items().single()
+        assertEquals("Baked beans" to 120L, item.name to item.priceCents)
+        assertNotNull(item.pickedAtMillis)
     }
 
     @Test fun `add to list leaves it unticked and notes the price of what is there already`() = rig.run {
@@ -783,6 +808,27 @@ class ShelfViewModelTest {
         assertFalse(vm.state.value.isTakingPhoto)
     }
 
+    @Test fun `that a photo did not work can be read before the next frames take over`() = rig.run {
+        val vm = viewModel()
+        for (shelf in listOf(nothing, jamShelf())) {
+            vm.see(shelf, 3)
+            vm.takingPhoto()
+            rig.now += 15_000
+            vm.photoNotTaken()
+            vm.see(shelf, 12)
+            assertEquals(ShelfHelp.PHOTO_FAILED, vm.state.value.help)
+            vm.see(shelf, 13)
+            assertNotEquals(ShelfHelp.PHOTO_FAILED, vm.state.value.help)
+        }
+        assertEquals(3, vm.rows.size)
+        vm.takingPhoto()
+        vm.photoNotTaken()
+        vm.takingPhoto()
+        vm.photoTaken(ImageBitmap(12, 10))
+        vm.backToLive()
+        assertEquals(ShelfHelp.MOVE_CLOSER, vm.state.value.help)
+    }
+
     @Test fun `adding from a photo keeps the photo`() = rig.run {
         rig.shopping.addStore("Shop")
         val vm = viewModel()
@@ -807,6 +853,23 @@ class ShelfViewModelTest {
         val seen = rig.map.traces(shop).first().single().sightings
         assertEquals(2, seen.map { it.viewId }.distinct().size)
         assertEquals(setOf(160L, 189L, 220L), seen.filter { "Jam" in it.name }.map { it.priceCents }.toSet())
+    }
+
+    /** The screen starts reading a photo for as long as it is unread, so it stops waiting at that very moment. */
+    @Test fun `what a photo shows reaches the store map though the reading is cut off once it is on show`() = rig.run {
+        val shop = rig.shopping.addStore("Shop")
+        val slow = object : StoreMapRepository by rig.map {
+            override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?): Long? {
+                delay(20)
+                return rig.map.sawOnShelf(products, viewId)
+            }
+        }
+        val vm = rig.start(ShelfViewModel(rig.shopping, slow, { null }, SavedStateHandle(), clock = { rig.now }))
+        vm.photoTaken(ImageBitmap(120, 100))
+        val screen = launch { vm.readPhoto { scale -> jamShelf().scaled(scale) } }
+        vm.state.first { it.photo?.status == PhotoStatus.READ }
+        screen.cancel()
+        rig.until("the shelf on the map") { rig.map.traces(shop).first().flatMap { it.sightings }.size == 3 }
     }
 
     @Test fun `a real shelf gives steady results`() = rig.run {

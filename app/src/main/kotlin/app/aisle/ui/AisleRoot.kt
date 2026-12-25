@@ -77,8 +77,8 @@ fun AisleRoot(container: AppContainer) {
                     }
                 },
             ) { inner ->
-                // Screens deal with the status bar, so a camera can fill it. The rest is taken off here: the bottom bar, and
-                // on a phone on its side the phone's own buttons and the camera cut-out.
+                // Screens deal with the status bar. The rest is taken off here: the bottom bar, and on a phone on its side the
+                // phone's own buttons and the camera cut-out.
                 val bottom = PaddingValues(bottom = inner.calculateBottomPadding())
                 val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
                 Box(Modifier.fillMaxSize().padding(bottom).consumeWindowInsets(bottom).windowInsetsPadding(sides)) {

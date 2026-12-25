@@ -29,6 +29,7 @@ import app.aisle.ui.check.Samples.oatBiscuits
 import app.aisle.ui.check.Samples.porridge
 import app.aisle.ui.check.Samples.sweets
 import app.aisle.ui.shelf.refusingWhenFull
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -430,6 +431,18 @@ class CheckViewModelTest {
         assertTrue(model.await<CheckView.Label> { it.problem == null }.isReading)
         photo.complete(frame("Ingredients: water, MILK, salt."))
         model.await<CheckView.Result>()
+    }
+
+    /** The camera goes with the screen when the phone is turned, and ends the reading. The page stays. */
+    @Test
+    fun `a label can be taken again after the phone was turned in the middle of the reading`() {
+        val model = open()
+        model.photographLabel()
+        model.await<CheckView.Label>()
+        model.readLabel { throw CancellationException("closed") }
+        val label = model.await<CheckView.Label> { it.problem != null }
+        assertEquals(LabelProblem.NO_PICTURE, label.problem)
+        assertFalse(label.isReading)
     }
 
     @Test

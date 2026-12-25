@@ -3,20 +3,28 @@ package app.aisle.ui.check
 import android.Manifest
 import android.app.Application
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.core.diet.Allergen
@@ -32,13 +40,16 @@ import app.aisle.ui.check.Samples.porridge
 import app.aisle.ui.check.Samples.rated
 import app.aisle.ui.check.Samples.result
 import app.aisle.ui.check.Samples.sweets
+import app.aisle.ui.list.BetweenBars
 import app.aisle.ui.list.LargeText
 import app.aisle.ui.list.LargeTextRule
+import app.aisle.ui.list.ON_ITS_SIDE
 import app.aisle.ui.list.PHONE
 import app.aisle.ui.list.SMALL_PHONE
 import app.aisle.ui.list.shoot
 import app.aisle.ui.theme.AisleTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -57,13 +68,14 @@ class CheckScreenshots {
     @Before
     fun allowCamera() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
 
-    private fun show(state: CheckState, dark: Boolean = false, typed: TypedBarcode = TypedBarcode()) = compose.setContent {
+    private fun show(state: CheckState, dark: Boolean = false, typed: TypedBarcode = TypedBarcode(), modifier: Modifier = Modifier) = compose.setContent {
         AisleTheme(dark) {
-            Surface(color = MaterialTheme.colorScheme.background) { CheckContent(state, typed, FakeCamera(), CheckActions()) }
+            Surface(color = MaterialTheme.colorScheme.background) { CheckContent(state, typed, FakeCamera(), CheckActions(), modifier) }
         }
     }
 
-    private fun show(view: CheckView, dark: Boolean = false, typed: TypedBarcode = TypedBarcode()) = show(CheckState(view), dark, typed)
+    private fun show(view: CheckView, dark: Boolean = false, typed: TypedBarcode = TypedBarcode(), modifier: Modifier = Modifier) =
+        show(CheckState(view), dark, typed, modifier)
 
     private fun shootWith(name: String, text: String) {
         compose.onAllNodesWithText(text, substring = true).onFirst().assertIsDisplayed()
@@ -213,6 +225,13 @@ class CheckScreenshots {
         shootWith("label_camera", "Fill the frame")
     }
 
+    @Test fun `label being read`() {
+        compose.mainClock.autoAdvance = false
+        show(CheckView.Label("Wheaten bread", isReading = true))
+        compose.mainClock.advanceTimeBy(1_000)
+        shootWith("label_reading", "Reading the label")
+    }
+
     @Config(qualifiers = SMALL_PHONE)
     @LargeText
     @Test fun `label camera with a problem, small phone, large letters`() {
@@ -264,5 +283,63 @@ class CheckScreenshots {
     @Test fun `compare, small phone, large letters`() {
         show(comparison)
         shootWith("compare_list_large", "Porridge oats")
+    }
+
+    /** Measured on the picture, some way in from the left, where nothing but the frame is white. */
+    private fun frameHeight(name: String): Float {
+        val picture = BitmapFactory.decodeFile("build/shots/check_$name.png")
+        val lines = (0 until picture.height).filter { picture.getPixel(picture.width * 3 / 20, it) == Color.White.toArgb() }
+        return (lines.last() - lines.first()) / ApplicationProvider.getApplicationContext<Application>().resources.displayMetrics.density
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @LargeText
+    @Test fun `scan on its side, large letters, with room for a barcode in the frame`() {
+        show(CheckView.Scan(checked = 3), dark = true, modifier = BetweenBars)
+        shootWith("scan_side_large_dark", "Hold the barcode")
+        assertTrue("${frameHeight("scan_side_large_dark")} dp", frameHeight("scan_side_large_dark") > 100)
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @Test fun `label camera on its side`() {
+        show(CheckView.Label("Wheaten bread"), modifier = BetweenBars)
+        shootWith("label_camera_side", "Fill the frame")
+    }
+
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    @Test fun `little data, small phone on its side`() {
+        show(result(bare, listed = item("Wheaten bread")), modifier = Modifier.padding(bottom = 80.dp))
+        shootWith("unknown_side_small", "Can’t tell")
+    }
+
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    @LargeText
+    @Test fun `compare on its side, small phone, large letters`() {
+        show(comparison, modifier = Modifier.padding(bottom = 80.dp))
+        shootWith("compare_side_small_large", "Porridge oats")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @Test fun `compare on its side`() {
+        show(comparison, modifier = BetweenBars)
+        shootWith("compare_side", "Porridge oats")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @LargeText
+    @Test fun `compare on its side, large letters, dark`() {
+        show(comparison, dark = true, modifier = BetweenBars)
+        shootWith("compare_side_large_dark", "Porridge oats")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Oaty biscuits"))
+        compose.onNode(hasText("Oaty biscuits")).run { assertEquals(getUnclippedBoundsInRoot(), getBoundsInRoot()) }
+        shoot("check_compare_side_large_dark_2")
+    }
+
+    @LargeText
+    @Test fun `with large letters the buttons under a result are of one height`() {
+        show(result(porridge))
+        shootWith("nothing_found_large", "Porridge oats")
+        val (next, add) = listOf("Scan next", "Add to trolley").map { compose.onNode(hasText(it) and hasClickAction()).getBoundsInRoot() }
+        assertEquals(next.top to next.bottom, add.top to add.bottom)
     }
 }

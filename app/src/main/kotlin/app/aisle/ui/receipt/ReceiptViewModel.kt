@@ -1,5 +1,6 @@
 package app.aisle.ui.receipt
 
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.SavedStateHandle
@@ -33,6 +34,7 @@ class ReceiptViewModel(
     private val shopping: ShoppingRepository,
     private val saved: SavedStateHandle,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
+    private val uptime: () -> Long = SystemClock::uptimeMillis,
 ) : ViewModel(), ReceiptActions {
     private val _state = MutableStateFlow(ReceiptState())
     val state: StateFlow<ReceiptState> = _state.asStateFlow()
@@ -52,6 +54,9 @@ class ReceiptViewModel(
 
     /** The first part was made of several photos, because of corrections. */
     private var isMerged = false
+
+    /** The buttons at the bottom change under the thumb, so the second tap of a double tap would finish the trip. */
+    private var buttonsChangedAt = Long.MIN_VALUE / 2
 
     init {
         saved.get<String>(SAVED)?.let(SavedReceipt::from)?.let { before ->
@@ -152,6 +157,7 @@ class ReceiptViewModel(
             }
             receipt = withContext(worker) { ReceiptParser.merge(parts) }
             compare()
+            buttonsChangedAt = uptime()
             _state.update { it.copy(isBusy = false) }
             save()
         }
@@ -167,6 +173,7 @@ class ReceiptViewModel(
     private fun correct(change: (Receipt) -> Receipt) {
         receipt = change(receipt ?: return)
         isCorrected = true
+        buttonsChangedAt = uptime()
         keepEdit(null)
         _state.update { it.copy(savedPrices = null) }
         save()
@@ -215,7 +222,7 @@ class ReceiptViewModel(
 
     override fun usePrices() {
         val prices = state.value.check?.toSave.orEmpty()
-        if (prices.isEmpty() || state.value.isBusy) return
+        if (prices.isEmpty() || state.value.isBusy || isSecondTap()) return
         _state.update { it.copy(isBusy = true) }
         viewModelScope.launch {
             withContext(NonCancellable) {
@@ -229,6 +236,7 @@ class ReceiptViewModel(
                     }
                     listIsFixed = true
                 }
+                buttonsChangedAt = uptime()
                 _state.update { it.copy(isBusy = false, savedPrices = if (isStored) prices.size else null, isNotSaved = !isStored) }
                 save()
             }
@@ -236,13 +244,14 @@ class ReceiptViewModel(
     }
 
     override fun skipPrices() {
-        if (state.value.isBusy) return
+        if (state.value.isBusy || isSecondTap()) return
+        buttonsChangedAt = uptime()
         _state.update { it.copy(savedPrices = 0) }
         save()
     }
 
     override fun finishTrip(keepUnticked: Boolean) {
-        if (state.value.isBusy) return
+        if (state.value.isBusy || isSecondTap()) return
         _state.update { it.copy(isBusy = true) }
         viewModelScope.launch {
             withContext(NonCancellable) {
@@ -253,6 +262,8 @@ class ReceiptViewModel(
         }
     }
 
+    private fun isSecondTap() = uptime() - buttonsChangedAt < DOUBLE_TAP_MILLIS
+
     override fun notSavedSeen() = _state.update { it.copy(isNotSaved = false) }
 
     private fun save() {
@@ -262,5 +273,6 @@ class ReceiptViewModel(
     private companion object {
         const val SAVED = "receipt"
         const val EDIT = "edit"
+        const val DOUBLE_TAP_MILLIS = 500L
     }
 }

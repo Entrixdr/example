@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,10 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.ui.theme.AisleTheme
@@ -87,6 +92,24 @@ class CameraGateTest {
         compose.onNodeWithText("Open the phone’s settings").assertIsDisplayed()
     }
 
+    /** While a screen comes in it is on show but not resumed yet. */
+    @Test fun `a camera that was allowed elsewhere is not asked for again while the screen comes back`() {
+        val comingIn = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.STARTED }
+        }
+        val screen = StateRestorationTester(compose)
+        screen.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides comingIn) {
+                AisleTheme(false) { CameraGate("Compare the prices on a shelf") { Text("The camera") } }
+            }
+        }
+        compose.onNodeWithText("Allow camera").assertIsDisplayed()
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        screen.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Allow camera").assertDoesNotExist()
+        compose.onNodeWithText("The camera").assertIsDisplayed()
+    }
+
     @Test @Config(qualifiers = "w320dp-h440dp-320dpi")
     fun `the first line is clear of the clock when the page is taller than the screen`() {
         lateinit var view: View
@@ -109,6 +132,6 @@ class CameraGateTest {
         show()
         repeat(2) { compose.onNodeWithText("Allow camera").performClick() }
         compose.onNodeWithText("Open the phone’s settings").performClick()
-        compose.onNodeWithText("Permissions in the phone's settings", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Permissions in the phone’s settings", substring = true).assertIsDisplayed()
     }
 }

@@ -33,6 +33,44 @@ class KindsTest {
         "Terrys Chocolate Orange" to "Chocolate",
     )
 
+    @Test fun `tinned fish is not the oil or the water it lies in`() = check(
+        "Tuna Chunks in Spring Water 4 x 145g" to "Tinned fish",
+        "Tuna Steak in Sunflower Oil" to "Tinned fish",
+        "Sardines in Olive Oil 120g" to "Tinned fish",
+        "Ballygowan Spring Water 2L" to "Water",
+        "Light in Colour Olive Oil 1L" to "Cooking oils",
+    )
+
+    @Test fun `soup, crisps and biscuits at the end of a name are never a flavour`() = check(
+        "Butternut Squash Soup 600g" to "Soup",
+        "Garden Pea & Ham Soup" to "Soup",
+        "Mature Cheddar & Red Onion Crisps" to "Crisps",
+        "Sea Salt & Cider Vinegar Crisps" to "Crisps",
+        "Dark Chocolate Chip Oat Biscuits" to "Biscuits",
+        "Belgian White Chocolate Cookies" to "Biscuits",
+        "Digestives Milk Chocolate 266g" to "Biscuits",
+        "Tomato Ketchup 50% Less Sugar & Salt" to "Table sauces",
+        "Tayto Smoky Bacon" to "Crisps",
+    )
+
+    @Test fun `British names that mean something else word by word`() = check(
+        "Fig Rolls 200g" to "Biscuits",
+        "Wheat Biscuits 24 Pack" to "Cereals",
+        "Rice Pops 375g" to "Cereals",
+        "Mini Cheddars 6 Pack" to "Crisps",
+        "Prawn Crackers" to "Crisps",
+        "Greek Style Salad Cheese" to "Cheese",
+        "Victoria Sponge" to "Cakes and pastries",
+        "Trifle Sponges 8 Pack" to "Cakes and pastries",
+        "White Wine Vinegar 350ml" to "Table sauces",
+        "Haagen-Dazs Vanilla 460ml" to "Ice cream",
+        "Cheese & Onion Quiche" to "Picnic food",
+        "Bounty 4 Pack" to "Chocolate",
+        "Rock Salt" to "Herbs and spices",
+        "Coffee Beans 1kg" to "Tea and coffee",
+        "Baker Street White Bread" to "Bread",
+    )
+
     @Test fun `counters and cupboards of a shop here have a kind too`() = check(
         "Scotch Egg 2 Pack" to "Picnic food",
         "Egg Mayonnaise 200g" to "Dips and salads",

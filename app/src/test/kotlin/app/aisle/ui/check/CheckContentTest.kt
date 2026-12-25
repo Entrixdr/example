@@ -2,9 +2,15 @@ package app.aisle.ui.check
 
 import android.Manifest
 import android.app.Application
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,9 +21,11 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -30,6 +38,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -44,6 +54,8 @@ import app.aisle.ui.check.Samples.porridge
 import app.aisle.ui.check.Samples.rated
 import app.aisle.ui.check.Samples.result
 import app.aisle.ui.check.Samples.sweets
+import app.aisle.ui.list.BetweenBars
+import app.aisle.ui.list.ON_ITS_SIDE
 import app.aisle.ui.list.PHONE
 import app.aisle.ui.theme.AisleTheme
 import org.junit.Assert.assertEquals
@@ -55,6 +67,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = PHONE, application = Application::class)
@@ -94,9 +107,13 @@ class CheckContentTest {
     @Before
     fun allowCamera() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
 
-    private fun show(state: CheckState) {
+    private fun show(state: CheckState, modifier: Modifier = Modifier, fontScale: Float = 1f) {
         this.state = state
-        compose.setContent { AisleTheme(dark = false) { CheckContent(this.state, typed, camera, actions) } }
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                AisleTheme(dark = false) { CheckContent(this.state, typed, camera, actions, modifier) }
+            }
+        }
     }
 
     private fun show(view: CheckView, notice: CheckNotice? = null) = show(CheckState(view, notice = notice))
@@ -380,11 +397,15 @@ class CheckContentTest {
         assertEquals(listOf("read", "back"), heard)
         state = CheckState(CheckView.Label(null, isReading = true))
         compose.onNodeWithText("Reading the label").assertIsNotEnabled()
+        compose.onNode(turningCircle).assertIsDisplayed()
         state = CheckState(CheckView.Label("Digestives"))
+        compose.onNode(turningCircle).assertDoesNotExist()
         compose.onNodeWithText("Ingredients of Digestives").assertIsDisplayed()
         state = CheckState(CheckView.Label("Digestives", problem = LabelProblem.NO_LIST))
         compose.onNodeWithText("No ingredients list found.", substring = true).assertIsDisplayed()
     }
+
+    private val turningCircle = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
 
     private fun comparison(by: RankBy = RankBy.HEALTHIEST) = CheckView.Compare(
         by, listOf(ComparedProduct(1, rated(porridge))), listOf(ComparedProduct(2, rated(bare))),
@@ -408,6 +429,53 @@ class CheckContentTest {
         tap("Least artificial")
         assertEquals(listOf("open 1", "remove 2", "sort LEAST_ARTIFICIAL"), heard)
         assertEverythingIsBigEnoughToHit()
+    }
+
+    /** Nothing of it is cut off by what lies around it. */
+    private fun assertWhole(what: SemanticsMatcher, useUnmergedTree: Boolean = false) =
+        compose.onNode(what, useUnmergedTree).run { assertEquals(getUnclippedBoundsInRoot(), getBoundsInRoot()) }
+
+    @Test
+    @Config(qualifiers = ON_ITS_SIDE)
+    fun `on its side the comparison shows a whole product between the bars, also under a heading`() {
+        show(CheckState(comparison()), BetweenBars)
+        assertWhole(hasText("Porridge oats") and hasClickAction())
+        for (button in listOf("Healthiest", "Least artificial", "Scan next")) assertWhole(hasText(button) and hasClickAction())
+        assertEverythingIsBigEnoughToHit()
+        state = CheckState(comparison().copy(suitable = emptyList()))
+        assertWhole(hasText("Wheaten bread") and hasClickAction())
+        tap("Least artificial")
+        tap("Scan next")
+        assertEquals(listOf("sort LEAST_ARTIFICIAL", "scan"), heard)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = ON_ITS_SIDE)
+    fun `the largest letters do not break the words of the sorting on its side`() {
+        show(CheckState(comparison()), BetweenBars, fontScale = 2f)
+        for ((words, lines) in listOf("Healthiest" to 1, "Least artificial" to 2)) {
+            val found = mutableListOf<TextLayoutResult>()
+            assertTrue(compose.onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(found))
+            assertEquals(words, lines, found.single().lineCount)
+            assertFalse(words, found.single().didOverflowHeight)
+        }
+    }
+
+    /** 360 by 640, less the status bar and the buttons at the side, which Android does not count in before 15. */
+    @Test
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    fun `on a small phone on its side the comparison shows a whole product`() {
+        show(CheckState(comparison()), Modifier.padding(bottom = 80.dp))
+        assertWhole(hasText("Porridge oats") and hasClickAction())
+        for (button in listOf("Healthiest", "Least artificial", "Scan next")) assertWhole(hasText(button) and hasClickAction())
+    }
+
+    @Test
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    fun `on a small phone on its side with its own buttons the headline of the result stays in view`() {
+        show(result(bare, listed = item("Wheaten bread")), Modifier.padding(bottom = 80.dp))
+        assertWhole(hasText("Can’t tell"), useUnmergedTree = true)
     }
 
     @Test

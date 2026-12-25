@@ -151,7 +151,7 @@ private fun ShoppingList(ready: ListState.Ready, draft: String, actions: ListAct
                 ListRows(ready, isNarrow, actions)
                 Notices(ready.notice, actions, Modifier.align(Alignment.BottomCenter))
             }
-            if (ready.pad != null) PricePadPanel(ready.pad, actions) else AddBar(ready, draft, actions)
+            if (ready.pad != null) PricePadPanel(ready.pad, this@BoxWithConstraints.maxHeight, actions) else AddBar(ready, draft, actions)
         }
     }
     ListSheets(ready, actions)

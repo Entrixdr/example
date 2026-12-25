@@ -188,6 +188,7 @@ Results, worst first:
   and the doubt from a dairy or egg name for products marked vegan that list a plant base.
 - NOTHING_FOUND requires an ingredients list in a language the checker supports, a product
   name that suggests no allergen the list lacks, and no warning about unnamed "other allergens".
+  One part of a food that takes several ("wheat flour" for biscuits) is not a full list.
 - "Coconut milk", "peanut butter", "cocoa butter", "buckwheat", "nutmeg" and similar must
   not trigger the wrong allergen.
 - Swaps come from the same category, are checked by the same rules, and only

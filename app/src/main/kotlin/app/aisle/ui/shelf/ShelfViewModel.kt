@@ -74,6 +74,7 @@ class ShelfViewModel(
     private var tracker = ShelfTracker()
     private var lastReadAt = clock()
     private var lastFrameAt = clock()
+    private var photoFailedAt: Long? = null
 
     /** Frames and barcodes reach the tracker from two sides, and it takes one call at a time. */
     private val tracking = worker.limitedParallelism(1)
@@ -135,18 +136,22 @@ class ShelfViewModel(
             val waited = now - lastReadAt
             if (look.settled.isNotEmpty() && waited < GLANCE_MILLIS) return
             val help = if (waited >= PATIENCE_MILLIS) ShelfHelp.TRY_PHOTO else ShelfHelp.MOVE_CLOSER
-            _state.update { it.copy(help = help, outlines = emptyList(), resultsAreOld = !it.results.isEmpty) }
+            _state.update { it.copy(help = help.unlessPhotoFailed(now), outlines = emptyList(), resultsAreOld = !it.results.isEmpty) }
             return
         }
         lastReadAt = now
         tags = look.settled
         reading = look.reading
         place = onScreen::map
-        _state.update { it.copy(results = reading.results, resultsAreOld = false, outlines = reading.outlines(place), help = null) }
+        _state.update { it.copy(results = reading.results, resultsAreOld = false, outlines = reading.outlines(place), help = null.unlessPhotoFailed(now)) }
         sightings.rename(look.renamed)
         sightings.saw(look.visible.mapNotNull { it.seen() }, now)
         sightings.write(now)
     }
+
+    /** The next frame comes at once, and what it has to say would hide that the photo did not work. */
+    private fun ShelfHelp?.unlessPhotoFailed(now: Long): ShelfHelp? =
+        if (photoFailedAt?.let { now - it < PATIENCE_MILLIS } == true) ShelfHelp.PHOTO_FAILED else this
 
     private fun isScanning(with: ShelfTracker) = with === tracker && state.value.mode == ShelfMode.LIVE
 
@@ -219,7 +224,7 @@ class ShelfViewModel(
         tracker = ShelfTracker()
         lastReadAt = clock()
         lastFrameAt = lastReadAt
-        _state.update { it.copy(outlines = emptyList(), help = ShelfHelp.MOVE_CLOSER) }
+        _state.update { it.copy(outlines = emptyList(), help = ShelfHelp.MOVE_CLOSER.unlessPhotoFailed(lastReadAt)) }
     }
 
     /** Ranks the same tags again. */
@@ -230,7 +235,7 @@ class ShelfViewModel(
 
     private fun finishSightings() {
         val now = clock()
-        viewModelScope.launch { withContext(NonCancellable) { isStored { sightings.write(now, isLast = true) } } }
+        viewModelScope.launch { isStored { sightings.write(now, isLast = true) } }
     }
 
     private fun ShelfTag.seen(): SeenProduct? =
@@ -238,10 +243,14 @@ class ShelfViewModel(
 
     // --- one photo -------------------------------------------------------------------------------------------------
 
-    fun takingPhoto() = _state.update { it.copy(isTakingPhoto = true) }
+    fun takingPhoto() {
+        photoFailedAt = null
+        _state.update { it.copy(isTakingPhoto = true) }
+    }
 
     fun photoNotTaken() {
         lastReadAt = clock()
+        photoFailedAt = lastReadAt
         _state.update { it.copy(isTakingPhoto = false, help = ShelfHelp.PHOTO_FAILED) }
     }
 
@@ -331,7 +340,7 @@ class ShelfViewModel(
     /** Ticks [itemId] off with the price on the tag, or adds a new item when it is null. */
     override fun addToTrolley(itemId: Long?) {
         if (itemId == null && needsOtherName()) return
-        save { choice, price ->
+        save(needsName = onList(itemId) == null) { choice, price ->
             val item = onList(itemId) ?: waitingItem(choice.name)
             val another = if (item == null) onePackOf(choice, price) else null
             if (item != null) {
@@ -360,7 +369,7 @@ class ShelfViewModel(
         if (needsOtherName()) return
         val isThere = (onList(shown.target?.id) ?: waitingItem(shown.name)) != null
         if (isThere && shown.price.isBlank() && shown.offer == null) return setChoice { it?.copy(isEditingPrice = true, priceIsUnreadable = true) }
-        save(::noteOnList)
+        save(needsName = true, ::noteOnList)
     }
 
     private suspend fun noteOnList(choice: Choice, price: Long?): Pair<String, AddedWhere> {
@@ -401,12 +410,12 @@ class ShelfViewModel(
             ?: same.find { it.mayCost(price, offer) && (choice.soldPer == null || it.priceCents == price) }
     }
 
-    private fun save(change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {
+    private fun save(needsName: Boolean, change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {
         val choice = state.value.choice ?: return
         if (choice.isSaving || !choice.hasShop) return
         val price = parsePrice(choice.price)
         if (price == null && choice.price.isNotBlank()) return setChoice { it?.copy(isEditingPrice = true, priceIsUnreadable = true) }
-        if (choice.name.isBlank() && choice.target == null) return setChoice { it?.copy(isEditingName = true, nameIsMissing = true) }
+        if (needsName && choice.name.isBlank() && choice.target == null) return setChoice { it?.copy(isEditingName = true, nameIsMissing = true) }
         _state.update { it.copy(choice = choice.copy(isSaving = true)) }
         viewModelScope.launch {
             withContext(NonCancellable) {

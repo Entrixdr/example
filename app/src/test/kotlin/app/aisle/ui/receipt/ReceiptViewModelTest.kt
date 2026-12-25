@@ -37,7 +37,9 @@ class ReceiptViewModelTest {
 
     private val whole = till("Whole Milk" to "1.45", "Cheddar Cheese" to "2.50", "Bananas" to "1.00", "TOTAL" to "4.95")
 
-    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = rig.start(ReceiptViewModel(rig.shopping, saved))
+    private var uptime = 1_000L
+
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = rig.start(ReceiptViewModel(rig.shopping, saved, uptime = { uptime }))
 
     private suspend fun ReceiptViewModel.photograph(frame: OcrFrame) {
         takingPhoto()
@@ -48,6 +50,8 @@ class ReceiptViewModelTest {
     private suspend fun ReceiptViewModel.checked(): ReceiptCheck {
         check()
         rig.until("the check") { state.value.check != null }
+        // Nobody answers what they have not looked at.
+        uptime += 1_000
         return state.value.check!!
     }
 
@@ -149,6 +153,7 @@ class ReceiptViewModelTest {
         rig.until("the prices to be kept") { vm.state.value.savedPrices == 2 }
         assertEquals("the overcharge is still there to show at the desk", 50L, vm.state.value.check!!.overchargedCents)
         assertEquals(listOf(145L, 250L), rig.items().filter { it.pickedAtMillis != null }.map { it.priceCents })
+        uptime += 1_000
         vm.finishTrip(keepUnticked = true)
         rig.until("the end of the trip") { vm.state.value.isFinished }
         assertEquals(listOf("Eggs"), rig.items().map { it.name })
@@ -168,11 +173,13 @@ class ReceiptViewModelTest {
             assertFalse(vm.state.value.isBusy)
             vm.notSavedSeen()
             assertFalse(vm.state.value.isNotSaved)
+            uptime += 1_000
         }
         assertEquals(null to false, vm.state.value.savedPrices to vm.state.value.isFinished)
         rig.isFull = false
         vm.usePrices()
         rig.until("the prices to be kept") { vm.state.value.savedPrices == 2 }
+        uptime += 1_000
         vm.finishTrip(true)
         rig.until("the end of the trip") { vm.state.value.isFinished }
     }
@@ -191,6 +198,7 @@ class ReceiptViewModelTest {
             if (!vm.state.value.isNotSaved) break
             assertEquals("with room for $room", before, rig.items())
             vm.notSavedSeen()
+            uptime += 1_000
         }
         assertEquals(listOf(145L, 250L), rig.items().map { it.priceCents })
     }
@@ -232,6 +240,56 @@ class ReceiptViewModelTest {
         rig.until("the end of the trip") { again.state.value.isFinished }
         rig.shopping.addItem("Cheddar cheese")
         assertEquals(200L, rig.items().single().priceCents)
+    }
+
+    /** The buttons that end the trip come up under the thumb, in the place of the one that was just tapped. */
+    @Test fun `the second tap of a double tap does not finish the trip or clear the list`() = rig.run {
+        trolley("Whole milk" to 145, "Cheddar cheese" to 200)
+        rig.shopping.addItem("Eggs")
+        val vm = viewModel()
+        vm.photograph(whole)
+        val taps = listOf<Pair<String, suspend () -> Unit>>(
+            "Check it" to {
+                vm.check()
+                rig.until("the check") { vm.state.value.check != null }
+            },
+            "Don’t keep them" to { vm.skipPrices() },
+            "Take this line out" to {
+                vm.editLine(2)
+                uptime += 1_000
+                vm.removeLine()
+            },
+            "Use these prices" to {
+                vm.usePrices()
+                rig.until("the prices to be kept") { vm.state.value.savedPrices == 2 }
+            },
+        )
+        for ((button, tap) in taps) {
+            uptime += 1_000
+            tap()
+            uptime += 200
+            vm.finishTrip(keepUnticked = false)
+            assertFalse(button, vm.state.value.isBusy || vm.state.value.isFinished)
+        }
+        assertEquals(listOf("Whole milk", "Cheddar cheese", "Eggs"), rig.items().map { it.name })
+        uptime += 400
+        vm.finishTrip(keepUnticked = false)
+        rig.until("the end of the trip") { vm.state.value.isFinished }
+    }
+
+    @Test fun `the second tap on the button for the check does not answer what to do with the prices`() = rig.run {
+        trolley("Whole milk" to 145, "Cheddar cheese" to 200)
+        val vm = viewModel()
+        vm.photograph(whole)
+        vm.check()
+        rig.until("the check") { vm.state.value.check != null }
+        uptime += 200
+        vm.skipPrices()
+        vm.usePrices()
+        assertEquals(null to false, vm.state.value.savedPrices to vm.state.value.isBusy)
+        uptime += 400
+        vm.skipPrices()
+        assertEquals(0, vm.state.value.savedPrices)
     }
 
     @Test fun `without a shop or a trolley the receipt is still shown`() = rig.run {
