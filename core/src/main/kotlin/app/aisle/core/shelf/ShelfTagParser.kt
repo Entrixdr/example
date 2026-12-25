@@ -67,19 +67,35 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     /** Prices of one that everybody pays, as far as the words beside them tell. */
     private val plain = amounts.prices.filter { it.multiBuy == null && !isLabelled(it, Label.MEMBER) }
 
-    /** Offers and card prices in a strip under all of a label, wherever in the strip they are printed, and the price they are for. */
-    private val strips: Map<Amount, Amount> = amounts.prices.mapNotNull { a -> priceOver(a)?.let { a to it } }.toMap()
+    private fun lineOf(a: Amount): Phrase? = page.phrases.firstOrNull { a.words.first() in it.words }
+
+    private fun isNameLine(phrase: Phrase) = phrase.words.none(amounts::explains) && names.isName(phrase)
+
+    /** Lines with an offer or a card price on top of a label: its name begins closer below than anything ends above. */
+    private val headings: Set<Phrase> = (amounts.prices - plain.toSet()).mapNotNull(::lineOf).filter { line ->
+        val strip = line.place
+        val around = strip.copy(left = strip.left - 4 * strip.height, right = strip.right + 4 * strip.height)
+        val above = page.phrases.filter { it.place.centerY < strip.top && it.place.overlapX(around) > 0 }.minOfOrNull { strip.top - it.place.bottom }
+        val below = page.phrases.filter { it.place.centerY > strip.bottom && it.place.overlapX(strip) > 0 && isNameLine(it) }.minOfOrNull { it.place.top - strip.bottom }
+        below != null && below < min(strip.height, above ?: Double.MAX_VALUE)
+    }.toSet()
+
+    /** Offers and card prices in a strip over or under all of a label, wherever in the strip they are printed, and the price they are for. */
+    private val strips: Map<Amount, Amount> = amounts.prices.mapNotNull { a -> priceOf(a)?.let { a to it } }.toMap()
 
     /** Prices that share a tag with a more important price of about the same size, such as a card price next to it. */
     private val partOf: Map<Amount, Amount> = strips + amounts.prices.mapNotNull { a -> leaderOf(a)?.let { a to it } }
 
-    private fun priceOver(strip: Amount): Amount? {
-        val above = plain.filter { it !== strip && it.height > strip.height * 1.05 && strip.place.centerY - it.place.centerY in it.height * 0.6..it.height * 2.3 }
-        if (above.isEmpty()) return null
-        val line = page.phrases.firstOrNull { strip.words.first() in it.words } ?: return null
+    private fun priceOf(strip: Amount): Amount? {
+        val line = lineOf(strip) ?: return null
+        val level = plain.filter { it !== strip && it.height > strip.height * 1.05 }.filter {
+            if (line in headings) it.place.centerY - strip.place.centerY in it.height * 0.8..it.height * 3.5
+            else strip.place.centerY - it.place.centerY in it.height * 0.6..it.height * 2.3
+        }
+        if (level.isEmpty()) return null
         // Beside a price it takes some words, even if they were misread, to make it one of these.
         if (strip.multiBuy == null && (line.words.sumOf { it.letters } < 4 || isLabelled(strip, Label.SALE) || isLabelled(strip, Label.REGULAR))) return null
-        val price = above.filter { it.place.right > line.place.left && it.place.left - line.place.right < it.height * 8 }.minByOrNull { it.place.right } ?: return null
+        val price = level.filter { it.place.right > line.place.left && it.place.left - line.place.right < it.height * 8 }.minByOrNull { it.place.right } ?: return null
         if (strip.multiBuy == null && strip.cents < price.cents && !isPlausibleOffer(strip, price.cents)) return null
         if (price.place.overlapX(line.place) > 0) return price
         val row = plain.filter { it.height > max(price.height * 0.7, strip.height * 1.05) && abs(it.place.centerY - price.place.centerY) < price.height }.sortedBy { it.place.left }
@@ -138,16 +154,17 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val out = mutableListOf<Candidate>()
         val claimed = mutableListOf<Place>()
         var typicalHeight = 0.0
-        var waiting = amounts.prices.let { it - inLists(it - strips.keys) - differences(it) - besideUnreadable(it) }
+        val listed = inLists(amounts.prices - strips.keys)
+        var waiting = amounts.prices.let { it - listed - strips.filterValues(listed::contains).keys - differences(it) - besideUnreadable(it) }
         // Smaller prices near a larger one are read as part of its tag first; those no tag claimed get their own turn.
         while (waiting.isNotEmpty()) {
             // Three prices can each lead the next; the tallest then goes first, so that every pass settles at least one.
             val leading = waiting.filter { a -> waiting.none { b -> leads(b, a) } }.ifEmpty { listOf(waiting.maxBy { it.height }) }
             if (typicalHeight == 0.0) typicalHeight = leading.filter { it.form !in uncertainForms }.map { it.height }.median()
-            val anchors = leading.map { Anchor(it.place, it) }
+            val anchors = leading.map { Anchor(it.place, it, isExtra = it !in plain) }
             val done = mutableSetOf<Amount>()
             val doneWords = mutableSetOf<Word>()
-            TagRegions(page, { p -> p.words.none(amounts::explains) && names.isName(p) }) { score(it) }.split(anchors + cutOffNumbers(anchors), claimed.toList()) { regions ->
+            TagRegions(page, { it in headings || isNameLine(it) }) { score(it) }.split(anchors + cutOffNumbers(anchors), claimed.toList()) { regions ->
                 val places = mutableListOf<Place>()
                 for (region in regions) {
                     val read = interpret(region) ?: continue

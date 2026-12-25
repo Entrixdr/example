@@ -9,8 +9,11 @@ internal data class Cut(val x: Double, val lean: Double, val level: Double, val 
     fun xAt(y: Double) = x + lean * (y - level)
 }
 
-/** Something that must be a tag of its own: a price, or a number cut off by a neighbour or the photo's edge. */
-internal class Anchor(val place: Place, val amount: Amount?) {
+/**
+ * Something that must be a tag of its own: a price, or a number cut off by a neighbour or the photo's edge.
+ * [isExtra]: an offer or a card price, which may stand above or below the price on the same label.
+ */
+internal class Anchor(val place: Place, val amount: Amount?, val isExtra: Boolean = false) {
     val height: Double get() = place.height
 }
 
@@ -43,7 +46,7 @@ internal class TagRegions(private val page: TagPage, private val startsLabel: (P
 
     /** Where the label of the [lower] of two prices above each other begins, if both have one: at the first name below the [upper] price. */
     private fun border(upper: Anchor, lower: Anchor): Double? {
-        if (upper.place.overlapX(lower.place) <= 0 || min(upper.height, lower.height) < max(upper.height, lower.height) * ALIKE) return null
+        if (upper.isExtra || lower.isExtra || upper.place.overlapX(lower.place) <= 0 || min(upper.height, lower.height) < max(upper.height, lower.height) * ALIKE) return null
         return page.phrases.filter {
             it.place.centerY > upper.place.bottom && it.place.centerY < lower.place.centerY && it.place.left < lower.place.right &&
                 it.place.right > lower.place.left - SIDE_REACH * lower.height && startsLabel(it)

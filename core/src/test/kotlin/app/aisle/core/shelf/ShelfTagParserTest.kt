@@ -135,6 +135,26 @@ class ShelfTagParserTest {
         assertEquals(listOf(MultiBuy(3, 400), MultiBuy(3, 250)), tags.map { it.multiBuy })
     }
 
+    @Test fun `offers in a column of prices that is no shelf are left out with it`() {
+        val sheet = Sheet(1000, 1200)
+        for ((i, offer) in listOf("£1.60" to "3 for £4.00", "£1.00" to "3 for £2.50", "£4.50" to "2 for £8.00", "£2.10" to "2 for £4.00").withIndex()) {
+            sheet.text("Baked Beans 415g", 100, 100 + i * 160, 24).text(offer.first, 100, 130 + i * 160, 50).text(offer.second, 100, 190 + i * 160, 28)
+        }
+        assertEquals(emptyList<ShelfTag>(), sheet.read())
+    }
+
+    @Test fun `a strip on top of a label belongs to it and not to the label above`() {
+        for (height in listOf(32, 40, 45)) for (left in listOf(40, 240)) for ((strip, offer, card) in listOf(Triple("2 for £1.50", MultiBuy(2, 150), null), Triple("Clubcard Price £0.80", null, 80L))) {
+            val tags = Sheet().text("Heinz Baked Beans", 40, 100, 24).text("415g", 40, 134, 20).text("£1.60", 355, 150, 50).text(strip, left, 250, height)
+                .text("Branston Baked Beans", 40, 252 + height, 24).text("410g", 40, 286 + height, 20).text("£1.00", 355, 302 + height, 50).read()
+            val what = "$strip at $left, $height tall"
+            assertEquals(what, listOf("Heinz Baked Beans", "Branston Baked Beans"), tags.map { it.name })
+            assertEquals(what, listOf(160L, 100L), tags.map { it.priceCents })
+            assertEquals(what, listOf(null, offer), tags.map { it.multiBuy })
+            assertEquals(what, listOf(null, card), tags.map { it.memberPriceCents })
+        }
+    }
+
     // The price left of everything else
 
     @Test fun `labels with the price on the left keep their names when the picture cuts the first one off`() {
