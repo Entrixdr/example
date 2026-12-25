@@ -5,8 +5,11 @@ import app.aisle.core.walk.WalkPoint
 import app.aisle.data.SeenProduct
 import app.aisle.data.StoreMapRepository
 import app.aisle.data.Walk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -51,6 +54,23 @@ class ShelfSightingsTest {
         look(0, 1000, "Jam")
         look(1000, 9000, "Jam", "Honey", "Marmalade")
         assertEquals(mapOf(1L to listOf("Jam", "Honey", "Marmalade")), map.byView)
+    }
+
+    @Test fun `what is being written is not lost when the screen closes`() = runBlocking {
+        val goOn = CompletableDeferred<Unit>()
+        val slow = object : StoreMapRepository by map {
+            override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?): Long {
+                goOn.await()
+                return map.sawOnShelf(products, viewId)
+            }
+        }
+        val sightings = ShelfSightings(slow)
+        sightings.saw(products("Jam"), 0)
+        val screen = launch(start = CoroutineStart.UNDISPATCHED) { sightings.write(1_000) }
+        screen.cancel()
+        goOn.complete(Unit)
+        screen.join()
+        assertEquals(mapOf(1L to listOf("Jam")), map.byView)
     }
 
     @Test fun `writes are at most one a second`() = runBlocking {

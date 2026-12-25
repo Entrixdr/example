@@ -3,8 +3,10 @@ package app.aisle.ui.shelf
 import app.aisle.core.itemKey
 import app.aisle.data.SeenProduct
 import app.aisle.data.StoreMapRepository
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Tells the store map what stood together on a shelf. Products share a view while the phone stays where it is; the
@@ -99,10 +101,15 @@ class ShelfSightings(private val map: StoreMapRepository) {
         }
     }
 
-    /** Writes what is due: one view at a time and at most once in [WRITE_MILLIS], unless this [isLast]. */
-    suspend fun write(atMillis: Long, isLast: Boolean = false) = writing.withLock {
+    /**
+     * Writes what is due: one view at a time and at most once in [WRITE_MILLIS], unless this [isLast]. Goes on to the end when the
+     * caller is cancelled, as what is being written is no longer among what waits.
+     */
+    suspend fun write(atMillis: Long, isLast: Boolean = false) = withContext(NonCancellable) { writing.withLock { writeDue(atMillis, isLast) } }
+
+    private suspend fun writeDue(atMillis: Long, isLast: Boolean) {
         if (isLast) settleStrangers(lastSeenAt)
-        if (!isLast && lastWriteAt.let { it != null && atMillis - it < WRITE_MILLIS }) return@withLock
+        if (!isLast && lastWriteAt.let { it != null && atMillis - it < WRITE_MILLIS }) return
         for (view in views.toList()) {
             val isOver = isLast || view !== views.last()
             val due = view.pending.filterValues {
@@ -113,7 +120,7 @@ class ShelfSightings(private val map: StoreMapRepository) {
             view.written += due.keys
             lastWriteAt = atMillis
             view.id = map.sawOnShelf(due.values.map { it.product }, view.id)
-            if (!isLast) return@withLock
+            if (!isLast) return
         }
     }
 

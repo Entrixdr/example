@@ -230,7 +230,7 @@ class ShelfViewModel(
 
     private fun finishSightings() {
         val now = clock()
-        viewModelScope.launch { withContext(NonCancellable) { isStored { sightings.write(now, isLast = true) } } }
+        viewModelScope.launch { isStored { sightings.write(now, isLast = true) } }
     }
 
     private fun ShelfTag.seen(): SeenProduct? =

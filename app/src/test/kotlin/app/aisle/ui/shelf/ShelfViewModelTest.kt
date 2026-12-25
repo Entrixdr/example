@@ -9,7 +9,11 @@ import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
 import app.aisle.core.SizeUnit
 import app.aisle.core.map.SightingSource
+import app.aisle.data.SeenProduct
+import app.aisle.data.StoreMapRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -807,6 +811,23 @@ class ShelfViewModelTest {
         val seen = rig.map.traces(shop).first().single().sightings
         assertEquals(2, seen.map { it.viewId }.distinct().size)
         assertEquals(setOf(160L, 189L, 220L), seen.filter { "Jam" in it.name }.map { it.priceCents }.toSet())
+    }
+
+    /** The screen starts reading a photo for as long as it is unread, so it stops waiting at that very moment. */
+    @Test fun `what a photo shows reaches the store map though the reading is cut off once it is on show`() = rig.run {
+        val shop = rig.shopping.addStore("Shop")
+        val slow = object : StoreMapRepository by rig.map {
+            override suspend fun sawOnShelf(products: List<SeenProduct>, viewId: Long?): Long? {
+                delay(20)
+                return rig.map.sawOnShelf(products, viewId)
+            }
+        }
+        val vm = rig.start(ShelfViewModel(rig.shopping, slow, { null }, SavedStateHandle(), clock = { rig.now }))
+        vm.photoTaken(ImageBitmap(120, 100))
+        val screen = launch { vm.readPhoto { scale -> jamShelf().scaled(scale) } }
+        vm.state.first { it.photo?.status == PhotoStatus.READ }
+        screen.cancel()
+        rig.until("the shelf on the map") { rig.map.traces(shop).first().flatMap { it.sightings }.size == 3 }
     }
 
     @Test fun `a real shelf gives steady results`() = rig.run {
