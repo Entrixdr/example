@@ -28,7 +28,10 @@ data class SeenPlace(
     /** Names of at most two products read together with it, those that tell most first. Empty for one that was noticed by itself. */
     val beside: List<String>,
     val lastSeenAtMillis: Long,
-    /** True when it was not seen for weeks, or its neighbours were seen since and it was not. Never show the aisle without this. */
+    /**
+     * True when it was not seen for weeks, or its neighbours or most of the aisle were seen since and it was not. Never show the
+     * aisle without this.
+     */
     val mayHaveMoved: Boolean,
 )
 

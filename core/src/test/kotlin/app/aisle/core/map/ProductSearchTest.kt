@@ -159,6 +159,16 @@ class ProductSearchTest {
         assertFalse("nor in the same round", Shop(sameRound).first("mustard").place.mayHaveMoved)
     }
 
+    @Test fun `so may an offer that went together with those beside it, once most of the aisle was read without it`() {
+        val shelf = arrayOf("Mustard", "Ketchup", "Mayonnaise", "Brown Sauce", "Salad Cream", "Vinegar", "Gherkins")
+        fun cola(vararg readLater: String) = Shop(
+            trip(20) { inAisle(four) { shelf(*shelf) } }, trip(8) { inAisle(four) { shelf("Cola 2L", "Popcorn 80g") } },
+            trip(1) { inAisle(four) { shelf(*readLater) } },
+        ).first("cola").place.mayHaveMoved
+        assertTrue(cola(*shelf))
+        assertFalse("two of them can be another part of a long aisle", cola("Mustard", "Ketchup"))
+    }
+
     @Test fun `what stands beside it no longer is not named`() {
         val shop = Shop(
             trip(8) { inAisle(four) { shelf("Mustard", "Ketchup", "Mayonnaise") } }, trip(1) { inAisle(five) { shelf("Ketchup", "Jam") } },

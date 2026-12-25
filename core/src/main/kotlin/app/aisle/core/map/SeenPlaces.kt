@@ -49,19 +49,30 @@ internal class SeenPlaces(seen: EverSeen, names: ProductNames) {
         return listOfNotNull(best.firstOrNull(), second).map { products[it].name }
     }
 
-    /** Not seen for weeks, or someone went past since, read what stands beside it, and did not see it. */
+    private val lastSeenIn: Map<Aisle, List<Long>> =
+        places.flatten().mapNotNull { place -> place.aisle?.let { it to place.lastSeenAtMillis } }.groupBy({ it.first }, { it.second })
+
+    /** Not seen for weeks, or someone went past since, read what stands beside it or most of the aisle, and did not see it. */
     fun mayHaveMoved(product: Int, place: Place, nowMillis: Long): Boolean {
         if (nowMillis - place.lastSeenAtMillis > LONG_AGO_MILLIS) return true
         val beside = besideOf(product, place)
         val again = beside.count { other ->
             places[other].any { it.aisle == place.aisle && Rounds.isApart(place.lastSeenAtMillis, it.lastSeenAtMillis) }
         }
-        return again > 0 && again * 2 >= beside.size
+        return again > 0 && again * 2 >= beside.size || isAisleReadAgain(place)
+    }
+
+    /** Offers go together, and then none of those beside them is left to tell. */
+    private fun isAisleReadAgain(place: Place): Boolean {
+        val all = lastSeenIn[place.aisle].orEmpty()
+        val again = all.count { Rounds.isApart(place.lastSeenAtMillis, it) }
+        return again >= FEWEST_READ_AGAIN && again * 2 >= all.size
     }
 
     private companion object {
         /** Products noticed by themselves were not side by side with anything. Ids of views start at 1. */
         const val ALONE = 0L
+        const val FEWEST_READ_AGAIN = 5
         const val LONG_AGO_MILLIS = 6 * 7 * 24 * 60 * 60_000L
     }
 }
