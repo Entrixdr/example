@@ -215,4 +215,37 @@ class ReceiptHardeningTest {
     private companion object {
         const val PRICE_WITH_SIGN = 34
     }
+
+    @Test
+    fun `an accented tax letter is still a tax letter`() {
+        val receipt = ReceiptSketch().item("SEED MIX", "1.15 \u00c5").item("BASIL", "0.52 A").item("TOTAL", "1.67").read()
+        assertEquals(listOf(line("SEED MIX", 115), line("BASIL", 52)), receipt.lines)
+    }
+
+    @Test
+    fun `a count whose unit price was not read goes where the other counts go`() {
+        val receipt = ReceiptSketch()
+            .item("LARGE CUCUMBER", "0.99 A")
+            .row(2 to "2 X", 14 to "i0.99").item("BAKING NUTS", "1.98 A")
+            .row(2 to "2 X").item("BRAEBURN APPLES", "1.98 A")
+            .item("TOTAL", "4.95").read()
+        assertEquals(listOf(line("LARGE CUCUMBER", 99), line("BAKING NUTS", 198, 2), line("BRAEBURN APPLES", 198, 2)), receipt.lines)
+    }
+
+    @Test
+    fun `a total whose label was not read is known by the payment of the same amount`() {
+        val receipt = ReceiptSketch()
+            .item("RADISH", "0.56 A").item("CASHEWS", "1.79 A").item("CARROT 1KG", "0.69 A")
+            .row(34 to "3.04").row(4 to "18 Items").item("Card Sales GBP", "3.04").read()
+        assertEquals(Receipt(listOf(line("RADISH", 56), line("CASHEWS", 179), line("CARROT 1KG", 69)), null, null, 304), receipt)
+    }
+
+    @Test
+    fun `a coupon under an item whose name was not read does not come off the item above`() {
+        val receipt = ReceiptSketch()
+            .item("Southern Fried Tenders", "2.59 A").item("15% off coupon", "-0.39")
+            .row(34 to "0.89 B").item("15% off coupon", "-0.13")
+            .item("Fusilli", "1.19 A").read()
+        assertEquals(listOf(line("Southern Fried Tenders", 220), line("Fusilli", 119)), receipt.lines)
+    }
 }

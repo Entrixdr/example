@@ -12,16 +12,17 @@ object ReceiptMatcher {
     private const val PRICE_SUPPORT = 0.08
 
     /**
-     * Pairs cart entries with receipt lines by name; price only breaks ties. When an entry's quantity is spread over
+     * Pairs cart entries with receipt lines by name. Price breaks ties, and lets half a name do when it is exactly the
+     * one expected. When an entry's quantity is spread over
      * several single lines, its match holds one line with their summed quantity and total.
      *
-     * [PriceDifference.certain] is stricter than [ReceiptMatch.certain]: it also needs the quantities to agree and
-     * nothing to hint at a misread price, a different product or an offer taken off elsewhere on the receipt.
+     * [PriceDifference.certain] is stricter than [ReceiptMatch.certain]: it also needs the quantities to agree, the
+     * receipt to add up, and nothing to hint at a different product or an offer taken off elsewhere on the receipt.
      */
     fun match(cart: List<CartEntry>, receipt: Receipt): ReceiptReport {
         val lines = receipt.lines
         val offers = offersIn(receipt)
-        val names = NameMatcher()
+        val names = NameMatcher(ownBrandMarks(lines.map { it.name }))
         val evidence = cart.map { entry -> lines.map { names.evidence(entry.name, it.name) } }
         val worth = cart.mapIndexed { i, entry -> lines.mapIndexed { j, line -> worth(evidence[i][j], entry, line) } }
         val lineOf = bestAssignment(worth)
@@ -53,9 +54,10 @@ object ReceiptMatcher {
 
     /** Cubed so that one clear pair outweighs two mediocre ones. */
     private fun worth(evidence: NameEvidence, entry: CartEntry, line: ReceiptLine): Double {
-        if (evidence.score < NameEvidence.PLAUSIBLE || line.totalCents < 0) return 0.0
+        if (evidence.score < NameEvidence.HALF || line.totalCents < 0) return 0.0
         val ratio = priceRatio(entry, line)
-        if (ratio != null && !evidence.strong && evidence.score < 0.7 && ratio !in 0.4..2.5) return 0.0
+        if (evidence.score < NameEvidence.PLAUSIBLE && ratio != 1.0) return 0.0
+        if (ratio != null && !evidence.strong && evidence.score < 0.8 && ratio !in 0.6..1.6) return 0.0
         val support = if (ratio == null) 0.0 else (1 - abs(ln(ratio)) / ln(2.0)).coerceAtLeast(0.0) * PRICE_SUPPORT
         return evidence.score.pow(3) + support
     }
@@ -113,9 +115,8 @@ object ReceiptMatcher {
         val plausible = weight == null &&
             line.quantity == entry.quantity &&
             expected > 0 && charged.toDouble() / expected in 0.5..1.99 &&
-            addsUp != false &&
-            (charged < expected || charged - expected > offers.sum()) &&
-            (addsUp == true || !looksAlike(charged, expected))
+            addsUp == true &&
+            (charged < expected || charged - expected > offers.sum())
         return expected to plausible
     }
 }

@@ -2,7 +2,7 @@ package app.aisle.core.receipt
 
 /**
  * What thirteen photographed receipts really say, copied from the photos by eye, with the trolley a shopper could have
- * typed for each. Written before looking at the matcher, so the numbers in [HeldOutMatchTest] are not tuned ones.
+ * typed for each. Written before looking at the parser or the matcher.
  *
  * Receipts: Open Prices contributors, https://prices.openfoodfacts.org, ODbL / CC BY-SA 4.0.
  */

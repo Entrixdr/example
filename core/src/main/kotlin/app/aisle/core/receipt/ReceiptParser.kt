@@ -18,8 +18,9 @@ object ReceiptParser {
     }
 
     /**
-     * Joins overlapping photos of one receipt, ordered top to bottom. Lines two neighbouring photos share are kept
-     * once. A line the two photos disagree about is left out unless the printed subtotal settles it.
+     * Joins overlapping photos of one receipt. Up to five may come in any order, as long as they overlap; otherwise
+     * they are taken top to bottom. Lines two photos share are kept once, and so is a photo taken twice. A line the
+     * two photos disagree about is left out unless the printed subtotal settles it.
      */
     fun merge(parts: List<Receipt>): Receipt = mergeParts(parts)
 }
@@ -40,7 +41,7 @@ private class Discount(val cents: Long, val savingsNote: Boolean)
 
 private sealed interface Entry {
     class Sold(val item: Item) : Entry
-    /** A name whose price was not read, or a price that may not be this name's. */
+    /** A name whose price was not read, or a price whose name was not. What follows may belong to it. */
     class Unpriced(val name: String, val code: String?) : Entry
     class SharedOffer(val item: Item) : Entry
     class Quantity(val row: QuantityRow) : Entry
@@ -110,6 +111,7 @@ private class ReceiptReader(rows: List<PrintedRow>) {
                 }
                 RowKind.DISCOUNT, RowKind.OTHER -> Unit
             }
+            if (cents != null && nameOf(row.words).first.isEmpty() && isPaidBelow(index, cents, runningCents - discountCents)) return index
             val offer = cents?.let { sharedOffer(row, it) }
             if (offer != null) {
                 entries += Entry.SharedOffer(offer)
@@ -133,19 +135,25 @@ private class ReceiptReader(rows: List<PrintedRow>) {
                 addQuantity(quantity, price)
                 continue
             }
+            if (cents != null && name.isEmpty()) {
+                entries += Entry.Unpriced("", null)
+                continue
+            }
             val entry = soldOrUnpriced(row) ?: continue
             if (entry is Entry.Sold) {
                 val gross = entry.item.gross
                 val repeatsSum = gross == runningCents || gross == runningCents - discountCents
-                val paidBelow = gross >= runningCents - discountCents &&
-                    rows.drop(index + 1).any { it.price?.cents == gross && kindOf(it.text) in listOf(RowKind.TENDER, RowKind.TOTAL) }
-                if ((repeatsSum || paidBelow) && entries.count { it is Entry.Sold } >= 3) return index
+                if ((repeatsSum || isPaidBelow(index, gross, runningCents - discountCents)) && entries.count { it is Entry.Sold } >= 3) return index
                 if (!entry.item.doubtful) runningCents += gross
             }
             entries += entry
         }
         return rows.size
     }
+
+    /** An amount no smaller than the items so far that a later total or payment repeats is the total, whatever its label says. */
+    private fun isPaidBelow(index: Int, cents: Long, soFar: Long): Boolean = soFar in 1..cents &&
+        rows.drop(index + 1).any { it.price?.cents == cents && kindOf(it.text) in listOf(RowKind.TENDER, RowKind.TOTAL) }
 
     /**
      * A reduction earned by several items. "3 for £10" with £1.34 beside it can only be one, whether or not its minus
@@ -171,7 +179,7 @@ private class ReceiptReader(rows: List<PrintedRow>) {
     private fun addQuantity(quantity: QuantityRow, price: EndPrice?) {
         val above = entries.lastOrNull()
         val cents = price?.cents
-        if (cents != null && above is Entry.Unpriced && quantity.expectedCents != null) {
+        if (cents != null && above is Entry.Unpriced && above.name.isNotEmpty() && quantity.expectedCents != null) {
             entries.removeAt(entries.lastIndex)
             entries += Entry.Sold(Item(above.name, above.code, cents, isDoubtful(price)))
         }

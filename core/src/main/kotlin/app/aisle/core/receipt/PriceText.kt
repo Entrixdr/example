@@ -27,10 +27,10 @@ internal const val CURRENCY = "[$£€]"
 private const val DOLLAR_LETTERS = "sS"
 private const val LETTERS_FOR_SIGN = DOLLAR_LETTERS + "eEfFcC#"
 private val END_PRICE = Regex(
-    "^(.*?)($MINUS\\s?)?($CURRENCY\\s?)?($MINUS\\s?)?(\\d{1,4})\\s?[.,]\\s?(\\d{2})\\s?($MINUS)?\\s?([A-Za-z*<#]{1,2})?$",
+    "^(.*?)($MINUS\\s?)?($CURRENCY\\s?)?($MINUS\\s?)?(\\d{1,4})\\s?[.,]\\s?(\\d{2})\\s?($MINUS)?\\s?([\\p{L}*<#]{1,2})?$",
 )
 private val CUT_OFF_PRICE = Regex("^(.*?\\s)?($CURRENCY\\s?\\d{0,4}[.,]?\\d?|\\d{1,3}[.,]\\d?)$")
-private val DIGIT_LIKE_PRICE = Regex("^[$£€\\-\\dOoIl|]+[.,][\\dOoIl|]{2}-?( ?[A-Z]{1,2})?$")
+private val DIGIT_LIKE_PRICE = Regex("^[$£€\\-\\dOoIl|]+[.,][\\dOoIl|]{2}-?( ?\\p{Lu}{1,2})?$")
 
 internal fun endPrice(words: List<OcrWord>): EndPrice? {
     if (words.isEmpty()) return null
