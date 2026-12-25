@@ -127,6 +127,29 @@ class AisledShopTest {
         assertTrue("${shop.seen.size}", shop.seen.size in 1_050..1_450)
     }
 
+    @Test fun `nothing that can be typed or pasted upsets it, holds it up or gets a sure answer it should not`() {
+        val shop = AisledShop(1, size = 5_000).map(1)
+        val search = ProductSearch(everSeen(shop.rounds))
+        val map = StoreMapper.build(shop.rounds, shop.now)
+        val clock = ManagementFactory.getThreadMXBean()
+        val means = listOf("", " ", "\n", " ".repeat(200), "£2", "£", "2", "250g", "2 l", "\uD83C\uDF55", "\uD83C\uDF55\uD83C\uDF55", "\uD83C", "'", "...", "x".repeat(200), "\u202Exyzzy", "%_*", "(")
+        for (query in means + means.map { it + it } + "a" + "’s") {
+            val answers = search.find(query, map, shop.now)
+            assertEquals("“$query” ${answers.found.map { it.name }}", emptyList<Found>(), answers.found.filterNot { it.isOnlyClose })
+        }
+        val long = listOf("milk".repeat(50), "milk ".repeat(40), "a b c d e f g h i j k l m n o p", ('a'..'z').joinToString("").repeat(8), "tomato ketchup and also ".repeat(9))
+        repeat(3) { long.forEach { search.find(it, map, shop.now) } }
+        val slowest = long.maxOf { query ->
+            val from = clock.currentThreadCpuTime
+            search.find(query, map, shop.now)
+            (clock.currentThreadCpuTime - from) / 1e6
+        }
+        println("SEARCH 200 letters with ${shop.goods.size} products: slowest %.1f ms".format(slowest))
+        assertTrue("$slowest ms", slowest < 60)
+        val plain = search.find("tomato ketchup", map, shop.now).found.map { it.name }
+        for (query in listOf("  Tomato   KETCHUP ", "tomato ketchup \uD83C\uDF45", "tomato ketchup?")) assertEquals(query, plain.toSet(), search.find(query, map, shop.now).found.map { it.name }.toSet())
+    }
+
     @Test fun `an answer comes with the letter that was typed`() {
         val shop = AisledShop(1, size = 5_000).map(1)
         val search = ProductSearch(everSeen(shop.rounds))

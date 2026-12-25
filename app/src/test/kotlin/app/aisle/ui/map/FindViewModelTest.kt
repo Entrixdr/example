@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.core.map.EverSeen
 import app.aisle.core.map.ProductSearch
+import app.aisle.core.map.SeenPlace
 import app.aisle.core.map.StoreMap
 import app.aisle.core.map.StoreMapper
 import app.aisle.data.ListItem
@@ -270,6 +271,26 @@ class FindViewModelTest {
         assertEquals(listOf("Aisle 3"), back.places.map { it.aisle!!.name })
         model.closeChosen()
         assertEquals(emptyList<Taken>(), model.await { it.chosen?.taken?.isEmpty() == true }.chosen!!.taken)
+    }
+
+    @Test
+    fun `what is seen again after it was taken out is there again, and a late undo does not make it doubtful`() {
+        baking()
+        val model = open()
+        val found = model.ask("cornflour").answered!!.answers!!.found.single()
+        model.choose(found.itemKeys)
+        model.takeOut(found, found.place.aisle)
+        val taken = model.await { it.chosen?.taken?.size == 1 && it.chosen.found == null }.chosen!!.taken.single()
+        nextRound()
+        baking()
+        val again = model.await { it.answered?.answers?.found?.size == 1 }.answered!!.answers!!.found.single()
+        assertEquals("Aisle 3" to now, again.place.aisle!!.name to again.place.lastSeenAtMillis)
+        assertFalse(again.place.mayHaveMoved)
+        model.putBack(taken)
+        val back = model.await { it.chosen?.taken?.isEmpty() == true && it.chosen.found != null }.chosen!!.found!!
+        assertEquals(emptyList<SeenPlace>(), back.otherPlaces)
+        assertEquals("the newest counts", now, back.place.lastSeenAtMillis)
+        assertFalse(back.place.mayHaveMoved)
     }
 
     @Test
