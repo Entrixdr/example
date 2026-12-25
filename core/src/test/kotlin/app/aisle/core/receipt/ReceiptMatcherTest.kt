@@ -337,4 +337,15 @@ class ReceiptMatcherTest {
         val report = match(listOf(want("???"), want("123")), line("FIGS", 699))
         assertEquals(emptyList<ReceiptMatch>(), report.matches)
     }
+
+    @Test
+    fun `one bought where the shelf only gave a price for two is no certain overcharge`() {
+        val twoForFive = MultiBuy(2, 500)
+        fun difference(quantity: Int, priceCents: Long?, charged: Long) =
+            match(listOf(want("Orange juice", priceCents, quantity, twoForFive)), line("ORANGE JUICE", charged, quantity)).differences.single()
+        assertFalse("nobody knows what one costs", difference(1, null, 275).certain)
+        assertFalse(difference(3, null, 775).certain)
+        assertTrue("the offer itself was read", difference(2, null, 550).certain)
+        assertTrue("so was the price of one", difference(1, 250, 275).certain)
+    }
 }

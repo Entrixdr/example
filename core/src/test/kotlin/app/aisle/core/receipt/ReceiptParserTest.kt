@@ -262,6 +262,62 @@ class ReceiptParserTest {
     }
 
     @Test
+    fun `money off the whole shop is a line of its own, not a cheaper last item`() {
+        for (label in listOf("£1 OFF YOUR SHOP", "VOUCHER £1 OFF £10", "£1 OFF £10", "STAFF DISCOUNT 10%", "TOTAL SAVINGS", "10% OFF YOUR SHOPPING")) {
+            val sketch = ReceiptSketch().item("Cheddar", "4.50").item("Bread", "1.45").item("Butter", "4.75").item(label, "-1.00").item("TOTAL", "9.70")
+            val receipt = checkNotNull(sketch.parse())
+            assertEquals(label, listOf(450L, 145L, 475L, -100L), receipt.lines.map { it.totalCents })
+            assertEquals(label, listOf("Cheddar", "Bread", "Butter"), receipt.lines.map { it.name }.take(3))
+            assertEquals(label, true, receipt.addsUp)
+        }
+    }
+
+    @Test
+    fun `money off the whole shop that was not read leaves the last item as it is`() {
+        val sketch = ReceiptSketch().item("Cheddar", "4.50").item("Bread", "1.45").item("Butter", "4.75").item("STAFF DISCOUNT 10%", "").item("TOTAL", "9.63")
+        assertEquals(listOf(line("Cheddar", 450), line("Bread", 145), line("Butter", 475)), lines(sketch))
+        assertEquals(false, sketch.parse()?.addsUp)
+    }
+
+    @Test
+    fun `total savings that repeat what came off the items are not taken off again`() {
+        for (again in listOf("0.50", "-0.50")) for (total in listOf("10.20", "")) {
+            val sketch = ReceiptSketch().item("Cheddar", "4.50").item("Store coupon", "-0.50").item("Bread", "1.45").item("Butter", "4.75")
+                .item("TOTAL SAVINGS", again).item("TOTAL", total)
+            assertEquals("$again, $total", listOf(line("Cheddar", 400), line("Bread", 145), line("Butter", 475)), lines(sketch))
+        }
+    }
+
+    @Test
+    fun `a coupon under the last item still comes off that item`() {
+        val sketch = ReceiptSketch().item("Cheddar", "4.50").item("Bread", "1.45").item("Fried Chicken", "2.59").row(9 to "15% off coupon", 34 to "-0.39").item("TOTAL", "8.15")
+        assertEquals(listOf(line("Cheddar", 450), line("Bread", 145), line("Fried Chicken", 220)), lines(sketch))
+    }
+
+    @Test
+    fun `a gift voucher that was bought is an item`() {
+        val sketch = ReceiptSketch().item("Cheddar", "4.50").item("GIFT VOUCHER", "10.00").item("TOTAL", "14.50")
+        assertEquals(listOf(line("Cheddar", 450), line("GIFT VOUCHER", 1000)), lines(sketch))
+    }
+
+    @Test
+    fun `products whose names look like savings are items`() {
+        for (name in listOf("HAM SHAVINGS 120G", "SHAVED HAM", "VISCOUNT BISCUITS", "SAVER YOGHURTS", "GREY POUPON")) {
+            val sketch = ReceiptSketch().item("KERRYGOLD BUTTER", "4.50").item(name, "2.00").item("MILK", "1.65").item("TOTAL", "8.15")
+            assertEquals(name, listOf(line("KERRYGOLD BUTTER", 450), line(name, 200), line("MILK", 165)), lines(sketch))
+            assertEquals(name, true, sketch.parse()?.addsUp)
+        }
+    }
+
+    @Test
+    fun `a savings label with a letter misread still takes its amount off`() {
+        for ((label, amount) in listOf("SAVlNGS" to "-0.50", "Discouut" to "-0.50", "Savings" to "0.50", "Saving" to "0.50", "Coupons" to "0.50")) {
+            val sketch = ReceiptSketch().item("KERRYGOLD BUTTER", "4.50").item("MILK", "1.65").item(label, amount).item("BREAD", "1.45").item("TOTAL", "7.10")
+            assertEquals(label, listOf(line("KERRYGOLD BUTTER", 450), line("MILK", 115), line("BREAD", 145)), lines(sketch))
+        }
+    }
+
+    @Test
     fun `savings that only explain a price already reduced are not taken off twice`() {
         val sketch = ReceiptSketch()
             .item("SIG SELECT EGGS", "3.99 S")
@@ -338,6 +394,25 @@ class ReceiptParserTest {
             .item("Mild Salsa", "1.99")
             .item("SIJBTOTM", "13.66")
             .item("Debit Card", "13.66")
+        assertEquals(listOf("Org Whole Omega-3", "Strawberries", "Mild Salsa"), lines(sketch).map { it.name })
+    }
+
+    @Test
+    fun `an item that costs as much as everything above it is an item`() {
+        val prices = listOf("Spaghetti" to "1.00", "Tomatoes" to "1.50", "Onions" to "0.50", "Chicken" to "3.00", "Bread" to "1.45", "Butter" to "4.75")
+        val sketch = ReceiptSketch().apply { prices.forEach { (name, price) -> item(name, price) } }.item("TOTAL", "12.20").item("CARD", "12.20")
+        assertEquals(prices.map { it.first }, lines(sketch).map { it.name })
+        assertEquals(true, sketch.parse()?.addsUp)
+
+        val reduced = ReceiptSketch().item("Spaghetti", "1.00").item("Tomatoes", "1.50").item("Store coupon", "-0.50").item("Onions", "0.50")
+            .item("Chicken", "2.50").item("Bread", "1.45").item("TOTAL", "6.45")
+        assertEquals(listOf(100L, 100L, 50L, 250L, 145L), lines(reduced).map { it.totalCents })
+    }
+
+    @Test
+    fun `a garbled subtotal above a garbled total is not an item either`() {
+        val sketch = ReceiptSketch().item("Org Whole Omega-3", "8.78").item("Strawberries", "2.89").item("Mild Salsa", "1.99")
+            .item("SIJBTOTM", "13.66").item("TQTM", "13.66").item("Debit Card", "13.66")
         assertEquals(listOf("Org Whole Omega-3", "Strawberries", "Mild Salsa"), lines(sketch).map { it.name })
     }
 

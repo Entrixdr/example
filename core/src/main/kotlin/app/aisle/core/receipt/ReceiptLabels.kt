@@ -52,7 +52,19 @@ private val SHARED_OFFER = Regex("MULTI-?\\s?(SAVE|BUY)|MEAL\\s?DEAL|\\bOFFER|\\
 /** An offer earned by several items together, so no one item can be said to have cost less. */
 internal fun isSharedOffer(text: String): Boolean = SHARED_OFFER.containsMatchIn(text.uppercase())
 
-internal fun kindOf(text: String): RowKind {
+private val WHOLE_SHOP = Regex(
+    "\\b(YOUR|WHOLE|ENTIRE) (SHOP|SHOPPING|BASKET)\\b|\\bVOUCHER|\\bSTAFF\\b|\\bTOTAL SAVINGS?\\b|[£$€]\\s?\\d+(?:[.,]\\d{2})?\\s?OFF\\s?[£$€]\\s?\\d",
+)
+
+/** Money off everything that was bought. */
+internal fun isForWholeShop(text: String): Boolean = WHOLE_SHOP.containsMatchIn(text.uppercase())
+
+private val SUM_OF_SAVINGS = Regex("\\bTOTAL SAVINGS?\\b")
+
+internal fun isSumOfSavings(text: String): Boolean = SUM_OF_SAVINGS.containsMatchIn(text.uppercase())
+
+/** [cents] is what the row takes off or adds, null when that was not read. */
+internal fun kindOf(text: String, cents: Long? = null): RowKind {
     val words = text.uppercase().split(' ').filter { w -> w.any { it.isLetter() } }.map { w ->
         w.map { DIGIT_TO_LETTER[it] ?: it }.filter { it.isLetter() }.joinToString("")
     }
@@ -63,7 +75,9 @@ internal fun kindOf(text: String): RowKind {
         VAT_WORD.containsMatchIn(text) || RATE_TABLE.containsMatchIn(text) -> RowKind.VAT_TABLE
         HEADING_OR_COUNT.matches(label) -> RowKind.HEADING_OR_COUNT
         REGULAR_PRICE.matches(label) -> RowKind.REGULAR_PRICE
-        words.any { w -> DISCOUNT_WORDS.any { near(w, it) } } -> RowKind.DISCOUNT
+        words.any { w -> DISCOUNT_WORDS.any { w.removeSuffix("S") == it.removeSuffix("S") } } -> RowKind.DISCOUNT
+        // "HAM SHAVINGS" and "VISCOUNT" are close too, but they cost something.
+        (cents == null || cents < 0) && words.any { w -> DISCOUNT_WORDS.any { near(w, it) } } -> RowKind.DISCOUNT
         SUBTOTALS.any { near(label, it) } -> RowKind.SUBTOTAL
         TOTAL_TAX.any { near(label, it) } -> RowKind.TOTAL_TAX
         TAX.matches(label) -> RowKind.TAX
