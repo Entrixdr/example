@@ -2,6 +2,7 @@ package app.aisle.ui.list
 
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.core.MultiBuy
@@ -18,7 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -52,6 +54,7 @@ class ListViewModelTest {
     private lateinit var shelves: RoomStoreMapRepository
     private val settings = FakeSettings()
     private val watching = CoroutineScope(Dispatchers.Unconfined + Job())
+    private val models = mutableListOf<ListViewModel>()
     private var now = 1_000L
     private var uptime = 1_000L
 
@@ -65,7 +68,8 @@ class ListViewModelTest {
 
     @After
     fun tearDown() {
-        watching.cancel()
+        // Whatever still reads when the storage closes would fail, and be blamed on the next test.
+        runBlocking { for (scope in models.map { it.viewModelScope } + watching) scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         Dispatchers.resetMain()
     }
@@ -73,7 +77,10 @@ class ListViewModelTest {
     /** Patient, so that a slow machine still has the map in time. */
     private fun open(saved: SavedStateHandle = SavedStateHandle(), storeMap: StoreMapRepository = shelves, patienceMillis: Long = 3_000) =
         ListViewModel(repo, storeMap, settings, saved, clock = { now }, uptime = { uptime }, patienceMillis = patienceMillis)
-            .also { model -> watching.launch { model.state.collect {} } }
+            .also { model ->
+                models += model
+                watching.launch { model.state.collect {} }
+            }
 
     private fun ListViewModel.await(what: (ListState.Ready) -> Boolean): ListState.Ready = runBlocking {
         try {
