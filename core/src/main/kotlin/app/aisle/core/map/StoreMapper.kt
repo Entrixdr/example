@@ -89,7 +89,8 @@ object StoreMapper {
         val noticed = List(sectionCount) { s -> passes[s].filter { routes.wasPassed(it, s) } }
         val usually = noticed.sumOf { it.size }.toDouble() / maxOf(1, passes.sumOf { it.size })
         return (0 until sectionCount).filterTo(HashSet()) { s ->
-            val lastSeen = trips.last { routes.wasPassed(it, s) }
+            // A tick that came late can end up in a section where nobody was seen to stop.
+            val lastSeen = trips.lastOrNull { routes.wasPassed(it, s) } ?: return@filterTo false
             val misses = passes[s].count { it > lastSeen }
             val chance = (noticed[s].size + 2 * usually) / (passes[s].size - misses + 2)
             misses >= FEWEST_MISSES && (1 - chance).pow(misses) < UNLIKELY

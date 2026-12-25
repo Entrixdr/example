@@ -410,6 +410,31 @@ class StoreMapperTest {
         assertNotEquals(map.sectionOf("Lkj Mnb").id, map.sectionOf("Xq7 ZZkp").id)
     }
 
+    @Test fun `late ticks that no shelf keeps do not stop the map`() {
+        val others = listOf(
+            "Heinz Baked Beans", "Barilla Penne", "Kelloggs Corn Flakes", "Domestos Bleach", "Andrex Toilet Roll", "Pedigree Dog Food",
+            "Head Shoulders Shampoo", "Birds Eye Garden Peas",
+        )
+        for (count in 4..others.size) {
+            val bakery = build(trip(1) {
+                shelf("Hovis Soft White 800g", "Brennans Wholemeal 800g", "Warburtons Toastie 800g")
+                shelf("Fruit Scones 4 Pack", "Apple Tart")
+                tick("soda farls", "caramel squares", after = 10 * SECOND)
+                for (other in others.take(count)) shelf(other)
+                shelf("Coca Cola Zero", "Fanta Lemonade")
+            })
+            assertEquals(Certainty.SKETCH, bakery.sectionOf("soda farls").certainty)
+            val water = build(trip(1) {
+                shelf("Carrots", "Bananas")
+                for (other in others.take(count)) shelf(other)
+                shelf("Deep River Rock Water", "Ballygowan Still Water")
+                tick("Robinsons Summer Fruits", "water", after = 10 * SECOND)
+                shelf("Tropicana Orange Juice", "Innocent Apple Juice")
+            })
+            assertFalse(water.sectionOf("Robinsons Summer Fruits").isStale)
+        }
+    }
+
     @Test fun `nothing makes it crash`() {
         val words = listOf("", " ", "milk", "Milk 2L", "???", "牛乳", "0", "1l", "x", "chocolate", "avonmore custard", "CUSTARD", "🍎", "2 x", "pack of 4")
         val times = listOf(Long.MIN_VALUE, -1, 0, 1, NOW - 1, NOW, NOW + 1, NOW + 400 * DAY, Long.MAX_VALUE)
