@@ -79,7 +79,7 @@ internal class SettingsActions(
     val deleteSteps: () -> Unit = {},
 )
 
-private enum class SettingsDialog { LIMIT, DELETE_STEPS, FONT_LICENCE }
+private enum class SettingsDialog { LIMIT, DELETE_STEPS, DATA_LICENCE, FONT_LICENCE, SOFTWARE_LICENCES }
 
 @Composable
 internal fun SettingsContent(state: SettingsState?, actions: SettingsActions) {
@@ -118,7 +118,7 @@ internal fun SettingsContent(state: SettingsState?, actions: SettingsActions) {
             dialog = SettingsDialog.DELETE_STEPS
         }
 
-        About { dialog = SettingsDialog.FONT_LICENCE }
+        About { dialog = it }
     }
     val close = { dialog = null }
     when (dialog) {
@@ -130,7 +130,9 @@ internal fun SettingsContent(state: SettingsState?, actions: SettingsActions) {
             }
         }
         SettingsDialog.DELETE_STEPS -> DeleteStepsDialog(actions.deleteSteps, close)
-        SettingsDialog.FONT_LICENCE -> FontLicence(close)
+        SettingsDialog.DATA_LICENCE -> Licence("Product data", "OpenFoodFacts.txt", close)
+        SettingsDialog.FONT_LICENCE -> Licence("Font licence", "BarlowCondensed-OFL.txt", close)
+        SettingsDialog.SOFTWARE_LICENCES -> Licence("Software licences", "Software.txt", close)
     }
 }
 
@@ -152,14 +154,15 @@ private fun Currencies(chosen: String, onChoose: (String) -> Unit) {
 }
 
 @Composable
-private fun About(onFontLicence: () -> Unit) {
+private fun About(open: (SettingsDialog) -> Unit) {
     Section("About Aisle")
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(12.dp)) {
         Paragraph("Your list, prices, trips, maps and diet stay on this phone. Camera pictures are read here, and never saved or sent.")
         Paragraph("Only a barcode the app does not know is looked up online, at Open Food Facts. Nothing else is sent.")
-        Paragraph("Product data from Open Food Facts, Open Database Licence")
     }
-    OpenRow("Font licence", "Barlow Condensed, SIL Open Font Licence", onFontLicence)
+    OpenRow("Product data", "Open Food Facts, Open Database Licence") { open(SettingsDialog.DATA_LICENCE) }
+    OpenRow("Font licence", "Barlow Condensed, SIL Open Font Licence") { open(SettingsDialog.FONT_LICENCE) }
+    OpenRow("Software licences", "AndroidX, Kotlin, OkHttp, ML Kit and others") { open(SettingsDialog.SOFTWARE_LICENCES) }
     Paragraph("Version ${BuildConfig.VERSION_NAME}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
 
@@ -219,14 +222,14 @@ private fun DeleteStepsDialog(onDelete: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun FontLicence(onClose: () -> Unit) {
+private fun Licence(title: String, file: String, onClose: () -> Unit) {
     val assets = LocalContext.current.assets
     val text by produceState("") {
-        value = withContext(Dispatchers.IO) { assets.open("licenses/BarlowCondensed-OFL.txt").bufferedReader().use { it.readText() } }
+        value = withContext(Dispatchers.IO) { assets.open("licenses/$file").bufferedReader().use { it.readText() } }
     }
     AlertDialog(
         onClose,
-        title = { Text("Font licence", style = MaterialTheme.typography.headlineSmall) },
+        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
         text = { Text(text, Modifier.verticalScroll(rememberScrollState()), style = MaterialTheme.typography.bodySmall) },
         confirmButton = { DialogButton("Close", onClose) },
     )
