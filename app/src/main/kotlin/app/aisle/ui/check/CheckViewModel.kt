@@ -133,7 +133,8 @@ internal class CheckViewModel(
         if (known != null) return@transformLatest emit(known)
         if (!product.givesReasonToSwap) return@transformLatest emit(SwapsFor(product.facts, profile, Swaps.NotNeeded))
         emit(SwapsFor(product.facts, profile, Swaps.Looking))
-        val better = SwapRanker.rank(profile, product.facts, products.swapCandidates(product.facts), MOST_SWAPS)
+        val alike = products.swapCandidates(product.facts) { SwapRanker.rank(profile, product.facts, listOf(it)).isNotEmpty() }
+        val better = SwapRanker.rank(profile, product.facts, alike, MOST_SWAPS)
         emit(SwapsFor(product.facts, profile, Swaps.Found(better.map { rated(it, profile) })).also { lastSwaps = it })
     }.flowOn(Dispatchers.Default)
 

@@ -12,6 +12,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -32,17 +35,22 @@ internal class OpenFoodFactsClient(
     private val throttle = Throttle(limit = 15, clock)
 
     suspend fun product(code: String): Fetched {
-        if (!throttle.tryAcquire()) return Fetched.Failed(FailReason.BUSY)
+        var permit = throttle.acquire() ?: return Fetched.Failed(FailReason.BUSY)
         val url = baseUrl.newBuilder().addPathSegments("api/v2/product/$code.json")
             .addQueryParameter("fields", OpenFoodFactsJson.FIELDS).build()
         val request = Request.Builder().url(url).header("User-Agent", userAgent).build()
         val (status, body) = try {
             http.newCall(request).await()
-        } catch (_: IOException) {
-            if (!throttle.tryAcquire()) return Fetched.Failed(FailReason.OFFLINE)
+        } catch (first: IOException) {
+            if (first.isNoConnection) {
+                throttle.giveBack(permit)
+                return Fetched.Failed(FailReason.OFFLINE)
+            }
+            permit = throttle.acquire() ?: return Fetched.Failed(FailReason.OFFLINE)
             try {
                 http.newCall(request).await()
-            } catch (_: IOException) {
+            } catch (second: IOException) {
+                if (second.isNoConnection) throttle.giveBack(permit)
                 return Fetched.Failed(FailReason.OFFLINE)
             }
         }
@@ -65,6 +73,10 @@ internal class OpenFoodFactsClient(
             .build()
     }
 }
+
+/** Without a connection nothing is asked, so it does not count towards the limit and trying again at once is no use. */
+private val IOException.isNoConnection: Boolean
+    get() = this is UnknownHostException || this is ConnectException || this is NoRouteToHostException
 
 /** Status code and body. The body is read before resuming, so cancelling also stops a download under way. */
 private suspend fun Call.await(): Pair<Int, String> = suspendCancellableCoroutine { waiting ->
@@ -90,12 +102,19 @@ private suspend fun Call.await(): Pair<Int, String> = suspendCancellableCoroutin
 internal class Throttle(private val limit: Int, private val clock: () -> Long) {
     private val calls = ArrayDeque<Long>()
 
+    /** A permit for one call, or null when there is none left. */
     @Synchronized
-    fun tryAcquire(): Boolean {
+    fun acquire(): Long? {
         val now = clock()
         calls.removeAll { now - it !in 0 until 60_000 }
-        if (calls.size >= limit) return false
+        if (calls.size >= limit) return null
         calls.addLast(now)
-        return true
+        return now
+    }
+
+    /** For a call that was not made after all. */
+    @Synchronized
+    fun giveBack(permit: Long) {
+        calls.remove(permit)
     }
 }

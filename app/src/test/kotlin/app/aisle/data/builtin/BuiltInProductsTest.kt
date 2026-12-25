@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
 
 /** Runs against the list that really ships. */
 @RunWith(AndroidJUnit4::class)
@@ -29,7 +30,9 @@ class BuiltInProductsTest {
     private fun asset(): InputStream =
         ApplicationProvider.getApplicationContext<android.content.Context>().assets.open("products.bin")
 
-    private fun products(version: Int = 1, open: () -> InputStream = ::asset) = BuiltInProducts(folder.root, version, open)
+    private val diskFull = object : InputStream() { override fun read(): Int = throw IOException("disk full") }
+
+    private fun products(version: Int = 1, open: () -> InputStream = ::asset) = BuiltInProducts(folder.root, version, open = open)
 
     @Test fun `finds a popular product with what the checks need`() = runTest {
         val p = products().find("5000168198491")!!
@@ -85,9 +88,20 @@ class BuiltInProductsTest {
     }
 
     @Test fun `a failed unpack leaves nothing behind that a later try would trust`() = runTest {
-        val broken = products { object : InputStream() { override fun read(): Int = throw IOException("disk full") } }
-        assertTrue(runCatching { broken.find("5000168198491") }.isFailure)
-        assertFalse(File(folder.root, "products-1.db").exists())
+        val broken = products { SequenceInputStream(asset().readNBytes(1_000_000).inputStream(), diskFull) }
+        assertTrue(runCatching { broken.find("5000168198491") }.exceptionOrNull() is IOException)
+        assertEquals("nothing that takes up the last free space", emptyList<String>(), folder.root.list()!!.toList())
         assertNotNull(products().find("5000168198491"))
+    }
+
+    @Test fun `a phone without room for the list is not filled up trying`() = runTest {
+        var free = BuiltInProducts.ROOM_BYTES - 1
+        var opened = 0
+        val all = BuiltInProducts(folder.root, 1, freeBytes = { free }) { opened++; asset() }
+        assertTrue(runCatching { all.find("5000168198491") }.exceptionOrNull() is IOException)
+        assertEquals(0, opened)
+        free = BuiltInProducts.ROOM_BYTES
+        assertNotNull(all.find("5000168198491"))
+        assertTrue(File(folder.root, "products-1.db").length() <= BuiltInProducts.ROOM_BYTES)
     }
 }

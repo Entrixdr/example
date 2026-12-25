@@ -11,20 +11,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 /**
  * The read-only product list shipped with the app, made by `tools/build_products.py`. It is unpacked to private
- * storage the first time it is needed, and again after an app update.
+ * storage the first time it is needed, and again after an app update. While the phone has no room for that, everything
+ * here throws an [IOException].
  */
 class BuiltInProducts(
     private val directory: File,
     private val version: Int,
+    private val freeBytes: () -> Long = directory::getUsableSpace,
     private val open: () -> InputStream,
 ) {
     constructor(context: Context, version: Int) :
-        this(context.applicationContext.noBackupFilesDir, version, { context.applicationContext.assets.open(ASSET) })
+        this(context.applicationContext.noBackupFilesDir, version, open = { context.applicationContext.assets.open(ASSET) })
 
     private val mutex = Mutex()
     private var database: SQLiteDatabase? = null
@@ -67,10 +70,16 @@ class BuiltInProducts(
         if (target.exists()) return target
         directory.mkdirs()
         directory.listFiles { f -> f.name.startsWith("products-") }?.forEach { it.delete() }
+        // Trying anyway would take the last free space for a moment, again with every barcode, and the list is saved there too.
+        if (freeBytes() < ROOM_BYTES) throw IOException("No room to unpack the product list")
         // Renamed only once complete, so a full disk or a killed app never leaves half a database behind.
         val partial = File(directory, "products-$version.partial")
-        GZIPInputStream(open()).use { from -> partial.outputStream().use { from.copyTo(it) } }
-        check(partial.renameTo(target)) { "Could not unpack the product list" }
+        try {
+            GZIPInputStream(open()).use { from -> partial.outputStream().use { from.copyTo(it) } }
+            if (!partial.renameTo(target)) throw IOException("Could not unpack the product list")
+        } finally {
+            partial.delete()
+        }
         return target
     }
 
@@ -103,6 +112,9 @@ class BuiltInProducts(
     companion object {
         /** The day the data was downloaded, 25 December 2026. Change it whenever the asset is rebuilt. */
         const val AS_OF_MILLIS = 1_798_156_800_000L
+
+        /** A little more than the unpacked list takes. */
+        internal const val ROOM_BYTES = 60_000_000L
         private const val ASSET = "products.bin"
         private const val MAX_CATEGORIES = 4
     }

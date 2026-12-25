@@ -23,10 +23,11 @@ interface ProductRepository {
     suspend fun lookup(barcode: String): ProductResult
 
     /**
-     * Known products that share a category, most alike first and NOT yet checked against any diet: the caller must
-     * check every one before offering it. Works without signal and never fails; empty when nothing is alike.
+     * Known products that share a category and that [suits] accepts, most alike first. Nothing else is checked, so
+     * without [suits] the caller must check every one against the diet before offering it. The most scanned are looked at
+     * first, and when few of those suit, up to 300. Works without signal and never fails; empty when nothing is alike.
      */
-    suspend fun swapCandidates(facts: ProductFacts): List<ProductFacts>
+    suspend fun swapCandidates(facts: ProductFacts, suits: (ProductFacts) -> Boolean = { true }): List<ProductFacts>
 }
 
 /** The part of the product list that needs no signal and never asks for any. */
