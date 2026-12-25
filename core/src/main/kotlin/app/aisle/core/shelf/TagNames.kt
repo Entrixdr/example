@@ -18,11 +18,10 @@ internal class TagNames(private val page: TagPage) {
     /** Whether the [phrase] could be the first line of a name. */
     fun isName(phrase: Phrase) = phrase.words.sumOf { it.letters } >= 6 && lineOf(phrase.words, emptySet()) != null
 
-    fun read(region: Region, taken: Set<Word>, sizes: List<SizeReading> = emptyList(), units: List<UnitReading> = emptyList()): NameReading {
+    fun read(region: Region, taken: Set<Word>, sizes: List<SizeReading> = emptyList(), smallPrint: List<Place> = emptyList()): NameReading {
         val h = region.anchor.height
         val price = region.anchor.place
         val inSizes = sizes.flatMap { it.words }.toSet()
-        val smallPrint = sizes.map { it.place } + units.map { it.place }
         val lines = page.band(region.top, region.bottom).lines.mapNotNull { line -> lineOf(line.filter { it !in taken && region.holds(it.place) }, inSizes) }
             .filter { it.height < h * 0.8 && it.place.centerY < price.centerY + h * 0.35 && price.top - it.place.bottom < h * MAX_DISTANCE }
         val found = blocks(lines).filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }

@@ -83,7 +83,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         if (strip.multiBuy == null && strip.cents < price.cents && !isPlausibleOffer(strip, price.cents)) return null
         if (price.place.overlapX(line.place) > 0) return price
         val row = plain.filter { it.height > max(price.height * 0.7, strip.height * 1.05) && abs(it.place.centerY - price.place.centerY) < price.height }.sortedBy { it.place.left }
-        val starts = page.startsLeftOf(row.map { it.place }) ?: return null
+        val starts = page.startsLeftOf(row.map { it.place })?.lefts ?: return null
         return price.takeIf { line.place.left > starts[row.indexOf(it)] - it.height * 0.6 }
     }
 
@@ -317,7 +317,9 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val sizes = level.sizes.filter { region.has(it.words) }
         val (repeats, units) = level.unitPrices.filter { region.has(it.words) }.partition { it.perItem }
         val saves = level.saves.filter { region.has(it.words) }
-        val name = names.read(region, taken, sizes, units)
+        // Only then is a name far to the left sure not to be a neighbour's.
+        val isOwnPrint = region.endsLabel == true || units.any { u -> sizes.any { s -> u.printed != null && s.printed != null && agrees(main.cents, s.printed, u.printed) } }
+        val name = names.read(region, taken, sizes, if (isOwnPrint) sizes.map { it.place } + units.map { it.place } else emptyList())
         // "19.00" in small print is 19.0¢ with its sign read as a digit.
         val inCents = near.filter { it.height < main.height * 0.65 && it.form == PriceForm.POINT && !it.hasSign && it.multiBuy == null && partOf[it] !== main }
             .firstNotNullOfOrNull { a -> unitPriceIn(a, main.cents, sizes) }
@@ -373,6 +375,8 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         }
         val allClear = roles.clear && unreadable.isEmpty() && main.form != PriceForm.LOOSE && (offered == null || needsCard || priced != null) &&
             countOffer?.isClear(roles.price.cents) != false && lonePer == null
+        // Between the words of two labels a price may be for either.
+        val isSettled = region.endsLabel != null || name.words.any { it.place.overlapX(main.place) > 0 }
         val used = (listOf(main) + listOfNotNull(roles.price, roles.member, roles.regular, offered, sizeCheck.unlabelled)).flatMap { it.words } + name.words +
             sizes.flatMap { it.words } + units.flatMap { it.words } + saves.flatMap { it.words } + found.keys.flatMap { it.words } +
             countOffers.flatMap { it.words }
@@ -387,7 +391,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             name = name.text,
             verified = verified,
             contradicted = sizeCheck.contradicts && !saveCheck || repeated.isNotEmpty() && confirmed.none { it.cents in repeated },
-            certain = allClear && (verified || formOk),
+            certain = allClear && (verified || formOk && isSettled),
             isBare = allClear && !verified && parts == 0 && confirmed.all { it.form == PriceForm.POINT || it.form == PriceForm.CENTS },
             parts = parts,
             rivals = rivalSizes(sizes) + rivals(units.map { it.place }) + rivals(countOffers.map { it.place }) + far.size + (if (hasColumnBeyond(region)) 1 else 0),

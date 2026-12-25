@@ -14,8 +14,8 @@ internal class Anchor(val place: Place, val amount: Amount?) {
     val height: Double get() = place.height
 }
 
-/** The part of the page that belongs to one anchor. */
-internal class Region(val anchor: Anchor, val left: Cut, val right: Cut, val top: Double, val bottom: Double) {
+/** The part of the page that belongs to one anchor. [endsLabel]: whether the price stands at the right end of its label, null if it may as well begin it. */
+internal class Region(val anchor: Anchor, val left: Cut, val right: Cut, val top: Double, val bottom: Double, val endsLabel: Boolean?) {
     fun holds(place: Place): Boolean {
         val y = place.centerY
         return y in top..bottom && place.centerX > left.xAt(y) && place.centerX < right.xAt(y)
@@ -80,7 +80,9 @@ internal class TagRegions(private val page: TagPage, private val startsLabel: (P
             val bottom = a.place.bottom + BOTTOM_REACH * a.height
             others.filter { it.place.top in a.place.bottom..bottom + TOP_REACH * it.height }.mapNotNull { border(a, it) }.minOrNull()?.coerceAtMost(bottom) ?: bottom
         }
-        val starts = page.startsLeftOf(row.map { it.place })
+        val found = page.startsLeftOf(row.map { it.place })
+        val endsLabel = if (found?.isSure == false) null else found != null
+        val starts = found?.takeIf { it.isSure }?.lefts
         fun wall(i: Int, leftSide: Boolean): Double {
             val anchor = row[i]
             val reach = if (leftSide) min(anchor.place.left - SIDE_REACH * anchor.height, starts?.let { it[i] - anchor.height } ?: Double.MAX_VALUE)
@@ -117,7 +119,7 @@ internal class TagRegions(private val page: TagPage, private val startsLabel: (P
                     val left = gaps[i][l]
                     // The region may start right of where the previous one ended, leaving stray text to neither.
                     val previous = gaps[i].indices.filter { gaps[i][it].x <= left.x + 1e-6 }.maxBy { best[it].first }
-                    val region = Region(anchor, left, right, tops[i], bottoms[i])
+                    val region = Region(anchor, left, right, tops[i], bottoms[i], endsLabel)
                     listOf(best[previous].first + total(region) - (if (isBeyond) 20.0 else 0.0) to best[previous].second + region)
                 }.maxBy { it.first }
             }

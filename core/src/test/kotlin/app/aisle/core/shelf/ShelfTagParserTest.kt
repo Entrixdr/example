@@ -135,6 +135,24 @@ class ShelfTagParserTest {
         assertEquals(listOf(MultiBuy(3, 400), MultiBuy(3, 250)), tags.map { it.multiBuy })
     }
 
+    // The price left of everything else
+
+    @Test fun `labels with the price on the left keep their names when the picture cuts the first one off`() {
+        fun Sheet.label(name: String, size: String, price: String, left: Int) = text(price, left, 106, 50).text(name, left + 145, 100, 24).text(size, left + 145, 136, 20)
+        val tags = Sheet().text("Granola", 4, 100, 24).text("500g", 4, 136, 20)
+            .label("Heinz Beans", "415g", "£1.60", 120).label("Kenco Coffee", "100g", "£4.50", 420).label("Oat Biscuits", "300g", "£2.10", 720).read()
+        assertEquals(listOf("Heinz Beans", "Kenco Coffee", "Oat Biscuits"), tags.map { it.name })
+        assertEquals(listOf(160L, 450L, 210L), tags.map { it.priceCents })
+        assertEquals(listOf(415.0, 100.0, 300.0), tags.map { it.size?.amount })
+    }
+
+    @Test fun `a price between the words of two labels is certain only when the small print fits it`() {
+        fun between(unit: String) = Sheet().text("Heinz Baked Beans", 40, 100, 24).text("415g", 40, 134, 20).text("£1.60", 480, 140, 50)
+            .text("Kenco Coffee", 660, 100, 24).text("100g", 660, 134, 20).apply { if (unit.isNotEmpty()) text(unit, 660, 170, 20) }.one()
+        assertEquals(ReadQuality.DOUBTFUL, between("").quality)
+        assertEquals("Kenco Coffee" to ReadQuality.GOOD, between("£1.60 per 100g").run { name to quality })
+    }
+
     @Test fun `a misread price per 100 g is not the size of the pack`() {
         for (unit in listOf("38.6p pen 100g", "38.6p pcr 100g", "38.6p Der 100g")) {
             val tag = Sheet().text("Heinz Baked Beans", 40, 100, 24).text(unit, 40, 174, 20).text("£1.60", 355, 150, 50).one()
