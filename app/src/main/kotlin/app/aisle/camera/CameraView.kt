@@ -23,12 +23,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -43,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -56,8 +60,8 @@ class LiveFrame internal constructor(val image: InputImage, val toView: Matrix, 
     }
 }
 
-/** Handle on the camera of one [CameraView]. */
-class CameraState internal constructor(private val context: Context) {
+/** Handle on the camera of one [CameraView]. [shoot] asks for a photo in place of the real camera. */
+class CameraState internal constructor(private val context: Context, shoot: ((ImageCapture.OnImageCapturedCallback) -> Unit)? = null) {
     internal val controller = LifecycleCameraController(context).apply {
         cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
         setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS)
@@ -68,6 +72,8 @@ class CameraState internal constructor(private val context: Context) {
             .setResolutionStrategy(ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
             .build()
     }
+
+    private val shoot = shoot ?: { answer -> controller.takePicture(ContextCompat.getMainExecutor(context), answer) }
 
     var torchIsOn by mutableStateOf(false)
         internal set
@@ -91,20 +97,40 @@ class CameraState internal constructor(private val context: Context) {
         torchIsOn = on
     }
 
-    /** A full-resolution photo of what the view shows, upright. It is only ever kept in memory. */
-    suspend fun takePhoto(): Bitmap {
-        val photo = suspendCancellableCoroutine<ImageProxy> { waiting ->
-            controller.takePicture(
-                ContextCompat.getMainExecutor(context),
-                object : ImageCapture.OnImageCapturedCallback() {
-                    override fun onCaptureSuccess(image: ImageProxy) =
-                        if (waiting.isActive) waiting.resume(image) else image.close()
+    /** Photos that were asked for and never came. */
+    internal var photosLost by mutableIntStateOf(0)
+        private set
 
-                    override fun onError(exception: ImageCaptureException) = waiting.resumeWithException(exception)
-                },
-            )
+    /** A full-resolution photo of what the view shows, upright. It is only ever kept in memory. Throws when the camera gives none. */
+    suspend fun takePhoto(): Bitmap {
+        var photo: ImageProxy? = null
+        try {
+            // Around the wait for the camera alone: whoever reads the photo has to finish before it is closed.
+            withTimeoutOrNull(PATIENCE_MILLIS) { photo = nextPhoto() }
+            val taken = photo
+            if (taken == null) {
+                photosLost++
+                throw IOException("The camera did not answer")
+            }
+            return withContext(Dispatchers.Default) { upright(taken.toBitmap(), taken.cropRect, taken.imageInfo.rotationDegrees) }
+        } finally {
+            photo?.close()
         }
-        return photo.use { withContext(Dispatchers.Default) { upright(it.toBitmap(), it.cropRect, it.imageInfo.rotationDegrees) } }
+    }
+
+    private suspend fun nextPhoto(): ImageProxy = suspendCancellableCoroutine { waiting ->
+        shoot(
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) = waiting.resume(image) { _, late, _ -> late.close() }
+
+                override fun onError(exception: ImageCaptureException) = waiting.resumeWithException(exception)
+            },
+        )
+    }
+
+    private companion object {
+        /** The slowest phone tried took 4 seconds. */
+        const val PATIENCE_MILLIS = 10_000L
     }
 }
 
@@ -137,9 +163,11 @@ fun CameraView(state: CameraState, modifier: Modifier = Modifier, onFrame: (susp
                 controller = state.controller
             }
         },
-        modifier = modifier,
+        // The picture is larger than the view that it fills.
+        modifier = modifier.clipToBounds(),
     )
-    DisposableEffect(owner) {
+    // The camera takes one photo at a time, so the next one would wait behind a lost one until the camera starts afresh.
+    DisposableEffect(owner, state.photosLost) {
         state.controller.bindToLifecycle(owner)
         onDispose {
             state.setTorch(false)

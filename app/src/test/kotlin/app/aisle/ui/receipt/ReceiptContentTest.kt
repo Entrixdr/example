@@ -14,19 +14,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.core.receipt.Receipt
 import app.aisle.core.receipt.ReceiptLine
@@ -106,6 +113,18 @@ class ReceiptContentTest {
         shoot("aim")
         compose.onNodeWithText("Take photo").performClick()
         assertEquals(listOf("photo"), done)
+    }
+
+    @Test fun `the clock is not on the picture`() {
+        val clock = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 63, 0, 0)).build()
+        show {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(clock)) {
+                ReceiptAim(ReceiptState(), CameraControls(false, {}, {}), {}) { Box(Modifier.testTag("live").fillMaxSize().background(Color(0xFF6B655C))) }
+            }
+        }
+        shoot("below_clock")
+        assertEquals(24f, compose.onNodeWithTag("live").getUnclippedBoundsInRoot().top.value, 0.5f)
+        assertEquals(32f, compose.onNodeWithContentDescription("Back").getUnclippedBoundsInRoot().top.value, 0.5f)
     }
 
     @Test fun `it never says nothing was found when something was`() {

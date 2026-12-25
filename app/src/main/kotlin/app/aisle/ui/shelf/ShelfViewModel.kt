@@ -230,7 +230,7 @@ class ShelfViewModel(
 
     private fun finishSightings() {
         val now = clock()
-        viewModelScope.launch { withContext(NonCancellable) { isStored { sightings.write(now, isLast = true) } } }
+        viewModelScope.launch { isStored { sightings.write(now, isLast = true) } }
     }
 
     private fun ShelfTag.seen(): SeenProduct? =
@@ -331,7 +331,7 @@ class ShelfViewModel(
     /** Ticks [itemId] off with the price on the tag, or adds a new item when it is null. */
     override fun addToTrolley(itemId: Long?) {
         if (itemId == null && needsOtherName()) return
-        save { choice, price ->
+        save(needsName = onList(itemId) == null) { choice, price ->
             val item = onList(itemId) ?: waitingItem(choice.name)
             val another = if (item == null) onePackOf(choice, price) else null
             if (item != null) {
@@ -360,7 +360,7 @@ class ShelfViewModel(
         if (needsOtherName()) return
         val isThere = (onList(shown.target?.id) ?: waitingItem(shown.name)) != null
         if (isThere && shown.price.isBlank() && shown.offer == null) return setChoice { it?.copy(isEditingPrice = true, priceIsUnreadable = true) }
-        save(::noteOnList)
+        save(needsName = true, ::noteOnList)
     }
 
     private suspend fun noteOnList(choice: Choice, price: Long?): Pair<String, AddedWhere> {
@@ -401,12 +401,12 @@ class ShelfViewModel(
             ?: same.find { it.mayCost(price, offer) && (choice.soldPer == null || it.priceCents == price) }
     }
 
-    private fun save(change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {
+    private fun save(needsName: Boolean, change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {
         val choice = state.value.choice ?: return
         if (choice.isSaving || !choice.hasShop) return
         val price = parsePrice(choice.price)
         if (price == null && choice.price.isNotBlank()) return setChoice { it?.copy(isEditingPrice = true, priceIsUnreadable = true) }
-        if (choice.name.isBlank() && choice.target == null) return setChoice { it?.copy(isEditingName = true, nameIsMissing = true) }
+        if (needsName && choice.name.isBlank() && choice.target == null) return setChoice { it?.copy(isEditingName = true, nameIsMissing = true) }
         _state.update { it.copy(choice = choice.copy(isSaving = true)) }
         viewModelScope.launch {
             withContext(NonCancellable) {
