@@ -1,15 +1,67 @@
 package app.aisle.core.shelf
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
+/** What the parser makes of real photos, compared with what a person reads on them. */
 class ShelfTagFixtureTest {
-    @Test fun report() {
-        val log = File("build/shelf-report.txt").apply { writeText("") }
-        val scores = TagTruth.photos.map { TagTruth.score(it, log) }
-        for (s in scores) log.appendText(s.toString() + "\n")
-        fun sum(f: (PhotoScore) -> Int) = scores.sumOf(f)
-        log.appendText("TOTAL found ${sum { it.found }}/${sum { it.counted }} good ${sum { it.foundGood }}; tags ${sum { it.tags }} wrong ${sum { it.wrong }}; good ${sum { it.good }} wrong ${sum { it.wrongGood }}; " +
-            "size ${sum { it.sizesRight }}/${sum { it.sizes }} unit ${sum { it.unitPricesRight }}/${sum { it.unitPrices }} name ${sum { it.namesRight }}/${sum { it.names }}\n")
+    private val scores = TagTruth.photos.sorted().map(TagTruth::score)
+    private val british = scores.filter { "_uk" in it.photo }
+
+    @Test fun `no price is wrong on any photo`() {
+        for (s in scores) assertEquals(s.photo, 0, s.wrong)
+    }
+
+    @Test fun `a till receipt gives no tags`() {
+        assertEquals(0, scores.single { it.photo == "tag_uk63756_0" }.tags)
+    }
+
+    @Test fun `most readable tags are found`() {
+        assertEquals("12 of 14", "${british.sumOf { it.found }} of ${british.sumOf { it.counted }}")
+        assertEquals("44 of 56", (scores - british.toSet()).let { all -> "${all.sumOf { it.found }} of ${all.sumOf { it.counted }}" })
+    }
+
+    @Test fun `most names are at least half right`() {
+        assertTrue(scores.sumOf { it.namesRight } >= 38)
+        assertTrue(scores.sumOf { it.names } <= 48)
+    }
+
+    /** Update a line only after checking the photo's tags against truth.json. */
+    @Test fun `each photo reads as before`() {
+        val now = scores.joinToString("\n") { s ->
+            "${s.photo.padEnd(14)} found ${s.found} of ${s.counted}; ${s.tags} tags, ${s.good} certain; " +
+                "sizes ${s.sizesRight} of ${s.sizes}; unit prices ${s.unitPricesRight} of ${s.unitPrices}"
+        }
+        assertEquals(EXPECTED.trimIndent(), now)
+    }
+
+    private companion object {
+        const val EXPECTED = """
+        tag_150553_0   found 0 of 4; 0 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_150553_1   found 0 of 4; 0 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_152539_0   found 7 of 7; 7 tags, 7 certain; sizes 3 of 3; unit prices 0 of 0
+        tag_2084_0     found 0 of 2; 0 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_47978_0    found 3 of 3; 3 tags, 3 certain; sizes 3 of 3; unit prices 3 of 3
+        tag_47978_1    found 1 of 2; 2 tags, 2 certain; sizes 2 of 2; unit prices 2 of 2
+        tag_51044_0    found 4 of 4; 4 tags, 4 certain; sizes 2 of 2; unit prices 4 of 4
+        tag_51044_1    found 4 of 4; 4 tags, 4 certain; sizes 1 of 1; unit prices 4 of 4
+        tag_52523_0    found 5 of 6; 5 tags, 5 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_52523_1    found 5 of 5; 5 tags, 5 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_65793_0    found 7 of 7; 7 tags, 5 certain; sizes 3 of 4; unit prices 2 of 2
+        tag_65794_0    found 8 of 8; 11 tags, 10 certain; sizes 2 of 2; unit prices 3 of 3
+        tag_uk12344_1  found 2 of 2; 2 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk12376_0  found 2 of 2; 2 tags, 2 certain; sizes 1 of 1; unit prices 1 of 1
+        tag_uk12376_1  found 1 of 1; 2 tags, 1 certain; sizes 0 of 0; unit prices 2 of 2
+        tag_uk12379_0  found 0 of 1; 0 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk12708_0  found 1 of 1; 1 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk12710_0  found 3 of 3; 3 tags, 1 certain; sizes 1 of 1; unit prices 0 of 0
+        tag_uk12710_1  found 1 of 1; 2 tags, 1 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk12712_0  found 0 of 1; 0 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk12715_0  found 0 of 0; 0 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk63756_0  found 0 of 0; 0 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk7502_0   found 1 of 1; 1 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        tag_uk7502_1   found 1 of 1; 1 tags, 0 certain; sizes 0 of 0; unit prices 0 of 0
+        """
     }
 }

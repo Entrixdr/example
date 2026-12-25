@@ -4,7 +4,6 @@ import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
 import app.aisle.core.PackSize
 import app.aisle.core.UnitPrice
-import java.io.File
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -104,7 +103,7 @@ internal object TagTruth {
 
     private fun near(a: Double, b: Double) = abs(a - b) <= 0.01 * b
 
-    fun score(photo: String, log: File? = null): PhotoScore {
+    fun score(photo: String): PhotoScore {
         val truth = of(photo)
         val tags = ShelfTagParser.parse(FixtureJson.frame("/ocr/tags/$photo.json"))
         val matched = tags.map { it to match(it, truth) }
@@ -114,14 +113,6 @@ internal object TagTruth {
         val withUnit = matched.filter { (tag, t) -> tag.printedUnitPrice != null && t != null && t.unitPrices.isNotEmpty() }
         val withName = matched.filter { (tag, _) -> tag.name.isNotEmpty() }
         val counted = truth.filter { it.counted }
-        log?.appendText("== $photo\n")
-        for ((tag, t) in matched) log?.appendText(
-            "  ${if (rightPrice(tag, t)) "ok   " else "WRONG"} ${tag.quality.toString().take(4)} ${tag.priceCents}/${tag.memberPriceCents}${tag.multiBuy?.let { " ${it.quantity} for ${it.totalCents}" } ?: ""} [${t?.priceCents}/${t?.memberCents}] " +
-                "size=${tag.size?.let { "${it.packs}x${it.amount}${it.unit}" }}${if (tag.size != null && !rightSize(tag, t)) " BAD(${t?.size})" else ""} " +
-                "unit=${tag.printedUnitPrice?.let { "%.2f/%.0f%s".format(it.cents, it.per, it.unit) }}${if (tag.printedUnitPrice != null && !rightUnitPrice(tag, t)) " BAD(${t?.unitPrices})" else ""} " +
-                "name='${tag.name}' (${"%.2f".format(nameScore(tag.name, t?.name ?: ""))}) ${tag.box}${if (t?.counted == false) " uncounted" else ""}\n",
-        )
-        for (t in counted.filter { c -> right.none { it.second === c } }) log?.appendText("  missed ${t.priceCents} ${t.name} ${t.box}\n")
         return PhotoScore(
             photo = photo,
             counted = counted.size,

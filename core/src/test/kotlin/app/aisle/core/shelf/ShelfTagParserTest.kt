@@ -180,6 +180,19 @@ class ShelfTagParserTest {
         assertEquals(ReadQuality.DOUBTFUL, tag.quality)
     }
 
+    @Test fun `a saving is recognized without the word`() {
+        val tag = Sheet().text("Ground Coffee Dark Roast", 100, 100, 20).text("17.99", 100, 130, 30).text("Member Price!", 100, 164, 16)
+            .text("10.99", 100, 184, 50).text("$7.00", 100, 240, 16).one()
+        assertEquals(1799L, tag.priceCents)
+        assertEquals(1099L, tag.memberPriceCents)
+    }
+
+    @Test fun `no price is used for two tags`() {
+        val tags = Sheet().text("Ground Coffee Dark Roast", 100, 100, 20).text("17.99", 100, 130, 30).text("Member Price 10.99", 100, 170, 40)
+            .text("$7.00", 100, 220, 30).read()
+        assertEquals(tags.toString(), 1, tags.count { it.priceCents == 1799L })
+    }
+
     @Test(timeout = 20_000) fun `any jumble of prices comes to an end`() {
         val random = java.util.Random(7)
         val texts = listOf("£3", "£1.75", "2.65", "99p", "1099", "10", "99", "3 for £10", "was £3 now £2", "Clubcard Price", "Strawberry Yogurt Pots", "46p per 100g", "500g", "SALE", "£1.99 per kg")
