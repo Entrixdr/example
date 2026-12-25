@@ -17,3 +17,7 @@ java {
 dependencies {
     testImplementation(libs.junit)
 }
+
+tasks.test {
+    maxParallelForks = 2
+}
