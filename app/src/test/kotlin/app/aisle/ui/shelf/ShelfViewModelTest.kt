@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -805,6 +806,27 @@ class ShelfViewModelTest {
         vm.photoNotTaken()
         assertEquals(ShelfHelp.PHOTO_FAILED, vm.state.value.help)
         assertFalse(vm.state.value.isTakingPhoto)
+    }
+
+    @Test fun `that a photo did not work can be read before the next frames take over`() = rig.run {
+        val vm = viewModel()
+        for (shelf in listOf(nothing, jamShelf())) {
+            vm.see(shelf, 3)
+            vm.takingPhoto()
+            rig.now += 15_000
+            vm.photoNotTaken()
+            vm.see(shelf, 12)
+            assertEquals(ShelfHelp.PHOTO_FAILED, vm.state.value.help)
+            vm.see(shelf, 13)
+            assertNotEquals(ShelfHelp.PHOTO_FAILED, vm.state.value.help)
+        }
+        assertEquals(3, vm.rows.size)
+        vm.takingPhoto()
+        vm.photoNotTaken()
+        vm.takingPhoto()
+        vm.photoTaken(ImageBitmap(12, 10))
+        vm.backToLive()
+        assertEquals(ShelfHelp.MOVE_CLOSER, vm.state.value.help)
     }
 
     @Test fun `adding from a photo keeps the photo`() = rig.run {
