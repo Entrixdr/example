@@ -85,8 +85,14 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
     private fun labelledTogether(a: Amount, b: Amount) = a.words.first().line == b.words.first().line &&
         (isLabelled(a, Label.REGULAR) && isLabelled(b, Label.SALE) || isLabelled(a, Label.SALE) && isLabelled(b, Label.REGULAR))
 
-    private fun cardLabelUnder(a: Amount) = amounts.labels.any { label ->
-        label.label == Label.MEMBER && label.place.overlapX(a.place) > 0 && label.place.top - a.place.bottom in -a.height * 0.3..a.height * 1.4
+    private fun cardLabelUnder(a: Amount) = amounts.labels.any { it.label == Label.MEMBER && isRightUnder(it, a) }
+
+    private fun isRightUnder(label: LabelReading, a: Amount) =
+        label.place.overlapX(a.place) > 0 && label.place.top - a.place.bottom in -a.height * 0.3..a.height * 1.4
+
+    /** "Member Price!" beside or over another price, which the split may have left to another tag. */
+    private fun hasOwnPrice(label: LabelReading) = amounts.prices.any {
+        it.words.any { w -> w in label.line } || it.place.overlapX(label.place) > 0 && it.place.top - label.place.bottom in -label.place.height * 0.5..it.height * 0.8
     }
 
     /** One line of ordinary words running over both prices. */
@@ -141,8 +147,10 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             // The same price again in small print is the same tag, even when the split left it on the wrong side.
             waiting = waiting.filter { a -> a !in settled && a !in leading && leading.none { it.cents == a.cents && leads(it, a) } }
         }
-        return withoutLooseOffers(out)
+        return withoutLooseOffers(out.filter { a -> out.none { b -> b !== a && isCardPriceOf(b, a.amount) } })
     }
+
+    private fun isCardPriceOf(tag: Candidate, a: Amount) = a !== tag.amount && a.cents == tag.read.memberCents && tag.read.words.containsAll(a.words)
 
     /** A much smaller number right under the price is a unit price or a saving whose words could not be read. */
     private fun isSmallPrintUnder(a: Amount, main: Amount) = a.height < main.height * 0.7 && a.place.overlapX(main.place) > 0 &&
@@ -271,6 +279,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val unitPrices = amounts.unitPrices.level(region) { it.words }
         val saves = amounts.saves.level(region) { it.words }
         val countOffers = amounts.countOffers.level(region) { it.words }
+        val loneWeights = amounts.loneWeights.level(region) { it.words }
     }
 
     private val levels = HashMap<Anchor, Level>()
@@ -285,10 +294,11 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val saves = level.saves.filter { region.has(it.words) }
         val name = names.read(region, taken, sizes)
         // "19.00" in small print is 19.0¢ with its sign read as a digit.
-        val inCents = near.filter { it.height < main.height * 0.65 && it.form == PriceForm.POINT && !it.hasSign && partOf[it] !== main }
+        val inCents = near.filter { it.height < main.height * 0.65 && it.form == PriceForm.POINT && !it.hasSign && it.multiBuy == null && partOf[it] !== main }
             .firstNotNullOfOrNull { a -> unitPriceIn(a, main.cents, sizes) }
         val unreadable = near.filter { it.form == PriceForm.UNSIGNED && amounts.isBritish }
         val others = near - unreadable.toSet() - setOfNotNull(inCents?.unlabelled)
+        val unexplained = others.filter { it.multiBuy == null }
         val countOffers = level.countOffers.filter { region.has(it.words) }
         val countOffer = countOffers.minByOrNull { abs(it.place.centerY - main.place.centerY) }
         val found = labelled(region, others + main)
@@ -307,14 +317,16 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val confirmed = listOfNotNull(roles.price, roles.member, roles.regular)
         val sizeCheck = if (main.form == PriceForm.LOOSE) amounts.unitPrices.first { u -> main.words.any { it in u.words } }.printed!!
             .let { SizeCheck(PackSize(1.0, it.unit), it, agrees = true, contradicts = false) }
-        else inCents ?: check(confirmed.map { it.cents }, sizes + listOfNotNull(name.size), units, others)
+        else inCents ?: check(confirmed.map { it.cents }, sizes + listOfNotNull(name.size), units, unexplained)
         // An unexplained number under the price is most likely its unit price. If the size does not fit it, the size is wrong.
-        val size = sizeCheck.size.takeIf { sizeCheck.agrees || units.isNotEmpty() || others.none { labels.isEmpty() && isSmallPrintUnder(it, main) } }
+        val size = sizeCheck.size.takeIf { sizeCheck.agrees || units.isNotEmpty() || unexplained.none { labels.isEmpty() && isSmallPrintUnder(it, main) } }
+        val hasSize = sizes.isNotEmpty() || name.size != null
+        val lonePer = level.loneWeights.firstOrNull { units.isEmpty() && !hasSize && region.has(it.words) }?.unit
         val soldPer = if (main.form == PriceForm.LOOSE) sizeCheck.size?.unit
-        else units.firstNotNullOfOrNull { it.printed?.takeIf { u -> isPerWeight(u) && u.cents.roundToLong() == roles.price.cents } }?.unit
-            ?.takeIf { sizes.isEmpty() && name.size == null }
+        else lonePer ?: units.firstNotNullOfOrNull { it.printed?.takeIf { u -> isPerWeight(u) && u.cents.roundToLong() in listOf(roles.price.cents, roles.member?.cents) } }?.unit
+            ?.takeIf { !hasSize }
         val paidFor = countOffer?.takeIf {
-            offered == null && single != null && soldPer == null && roles.price !== roles.member && it.isClear && !needsCard(it, offerLabels + labels.keys)
+            offered == null && single != null && soldPer == null && roles.price !== roles.member && it.isClear(roles.price.cents) && !needsCard(it, offerLabels + labels.keys)
         }
         val multiBuy = priced ?: paidFor?.let { MultiBuy(it.quantity, it.paid * roles.price.cents) }
         // "£0.25/each" says no more than the price, and does not make a bulb of garlic comparable with a pineapple.
@@ -323,7 +335,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         }
         val saveCheck = roles.regular != null && saves.any { roles.regular.cents - it.cents == (roles.member ?: roles.price).cents }
 
-        val repeated = repeats.mapNotNull { it.printed?.cents?.toLong() }
+        val repeated = repeats.mapNotNull { it.printed?.cents?.roundToLong() }
         val verified = sizeCheck.agrees || saveCheck || confirmed.any { it.cents in repeated }
         val parts = listOf(name.text.isNotEmpty(), size != null, units.isNotEmpty() || sizeCheck.unitPrice != null).count { it } +
             (if (labels.values.any { it != null } || saves.isNotEmpty() || countOffers.isNotEmpty() || others.any { it.cents == main.cents }) 1 else 0)
@@ -335,7 +347,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             }
         }
         val allClear = roles.clear && unreadable.isEmpty() && main.form != PriceForm.LOOSE && (offered == null || needsCard || priced != null) &&
-            countOffer?.isClear != false
+            countOffer?.isClear(roles.price.cents) != false && lonePer == null
         val used = (listOf(main) + listOfNotNull(roles.price, roles.member, roles.regular, offered, sizeCheck.unlabelled)).flatMap { it.words } + name.words +
             sizes.flatMap { it.words } + units.flatMap { it.words } + saves.flatMap { it.words } + found.keys.flatMap { it.words } +
             countOffers.flatMap { it.words }
@@ -407,7 +419,8 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
                     else -> Double.MAX_VALUE
                 }
             }?.takeIf { p -> p.place.centerY > label.place.top }
-                ?: prices.firstOrNull { p -> label.label == Label.MEMBER && partOf[p] in prices && cardLabelUnder(p) }
+                ?: prices.filter { p -> label.label == Label.MEMBER && isRightUnder(label, p) && (partOf[p] in prices || amounts.isBritish && !hasOwnPrice(label)) }
+                    .maxByOrNull { it.place.bottom }
         }
 
     private fun roles(main: Amount, others: List<Amount>, labels: Map<LabelReading, Amount?>, saves: List<SaveReading>): Roles {

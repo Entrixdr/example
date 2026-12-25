@@ -101,7 +101,8 @@ internal class TagNames(private val page: TagPage) {
         private val notAName = Regex(
             "UN[A-Z]T\\s*PR|PRICE\\b|\\bONLY\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +
                 "PLANT BASED|FREE FROM|NON.?GMO|\\bNET ?WT|\\bWT\\b|\\bVALID\\b|\\bTHRU\\b|PARTICIPATING|POINTS|\\bAISLE\\b|\\bSHELF\\b|" +
-                "CLUBCARD|LIDL PLUS|WITH (?:YOUR |A )?CARD|\\bWAS\\b|\\bNOW ?[£$€\\d]|\\bFOR [£$€]?\\d|\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES",
+                "CLUBCARD|LIDL PLUS|WITH (?:YOUR |A )?CARD|\\bWAS\\b|\\bNOW ?[£$€\\d]|\\bFOR [£$€]?\\d|\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES|" +
+                "\\bBUY (?:ONE|TWO|\\d)\\b|\\bBOGOF\\b",
         )
 
         /** [name] without the size at its end. */

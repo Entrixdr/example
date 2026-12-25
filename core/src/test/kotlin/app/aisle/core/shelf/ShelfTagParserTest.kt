@@ -167,6 +167,46 @@ class ShelfTagParserTest {
         }
     }
 
+    @Test fun `five for four may be five for four pounds, unless that would save nothing or the tag spells it out`() {
+        fun tag(offer: String, price: String) = Sheet().text("Milk Chocolate Pieces", 100, 100, 20).text(price, 100, 130, 50).text(offer, 100, 190, 24).one()
+        for ((offer, price) in listOf("5 for 4" to "£1.20", "4 for 3" to "£0.90", "6 for 5" to "£1.10", "2 for 1" to "£0.65")) {
+            val tag = tag(offer, price)
+            assertNull("$offer at $price", tag.multiBuy)
+            assertEquals("$offer at $price", ReadQuality.DOUBTFUL, tag.quality)
+        }
+        assertEquals("both come to the same", MultiBuy(12, 1000), tag("12 for 10", "£1.00").multiBuy)
+        assertEquals("three pounds would be less than one costs", MultiBuy(4, 1050), tag("4 for 3", "£3.50").multiBuy)
+        assertEquals("four pounds would be more than five cost", MultiBuy(5, 240), tag("5 for 4", "£0.60").multiBuy)
+        assertEquals(MultiBuy(5, 480), tag("5 for the price of 4", "£1.20").multiBuy)
+    }
+
+    @Test fun `buy one get one free is two for one`() {
+        fun tag(offer: String) = Sheet().text(offer, 100, 70, 24).text("Colgate Toothpaste 75ml", 100, 104, 20).text("£2.00", 100, 134, 50).one()
+        for (offer in listOf("Buy one get one free", "BUY 1 GET 1 FREE", "BOGOF")) {
+            assertEquals(offer, listOf("Colgate Toothpaste", 200L, MultiBuy(2, 200), 1), tag(offer).run { listOf(name, priceCents, multiBuy, paidFor) })
+        }
+        assertEquals(MultiBuy(3, 400) to 2, tag("Buy 2 get 1 free").run { multiBuy to paidFor })
+        assertNull("the second is not free", tag("Buy one get one half price").multiBuy)
+    }
+
+    @Test fun `an offer in pence is not the price of one`() {
+        fun chocolate() = Sheet().text("Milk Chocolate Pieces", 100, 100, 20)
+        val withPrice = chocolate().text("55p", 100, 130, 50).text("2 for 99p", 100, 190, 24).one()
+        assertEquals(55L to MultiBuy(2, 99), withPrice.priceCents to withPrice.multiBuy)
+        for (alone in listOf(chocolate().text("2 for 90p", 100, 130, 50), chocolate().text("2 for", 100, 130, 24).text("90p", 160, 130, 50))) {
+            val tag = alone.one()
+            assertEquals(45L to MultiBuy(2, 90), tag.priceCents to tag.multiBuy)
+            assertEquals(false, tag.isPriceOfOne)
+        }
+    }
+
+    @Test fun `an offer under the price is no price per unit, and the size stays`() {
+        for ((price, offer, multiBuy) in listOf(Triple("£1.20", "2 for £2", MultiBuy(2, 200)), Triple("£1.25", "3 for £2.50", MultiBuy(3, 250)), Triple("55p", "2 for 99p", MultiBuy(2, 99)))) {
+            val tag = Sheet().text("Strawberry Yoghurt 125g", 100, 100, 20).text(price, 100, 130, 50).text(offer, 100, 190, 24).one()
+            assertEquals(offer, listOf(multiBuy, PackSize(125.0, SizeUnit.G), null), listOf(tag.multiBuy, tag.size, tag.printedUnitPrice))
+        }
+    }
+
     @Test fun `three for two is ranked by what three cost`() {
         val sheet = Sheet().text("Colgate Toothpaste 75ml", 60, 100, 20).text("£2.00", 60, 130, 50).text("3 for 2", 60, 190, 24)
         fun best(rival: String) = ShelfComparer.rank(sheet.text("Aquafresh Toothpaste 75ml", 500, 100, 20).text(rival, 500, 130, 50).read(), false).ranked.first()
@@ -195,6 +235,22 @@ class ShelfTagParserTest {
         assertNull(potatoes("ROOSTER POTATOES 2.5KG", "£2.75").one().soldPer)
         assertNull("another price than that of a kilo is for the pack", potatoes(price = "£2.75").one().soldPer)
         assertNull("coffee costs that much in many packs of 100 g", potatoes("GROUND COFFEE", "£3.50", "£3.50 per 100g").one().soldPer)
+    }
+
+    @Test fun `per kilo in small print beside or below the price is enough`() {
+        fun potatoes() = Sheet().text("Rooster Potatoes", 100, 100, 20).text("£1.10", 100, 130, 50)
+        for (sheet in listOf(potatoes().text("per kg", 245, 155, 20), potatoes().text("/kg", 245, 150, 24), potatoes().text("Price per kg", 100, 190, 18))) {
+            val tag = sheet.one()
+            assertEquals(110L to SizeUnit.KG, tag.priceCents to tag.soldPer)
+            assertEquals("the number may have been missed", ReadQuality.DOUBTFUL, tag.quality)
+        }
+        val pack = Sheet().text("Rooster Potatoes 2.5kg", 100, 100, 20).text("£2.75", 100, 130, 50).text("per kg", 245, 155, 20).one()
+        assertNull(pack.soldPer)
+    }
+
+    @Test fun `a card price that repeats the price per kilo is for a kilo too`() {
+        val tag = Sheet().text("Rooster Potatoes", 100, 100, 20).text("£1.10", 100, 130, 50).text("£0.90 Clubcard Price", 100, 190, 30).text("90p per kg", 100, 230, 16).one()
+        assertEquals(listOf(110L, 90L, SizeUnit.KG), listOf(tag.priceCents, tag.memberPriceCents, tag.soldPer))
     }
 
     // Prices per unit that are none
@@ -227,6 +283,7 @@ class ShelfTagParserTest {
         assertEquals(PackSize(15.0, SizeUnit.COUNT), size("Persil 3 in 1 Capsules 15 Washes"))
         assertEquals(PackSize(42.0, SizeUnit.COUNT), size("Finish All in 1 Tablets 42 Tablets"))
         assertNull(size("Finish All in 1 Tablets"))
+        for (spacing in listOf("Persil 3in 1 Capsules", "Persil Allin 1 Capsules", "Persil Three in 1 Capsules")) assertEquals(spacing, PackSize(15.0, SizeUnit.COUNT), size("$spacing 15 Washes"))
         val twoLines = Sheet().text("Finish All in 1 Tablets", 100, 78, 20).text("42 Tablets", 100, 102, 20).text("£8.00", 100, 130, 50).one()
         assertEquals(PackSize(42.0, SizeUnit.COUNT), twoLines.size)
     }
@@ -257,6 +314,25 @@ class ShelfTagParserTest {
                 .text(label, 235, 180, 18).one()
             assertEquals(label, 265L, tag.priceCents)
             assertEquals(label, 175L, tag.memberPriceCents)
+        }
+    }
+
+    @Test fun `a card named under a price or an offer belongs to it`() {
+        fun butter(price: String) = Sheet().text("Butter 250g", 100, 100, 20).text(price, 100, 130, 50)
+        val alone = butter("£1.50").text("Clubcard Price", 100, 188, 20).one()
+        assertEquals(listOf(150L, 150L, ReadQuality.DOUBTFUL), listOf(alone.priceCents, alone.memberPriceCents, alone.quality))
+        val both = butter("£2.00").text("£1.50", 100, 188, 36).text("Clubcard Price", 100, 232, 20).text("£8.00 per kg", 100, 260, 16).one()
+        assertEquals(listOf("Butter", 200L, 150L, ReadQuality.GOOD), listOf(both.name, both.priceCents, both.memberPriceCents, both.quality))
+        val offer = butter("£2.00").text("2 for £3", 100, 188, 30).text("Clubcard Price", 100, 226, 20).one()
+        assertEquals(listOf(200L, null), listOf(offer.priceCents, offer.multiBuy))
+        val ownPrice = butter("£2.00").text("Clubcard Price £1.50", 100, 188, 30).read().first { it.name == "Butter" }
+        assertEquals(listOf(200L, ReadQuality.GOOD), listOf(ownPrice.priceCents, ownPrice.quality))
+    }
+
+    @Test fun `a card price below the price is one tag with it`() {
+        for (height in listOf(30, 40, 50)) {
+            val tag = Sheet().text("Butter 250g", 100, 100, 20).text("£2.00", 100, 130, 50).text("Clubcard Price", 100, 188, 20).text("£1.50", 100, 214, height).one()
+            assertEquals("$height", listOf(200L, 150L), listOf(tag.priceCents, tag.memberPriceCents))
         }
     }
 

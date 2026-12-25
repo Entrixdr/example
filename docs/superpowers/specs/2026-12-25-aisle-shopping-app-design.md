@@ -139,7 +139,8 @@ release, tax calculation.
 ### Shelf scan
 
 - Reads a tag's product name, price, package size, printed unit price and multi-buy offer
-  ("2 for $5"). "3 for 2" costs twice the single price, and is no offer without one.
+  ("2 for $5"). "3 for 2" costs twice the single price, and is no offer without one. "5 for 4" may have lost a pound
+  sign: where both would save something it is no offer, and the tag is to be checked.
 - Ranks by effective price per unit, comparing only like with like: weight, volume, count.
 - **Barcode on the label.** Electronic labels print the product's barcode under a price that reads well and a name that
   often does not. So barcodes are read from the same frames: one inside or right beside a tag gives that tag its product
