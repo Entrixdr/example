@@ -102,7 +102,7 @@ internal fun ScanView(view: CheckView.Scan, typed: TypedBarcode, camera: CheckCa
 }
 
 /** Android has no "confirm" before 11, and says nothing at all when asked for it. */
-private val Buzz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackType.Confirm else HapticFeedbackType.LongPress
+internal val Buzz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackType.Confirm else HapticFeedbackType.LongPress
 
 @Composable
 internal fun LabelView(view: CheckView.Label, camera: CheckCamera, notices: SnackbarHostState, actions: CheckActions) {

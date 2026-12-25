@@ -38,6 +38,7 @@ class ReceiptScreenTest {
         override fun toShelf() = Unit
         override fun toCheck(barcode: String?) = Unit
         override fun toMap() = Unit
+        override fun toAddShelves() = Unit
         override fun toReceipt() = Unit
         override fun toDiet() = Unit
         override fun toSettings() = Unit

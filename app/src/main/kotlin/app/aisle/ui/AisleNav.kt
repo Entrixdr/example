@@ -2,6 +2,7 @@ package app.aisle.ui
 
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable data object ListRoute
@@ -10,6 +11,7 @@ import kotlinx.serialization.Serializable
 /** [barcode] opens the result for that product straight away. */
 @Serializable data class CheckRoute(val barcode: String? = null)
 @Serializable data object MapRoute
+@Serializable @SerialName("add-shelves") data object AddShelvesRoute
 @Serializable data object ReceiptRoute
 @Serializable data object DietRoute
 @Serializable data object SettingsRoute
@@ -20,6 +22,9 @@ interface AisleNav {
     fun toShelf()
     fun toCheck(barcode: String? = null)
     fun toMap()
+
+    /** A walk along the shelves that puts what stands there on the map. */
+    fun toAddShelves()
     fun toReceipt()
 
     /** Where allergens, diets and words to avoid are set up. */
@@ -36,6 +41,7 @@ internal class ControllerNav(private val controller: NavController) : AisleNav {
         if (barcode == null) tab(CheckRoute()) else controller.navigate(CheckRoute(barcode)) { launchSingleTop = true }
 
     override fun toMap() = tab(MapRoute)
+    override fun toAddShelves() = open(AddShelvesRoute)
     override fun toReceipt() = open(ReceiptRoute)
     override fun toDiet() = open(DietRoute)
     override fun toSettings() = open(SettingsRoute)

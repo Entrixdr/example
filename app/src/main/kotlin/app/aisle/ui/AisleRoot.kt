@@ -39,6 +39,7 @@ import app.aisle.ui.receipt.ReceiptScreen
 import app.aisle.ui.settings.DietScreen
 import app.aisle.ui.settings.SettingsScreen
 import app.aisle.ui.shelf.ShelfScreen
+import app.aisle.ui.shelves.ShelvesScreen
 import app.aisle.ui.theme.AisleTheme
 import app.aisle.walk.TrackSteps
 import kotlin.reflect.KClass
@@ -87,6 +88,7 @@ fun AisleRoot(container: AppContainer) {
                         composable<ShelfRoute> { ShelfScreen(container, nav) }
                         composable<CheckRoute> { CheckScreen(container, nav, it.toRoute<CheckRoute>().barcode) }
                         composable<MapRoute> { MapScreen(container, nav) }
+                        composable<AddShelvesRoute> { ShelvesScreen(container, nav) }
                         composable<ReceiptRoute> { ReceiptScreen(container, nav) }
                         composable<DietRoute> { DietScreen(container, nav) }
                         composable<SettingsRoute> { SettingsScreen(container, nav) }
