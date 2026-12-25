@@ -5,6 +5,7 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -70,6 +71,21 @@ class ReceiptScreenTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Leave").performClick()
         assertEquals(listOf("back"), opened)
+    }
+
+    @Test fun `turning the phone keeps the question and what was read`() {
+        photograph()
+        val turned = StateRestorationTester(compose)
+        turned.setContent {
+            systemBack = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            AisleTheme(false) { ReceiptScreen(model, nav) }
+        }
+        compose.runOnIdle { systemBack.onBackPressed() }
+        turned.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Leave the receipt?").assertIsDisplayed()
+        compose.onNodeWithText("Stay").performClick()
+        compose.onNodeWithText("2 lines read").assertIsDisplayed()
+        assertEquals(emptyList<String>(), opened)
     }
 
     @Test fun `with nothing read there is nothing to ask`() {

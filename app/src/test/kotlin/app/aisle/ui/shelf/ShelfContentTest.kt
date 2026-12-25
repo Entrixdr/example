@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -294,6 +295,19 @@ class ShelfContentTest {
         compose.runOnIdle { systemBack.onBackPressed() }
         assertEquals(listOf("live", "scan again"), done)
         state = live()
+        compose.runOnIdle { assertFalse("the next one leaves", systemBack.hasEnabledCallbacks()) }
+    }
+
+    @Test fun `the back gesture lowers a panel that was pulled up`() {
+        show(live(busy))
+        compose.runOnIdle { assertFalse(systemBack.hasEnabledCallbacks()) }
+        val low = row("1:").getUnclippedBoundsInRoot().top
+        compose.onNodeWithText("9 prices").performTouchInput { down(center); moveBy(Offset(0f, -900f)); up() }
+        compose.waitForIdle()
+        assertTrue(row("1:").getUnclippedBoundsInRoot().top < low)
+        compose.runOnIdle { systemBack.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(low, row("1:").getUnclippedBoundsInRoot().top)
         compose.runOnIdle { assertFalse("the next one leaves", systemBack.hasEnabledCallbacks()) }
     }
 
