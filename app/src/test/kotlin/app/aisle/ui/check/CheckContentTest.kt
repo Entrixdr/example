@@ -167,7 +167,7 @@ class CheckContentTest {
     @Test
     fun `the diet result comes first, then how healthy, then how artificial, then swaps`() {
         show(result(chocolateBiscuits, swaps = listOf(oatBiscuits)))
-        val order = listOf("Milk chocolate digestives", "Contains milk", "The label on the packet is what counts.", "How healthy", "How artificial", "Swaps", "Add to list")
+        val order = listOf("Milk chocolate digestives", "Contains milk", "Aisle can miss things. The label on the packet is what counts.", "How healthy", "How artificial", "Swaps", "Add to list")
         val tops = order.map { text -> compose.onAllNodesWithText(text)[0].getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
         compose.onNodeWithText("Contains milk").assertIsDisplayed()
@@ -190,7 +190,7 @@ class CheckContentTest {
     fun `nothing found says to check the label`() {
         show(result(porridge))
         compose.onNodeWithText("Nothing found, check the label").assertIsDisplayed()
-        compose.onNodeWithText("The label on the packet is what counts.").assertIsDisplayed()
+        compose.onNodeWithText("Aisle can miss things. The label on the packet is what counts.").assertIsDisplayed()
     }
 
     @Test
@@ -239,10 +239,33 @@ class CheckContentTest {
     }
 
     @Test
+    fun `without a result the camera comes first and the trolley second, as when something was found`() {
+        show(result(bare))
+        compose.onNode(hasText("Photograph the ingredients") and hasClickAction()).assertIsDisplayed()
+        // At the bottom, under the thumb.
+        assertTrue(top("How healthy") < top("Photograph the ingredients") && top("Photograph the ingredients") < top("Add to trolley"))
+        for (button in listOf("Add to trolley", "Scan next")) tap(button)
+        assertEquals(listOf("trolley", "scan"), heard)
+        state = result(label.copy(ingredientsText = "Pork, water"))
+        assertEquals(1, compose.onAllNodesWithText("Take another photo").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `what could not be checked can be photographed, also beside something that was found`() {
+        show(result(bare.copy(tracesTags = setOf("en:milk"))))
+        compose.onNodeWithText("May contain milk").assertIsDisplayed()
+        compose.onNodeWithText("Can’t tell about eggs or nuts", substring = true).assertExists()
+        tapBelow("Photograph the ingredients")
+        assertEquals(listOf("photograph"), heard)
+        state = result(chocolateBiscuits)
+        assertEquals(0, compose.onAllNodesWithText("Photograph the ingredients").fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun `swaps say that this shop may not have them, and open`() {
         show(result(chocolateBiscuits, swaps = listOf(oatBiscuits)))
         compose.onNodeWithText("Similar products. This shop may not sell them.").assertExists()
-        compose.onNode(hasText("Oaty biscuits") and hasText("Nothing found, check the label") and hasText("How healthy: C, middling") and hasText("How artificial: Processed", substring = true))
+        compose.onNode(hasText("Oaty biscuits") and hasText("Nothing found, check the label. Not checked for peanuts") and hasText("How healthy: C, middling") and hasText("How artificial: Processed", substring = true))
             .performScrollTo().performClick()
         assertEquals(listOf("swap ${oatBiscuits.barcode}"), heard)
         state = result(chocolateBiscuits, swaps = emptyList())
@@ -312,6 +335,15 @@ class CheckContentTest {
     }
 
     @Test
+    fun `a full phone offers another try and no photo, which could not be kept either`() {
+        show(CheckView.NoResult("5000168198491", Trouble.PHONE_FULL))
+        assertEquals(0, compose.onAllNodesWithText("Photograph", substring = true).fetchSemanticsNodes().size)
+        tap("Try again")
+        tap("Scan next")
+        assertEquals(listOf("again", "scan"), heard)
+    }
+
+    @Test
     fun `the label camera guides, reads and says what went wrong`() {
         show(CheckView.Label(productName = null))
         compose.onNodeWithText("Fill the frame with the ingredients list").assertIsDisplayed()
@@ -327,7 +359,7 @@ class CheckContentTest {
     }
 
     private fun comparison(by: RankBy = RankBy.HEALTHIEST) = CheckView.Compare(
-        by, listOf(ComparedProduct(1, rated(porridge)), ComparedProduct(2, rated(bare))),
+        by, listOf(ComparedProduct(1, rated(porridge))), listOf(ComparedProduct(2, rated(bare))),
         listOf(ComparedProduct(3, rated(sweets.copy(tracesTags = setOf("en:milk"))))), listOf(ComparedProduct(4, rated(chocolateBiscuits))),
     )
 
@@ -335,9 +367,12 @@ class CheckContentTest {
     fun `the compare list reads as sentences, with conflicts under their own heading`() {
         show(comparison())
         compose.onNode(
-            hasText("Porridge oats") and hasText("Nothing found, check the label") and hasText("How healthy: A, best") and hasText("How artificial: Not processed") and hasClickAction(),
+            hasText("Porridge oats") and hasText("Nothing found, check the label. Not checked for peanuts") and hasText("How healthy: A, best") and hasText("How artificial: Not processed") and hasClickAction(),
         ).performClick()
         compose.onNode(hasText("Wheaten bread") and hasText("How healthy: Can’t rate") and hasText("Can’t tell")).assertExists()
+        assertTrue(top("Porridge oats") < top("Could not be checked for your diet"))
+        assertTrue(top("Could not be checked for your diet") < top("Wheaten bread"))
+        assertTrue(top("Wheaten bread") < top("May not suit your diet"))
         assertTrue(top("May not suit your diet") < top("Does not suit your diet"))
         assertTrue(top("Does not suit your diet") < compose.onNode(hasText("Milk chocolate digestives")).getUnclippedBoundsInRoot().top)
         compose.onNodeWithContentDescription("Remove Wheaten bread").performClick()
@@ -349,7 +384,7 @@ class CheckContentTest {
 
     @Test
     fun `an emptied compare list leads back to the camera`() {
-        show(CheckView.Compare(RankBy.HEALTHIEST, emptyList(), emptyList(), emptyList()))
+        show(CheckView.Compare(RankBy.HEALTHIEST, emptyList(), emptyList(), emptyList(), emptyList()))
         compose.onNodeWithText("Nothing checked on this trip yet").assertIsDisplayed()
         tap("Scan a product")
         assertEquals(listOf("scan"), heard)

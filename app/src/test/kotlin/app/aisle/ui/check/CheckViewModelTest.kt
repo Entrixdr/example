@@ -196,6 +196,23 @@ class CheckViewModelTest {
     }
 
     @Test
+    fun `a swap is judged by the packet when that was photographed`() {
+        products.alike += oatBiscuits
+        val model = open()
+        model.scan(BISCUITS)
+        assertEquals(1, (model.await<CheckView.Result> { it.swaps is Swaps.Found }.swaps as Swaps.Found).products.size)
+        model.scanAnother()
+        model.scan(OATS)
+        model.photographLabel()
+        model.await<CheckView.Label>()
+        model.readLabel { frame("INGREDIENTS: Oats, sugar,", "butter (MILK), salt.") }
+        model.await<CheckView.Result> { it.diet?.headline == "Contains milk" }
+        model.scanAnother()
+        val again = model.scan(BISCUITS)
+        assertEquals(Swaps.Found(emptyList()), model.await<CheckView.Result> { it.id == again.id && it.swaps is Swaps.Found }.swaps)
+    }
+
+    @Test
     fun `a swap opens its own result, and Back returns to the first`() {
         products.alike += oatBiscuits
         val model = open()
@@ -347,6 +364,21 @@ class CheckViewModelTest {
         model.await<CheckView.Label>()
         model.readLabel { frame("INGREDIENTS: Rice, palm oil,", "emulsifier (E471), salt.", "Suitable for vegetarians") }
         assertEquals(setOf("en:no-gluten", "en:vegetarian"), model.await<CheckView.Result> { it.product.facts.source == FactsSource.LABEL_PHOTO }.product.facts.labelTags)
+    }
+
+    @Test
+    fun `a vegetarian mark goes with the photo it was read from`() {
+        products.list(chocolateBiscuits.copy(ingredientsText = null, labelTags = setOf("en:no-gluten")))
+        val model = open(BISCUITS)
+        model.await<CheckView.Result>()
+        fun photograph(vararg lines: String): Set<String> {
+            model.photographLabel()
+            model.await<CheckView.Label>()
+            model.readLabel { frame(*lines) }
+            return model.await<CheckView.Result> { it.product.facts.ingredientsText.orEmpty().startsWith(lines.first().substringAfter(": ")) }.product.facts.labelTags
+        }
+        assertEquals(setOf("en:no-gluten", "en:vegetarian"), photograph("INGREDIENTS: Rice, palm oil,", "salt.", "Suitable for vegetarians"))
+        assertEquals(setOf("en:no-gluten"), photograph("INGREDIENTS: Wheat flour, water,", "emulsifier (E471), salt."))
     }
 
     @Test
@@ -519,6 +551,19 @@ class CheckViewModelTest {
         model.await<CheckView.Result> { it.product.facts.name == "Milk chocolate digestives" }
         model.back()
         assertEquals(RankBy.LEAST_ARTIFICIAL, model.await<CheckView.Compare>().by)
+    }
+
+    @Test
+    fun `a product that could not be checked is compared below those with nothing found, apart from them`() {
+        val bare = ProductFacts("3", "Granola clusters", nutriScore = 'a')
+        runBlocking { for (p in listOf(bare, oatBiscuits)) compare.add(p, 0) }
+        val model = open()
+        model.await<CheckView.Scan>()
+        model.openCompare()
+        val compared = model.await<CheckView.Compare>()
+        assertEquals(listOf("Oaty biscuits"), compared.suitable.map { it.product.facts.name })
+        assertEquals(listOf("Granola clusters"), compared.unchecked.map { it.product.facts.name })
+        assertEquals(2, compared.size)
     }
 
     @Test

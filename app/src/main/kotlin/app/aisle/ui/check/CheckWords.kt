@@ -48,19 +48,22 @@ internal fun DietReport.inWords(): DietWords {
     }
 }
 
-/** For a row in a list: "Contains milk and eggs. Not vegan". */
+/** For a row in a list: "Contains milk and eggs. May contain nuts. Not vegan". */
 internal fun DietReport.inShort(): String {
-    val worst = findings.filter { it.verdict == overall }
-    val (diets, things) = worst.partition { it.concern is Concern.ForDiet }
-    fun all(start: String) = (listOfNotNull(things.takeIf { it.isNotEmpty() }?.let { "$start ${it.map { f -> f.concern.label }.joined("and")}" }) +
-        diets.map { it.headline() }).joinToString(". ")
-    return when (overall) {
-        Verdict.CONFLICT -> all("Contains")
-        Verdict.MAY_CONTAIN -> all("May contain")
-        Verdict.UNKNOWN -> CANNOT_TELL
-        Verdict.NOTHING_FOUND -> NOTHING_FOUND
-    }
+    if (overall == Verdict.UNKNOWN) return CANNOT_TELL
+    if (overall == Verdict.NOTHING_FOUND) return if (findings.leaveOutPeanuts()) "$NOTHING_FOUND. Not checked for peanuts" else NOTHING_FOUND
+    val (diets, things) = findings.filter { it.verdict >= Verdict.MAY_CONTAIN }.partition { it.concern is Concern.ForDiet }
+    fun all(start: String, verdict: Verdict) =
+        things.filter { it.verdict == verdict }.takeIf { it.isNotEmpty() }?.let { "$start ${it.map { f -> f.concern.label }.joined("and")}" }
+    val unknown = findings.filter { it.verdict == Verdict.UNKNOWN }
+    val open = if (unknown.size > MOST_NAMED) "${unknown.size} others" else unknown.concerns("or")
+    return (
+        listOfNotNull(all("Contains", Verdict.CONFLICT), all("May contain", Verdict.MAY_CONTAIN)) + diets.map { it.headline() } +
+            listOfNotNull("$CANNOT_TELL about $open".takeIf { unknown.isNotEmpty() })
+        ).joinToString(". ")
 }
+
+private const val MOST_NAMED = 3
 
 private fun Finding.headline(): String {
     val isDiet = concern is Concern.ForDiet
@@ -80,11 +83,14 @@ private fun Finding.detail(): String = when (source) {
 
 private fun List<Finding>.concerns(last: String): String = map { it.concern.inWords }.joined(last)
 
-/** People also call peanuts nuts, so finding no nuts must not sound as if there were no peanuts. */
 private fun List<Finding>.lookedFor(last: String): String {
-    val hasPeanuts = any { it.concern == Concern.ForAllergen(Allergen.PEANUTS) }
-    return map { if (it.concern == Concern.ForAllergen(Allergen.TREE_NUTS) && !hasPeanuts) "nuts (not peanuts)" else it.concern.inWords }.joined(last)
+    val onlyTreeNuts = leaveOutPeanuts()
+    return map { if (onlyTreeNuts && it.concern == Concern.ForAllergen(Allergen.TREE_NUTS)) "nuts (not peanuts)" else it.concern.inWords }.joined(last)
 }
+
+/** People also call peanuts nuts, so finding no nuts must not sound as if there were no peanuts. */
+private fun List<Finding>.leaveOutPeanuts() =
+    any { it.concern == Concern.ForAllergen(Allergen.TREE_NUTS) } && none { it.concern == Concern.ForAllergen(Allergen.PEANUTS) }
 
 private val Concern.inWords: String get() = if (this is Concern.ForDiet) "anything not $label" else label
 

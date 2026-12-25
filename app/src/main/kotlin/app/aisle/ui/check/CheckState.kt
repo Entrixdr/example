@@ -59,10 +59,12 @@ internal sealed interface CheckView {
     data class Compare(
         val by: RankBy,
         val suitable: List<ComparedProduct>,
+        /** Too little is known about these to hold them against the diet. */
+        val unchecked: List<ComparedProduct>,
         val doubtful: List<ComparedProduct>,
         val unsuitable: List<ComparedProduct>,
     ) : CheckView {
-        val size: Int get() = suitable.size + doubtful.size + unsuitable.size
+        val size: Int get() = suitable.size + unchecked.size + doubtful.size + unsuitable.size
     }
 }
 

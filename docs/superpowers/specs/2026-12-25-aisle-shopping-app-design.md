@@ -224,7 +224,8 @@ one. It compares similar products; it is not advice about one person's health.
 
 **Ranking**: products scanned on this trip form a compare list, sorted by "Healthiest" or "Least
 artificial". Unrated products go last, labelled, and products that conflict with the diet go below
-those that don't whatever their rating.
+those that don't whatever their rating. Products that could not be checked for the diet go below
+those with nothing found, under a heading that says so.
 
 Ratings use position on a scale and words. They avoid green, for the same reason as diet results.
 

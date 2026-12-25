@@ -75,7 +75,7 @@ class ProductRankerTest {
             product("nothing found", HealthGrade.E, ProcessingLevel.HIGHLY_PROCESSED, diet = Verdict.NOTHING_FOUND),
             product("unrated", diet = Verdict.NOTHING_FOUND),
         )
-        val expected = listOf("unknown", "nothing found", "unrated", "may contain", "conflict")
+        val expected = listOf("nothing found", "unrated", "unknown", "may contain", "conflict")
         assertEquals(expected, healthiest(*products))
         assertEquals(expected, leastArtificial(*products))
     }

@@ -31,7 +31,7 @@ internal val Allergen.examples: String?
         LUPIN -> "a flour used in some breads"
         MILK -> "butter, cheese, whey"
         MOLLUSCS -> "mussels, squid, oysters"
-        TREE_NUTS -> "almonds, hazelnuts, walnuts, cashews"
+        TREE_NUTS -> "almonds, hazelnuts, walnuts, cashews, but not peanuts"
         SESAME -> "tahini"
         SOY -> "tofu, soya lecithin"
         SULPHITES -> "in wine and dried fruit"

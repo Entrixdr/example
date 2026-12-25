@@ -6,6 +6,9 @@ import kotlin.math.abs
 
 /** Reads the ingredients list out of a photo of a package. */
 object LabelText {
+    /** The label tags a photo can give. */
+    val MARKS = setOf("en:vegetarian")
+
     /**
      * Null when no ingredients heading was found. The text keeps the punctuation that was read and never adds a full stop, because
      * [DietChecker] relies on a missing one to notice that a list may go on outside the photo. Statements found away from the list
@@ -27,7 +30,7 @@ object LabelText {
             name = "Scanned label",
             ingredientsText = (lists.map { it.text } + statements).joinToString("\n\n"),
             source = FactsSource.LABEL_PHOTO,
-            labelTags = if (IngredientsText.saysVegetarian(lines.flatMap { it.tokens })) setOf("en:vegetarian") else emptySet(),
+            labelTags = if (IngredientsText.saysVegetarian(lines.flatMap { it.tokens })) MARKS else emptySet(),
         )
     }
 

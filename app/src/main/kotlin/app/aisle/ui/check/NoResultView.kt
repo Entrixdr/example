@@ -58,10 +58,16 @@ internal fun NoResultView(view: CheckView.NoResult, notices: SnackbarHostState, 
     Docked(
         notices,
         dock = {
-            MainButton(
-                if (view.why == Trouble.PACKED_IN_SHOP) "Photograph the label" else "Photograph the ingredients",
-                actions.photographLabel, Modifier.fillMaxWidth(),
-            )
+            // What a photo says has to be kept as well.
+            val isFull = view.why == Trouble.PHONE_FULL
+            if (isFull) {
+                MainButton("Try again", actions.tryAgain, Modifier.fillMaxWidth())
+            } else {
+                MainButton(
+                    if (view.why == Trouble.PACKED_IN_SHOP) "Photograph the label" else "Photograph the ingredients",
+                    actions.photographLabel, Modifier.fillMaxWidth(),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (view.why.mayPass) SideButton("Try again", actions.tryAgain, Modifier.weight(1f))
                 SideButton("Scan next", actions.scanAnother, Modifier.weight(1f))
@@ -85,7 +91,7 @@ internal fun NoResultView(view: CheckView.NoResult, notices: SnackbarHostState, 
     }
 }
 
-private val Trouble.mayPass get() = this == Trouble.NO_SIGNAL || this == Trouble.BUSY || this == Trouble.SERVER || this == Trouble.PHONE_FULL
+private val Trouble.mayPass get() = this == Trouble.NO_SIGNAL || this == Trouble.BUSY || this == Trouble.SERVER
 
 private fun Trouble.inWords(barcode: String): Pair<String, String> = when (this) {
     Trouble.NOT_LISTED -> "Not in the product list" to

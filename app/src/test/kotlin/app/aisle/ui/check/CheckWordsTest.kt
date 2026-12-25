@@ -93,14 +93,38 @@ class CheckWordsTest {
     }
 
     @Test
-    fun `a row names everything of the worst kind`() {
+    fun `a row names everything that was found, allergens before diets`() {
         assertEquals(
-            "Contains milk and gluten. Not vegan",
+            "Contains milk and gluten. May contain nuts. Not vegan",
             report(biscuits, Allergen.MILK, Allergen.GLUTEN, Allergen.TREE_NUTS, diets = setOf(Diet.VEGAN)).inShort(),
         )
         assertEquals("May contain nuts", report(biscuits, Allergen.TREE_NUTS, Allergen.EGGS).inShort())
         assertEquals("Can’t tell", report(biscuits.copy(ingredientsText = ""), Allergen.EGGS).inShort())
         assertEquals("Nothing found, check the label", report(biscuits, Allergen.EGGS).inShort())
+        val bar = biscuits.copy(ingredientsText = "Oats, honey, skimmed _milk_ powder. May contain _nuts_.")
+        assertEquals("May contain nuts. Not vegan", report(bar, Allergen.TREE_NUTS, diets = setOf(Diet.VEGAN)).inShort())
+    }
+
+    @Test
+    fun `a row says what could not be checked beside what was found`() {
+        val trace = biscuits.copy(ingredientsText = null, tracesTags = setOf("en:milk"))
+        assertEquals("May contain milk. Can’t tell about nuts", report(trace, Allergen.MILK, Allergen.TREE_NUTS).inShort())
+        assertEquals(
+            "May contain milk. Can’t tell about eggs or anything not vegetarian",
+            report(trace, Allergen.MILK, Allergen.EGGS, diets = setOf(Diet.VEGETARIAN)).inShort(),
+        )
+        assertEquals(
+            "May contain milk. Can’t tell about 4 others",
+            report(trace, Allergen.MILK, Allergen.EGGS, Allergen.FISH, Allergen.SOY, Allergen.SESAME).inShort(),
+        )
+    }
+
+    @Test
+    fun `a row that finds no nuts says that it did not look for peanuts`() {
+        val bar = ProductFacts("1", "Peanut bar", ingredientsText = "Peanuts, sugar, salt.", ingredientsLanguage = "en")
+        assertEquals("Nothing found, check the label. Not checked for peanuts", report(bar, Allergen.TREE_NUTS).inShort())
+        assertEquals("Contains peanuts", report(bar, Allergen.TREE_NUTS, Allergen.PEANUTS).inShort())
+        assertEquals("Nothing found, check the label", report(bar.copy(name = "Rice cakes", ingredientsText = "Rice, sunflower oil, salt."), Allergen.TREE_NUTS, Allergen.PEANUTS).inShort())
     }
 
     @Test

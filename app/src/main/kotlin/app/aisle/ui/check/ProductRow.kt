@@ -1,6 +1,7 @@
 package app.aisle.ui.check
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import app.aisle.core.diet.ProductFacts
 import app.aisle.core.diet.Verdict
 import app.aisle.core.quality.RankBy
 import app.aisle.core.quality.RatedProduct
+import app.aisle.ui.components.outline
 import app.aisle.ui.components.tone
 
 /** A product with its diet result and both ratings in words, read out as one sentence. */
@@ -69,7 +71,9 @@ internal fun VerdictTag(verdict: Verdict, text: String, style: TextStyle, modifi
     val tone = verdict.tone()
     Text(
         text,
-        modifier.background(tone.container, MaterialTheme.shapes.extraSmall).padding(horizontal = TagPadding, vertical = 2.dp),
+        modifier.background(tone.container, MaterialTheme.shapes.extraSmall)
+            .then(verdict.outline()?.let { Modifier.border(it, MaterialTheme.shapes.extraSmall) } ?: Modifier)
+            .padding(horizontal = TagPadding, vertical = 2.dp),
         color = tone.content, fontWeight = FontWeight.SemiBold, style = style,
     )
 }

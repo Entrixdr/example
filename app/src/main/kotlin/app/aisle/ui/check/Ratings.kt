@@ -41,15 +41,10 @@ import app.aisle.ui.theme.AisleTheme
 import app.aisle.ui.theme.Tone
 import java.util.Locale
 
-/** Blue to red without green, which would read as "safe". */
-@Composable
-@ReadOnlyComposable
-private fun HealthGrade.tone(): Tone = when (this) {
-    HealthGrade.A, HealthGrade.B -> AisleTheme.colors.nothingFound
-    HealthGrade.C -> AisleTheme.colors.unknown
-    HealthGrade.D -> AisleTheme.colors.mayContain
-    HealthGrade.E -> AisleTheme.colors.conflict
-}
+/** One neutral ink for both ratings: next to a diet result, any of its colours would look like one. */
+private val ink: Tone
+    @Composable @ReadOnlyComposable
+    get() = AisleTheme.colors.unknown.let { Tone(container = it.content, content = it.container) }
 
 @Composable
 internal fun HealthSection(rating: HealthRating, modifier: Modifier = Modifier) {
@@ -82,7 +77,7 @@ private fun HealthScale(grade: HealthGrade) {
 
 @Composable
 private fun GradeCell(grade: HealthGrade, isMarked: Boolean, modifier: Modifier, height: Dp) {
-    val tone = if (isMarked) grade.tone() else Tone(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+    val tone = if (isMarked) ink else Tone(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
     val shape = MaterialTheme.shapes.small
     Box(
         modifier.height(height).background(tone.container, shape).then(if (isMarked) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, shape) else Modifier),
@@ -107,7 +102,7 @@ private fun ScaleEnds(first: String, last: String) {
 @Composable
 private fun Reason(reason: HealthReason) {
     val isGood = reason.leaning == Leaning.GOOD
-    val tone = if (isGood) AisleTheme.colors.nothingFound else AisleTheme.colors.mayContain
+    val tone = ink
     Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(
             Modifier.size(28.dp).background(tone.container, MaterialTheme.shapes.small)
@@ -170,7 +165,7 @@ private fun Steps(level: ProcessingLevel?, modifier: Modifier, height: Dp, gap: 
             val isReached = level != null && step <= level
             Box(
                 Modifier.weight(1f).height(height * (0.25f + 0.25f * step.ordinal)).background(
-                    if (isReached) AisleTheme.colors.unknown.content else MaterialTheme.colorScheme.surfaceVariant,
+                    if (isReached) ink.container else MaterialTheme.colorScheme.surfaceVariant,
                     MaterialTheme.shapes.extraSmall,
                 ),
             )

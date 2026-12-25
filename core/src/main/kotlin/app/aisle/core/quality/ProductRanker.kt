@@ -19,14 +19,15 @@ object ProductRanker {
     /** A 12-digit US barcode and the same one padded to 13 digits are one product. */
     private fun sameBarcode(barcode: String?): String? = barcode?.trim()?.ifEmpty { null }?.let { it.trimStart('0').ifEmpty { it } }
 
-    /** Can't-tell ranks with nothing-found: it says the data is thin, not that anything was found. */
+    /** Can't-tell comes after nothing-found, because missing data must not look like a good result. */
     private fun dietTier(product: RatedProduct): Int {
         val report = product.diet ?: return 0
         val worst = (report.findings.map { it.verdict } + report.overall).max()
         return when (worst) {
-            Verdict.NOTHING_FOUND, Verdict.UNKNOWN -> 0
-            Verdict.MAY_CONTAIN -> 1
-            Verdict.CONFLICT -> 2
+            Verdict.NOTHING_FOUND -> 0
+            Verdict.UNKNOWN -> 1
+            Verdict.MAY_CONTAIN -> 2
+            Verdict.CONFLICT -> 3
         }
     }
 

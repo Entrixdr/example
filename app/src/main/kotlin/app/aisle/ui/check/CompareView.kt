@@ -54,6 +54,7 @@ internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, ac
             }
             item { Spacer(Modifier.height(8.dp)) }
             products(view.suitable, view.by, actions)
+            part("Could not be checked for your diet", view.unchecked, view.by, actions)
             part("May not suit your diet", view.doubtful, view.by, actions)
             part("Does not suit your diet", view.unsuitable, view.by, actions)
             if (view.size > 1) {
