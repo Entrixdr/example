@@ -281,9 +281,13 @@ For a question from a customer: one hand, a few seconds, no signal, no list need
 - **Answers while typing**, from the second letter. Each says the product, the aisle, what it stands next to and when it was last seen:
   "Cornflour 250g. Aisle 3, next to Plain flour and Baking powder. Seen today". Tapping one lights up its section on the map.
 - **What matches:** any word of the name in any order, the start of a word, plurals, a slip of a letter, and everyday words for a kind
-  of thing ("ketchup", "loo roll"). Best match first; the newest sighting breaks ties.
+  of thing ("ketchup", "loo roll"). Best match first. Of several that match alike, those in the aisle where most of them are come
+  first, then the newest sighting: whoever asks for tea does not mean the one packet on offer by the till.
+- **Sounds sure only when it is:** a product that merely has the word in it ("oranges" and orange squash) shows as a close match
+  with a guess beside it, never as the answer.
 - **Seen in two places** (its shelf and a promotion at the end of an aisle): both are listed, the newest first.
-- **Old answers say so:** "not seen since 3 November, so it may have moved". Every product ever seen in the shop can be found,
+- **Old answers say so:** "not seen since 3 November, so it may have moved", after six weeks, or when what stood beside it or much of
+  its aisle was read again without it. Every product ever seen in the shop can be found,
   however long ago; only the drawing leaves old trips out.
 - **Never seen:** "Not on the map yet", and under it, plainly marked as a guess, the aisle where things like it are. Never a
   guess that reads like a sighting. With nothing to go by it says so, and offers to add it.
@@ -298,6 +302,10 @@ For a question from a customer: one hand, a few seconds, no signal, no list need
   - The aisle stays until it is changed, and is always in view. It is asked for again after 20 minutes without a
     scan, on another day and in another shop. When several products in a row are known from another aisle, the app asks whether the user
     has moved on: it does not decide for them.
+  - While that question is open, what is read is kept without an aisle, and the answer puts it where it belongs. Without an answer
+    it stays that way.
+  - Nothing follows the user into the next aisle: labels still in view when the aisle changes are left out until they are gone from
+    view, and a photo belongs to the aisle it was taken in, however late it is read.
   - The Shelf tab shows the same aisle, and leaves it out when none was given. Checking a product does not use it: the packet
     may come from anywhere.
 - **Corrections:** "Not here any more" on a product takes it out of that aisle, with Undo.

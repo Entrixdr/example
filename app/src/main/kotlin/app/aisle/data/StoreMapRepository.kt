@@ -91,7 +91,7 @@ interface StoreMapRepository {
     /** Undo for [takeOut]. */
     suspend fun putBack(taken: TakenOut)
 
-    /** Gives the product this name wherever it was seen in the store. Throws [IllegalArgumentException] for a blank one. */
+    /** Gives the product this name wherever it was seen or bought in the store. Lists keep theirs. Throws [IllegalArgumentException] for a blank one. */
     suspend fun correctName(storeId: Long, itemKeys: Set<String>, name: String)
 
     /** The aisle each of these was last seen in, for those that were ever seen in one. */

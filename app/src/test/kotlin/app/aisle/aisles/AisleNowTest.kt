@@ -275,6 +275,33 @@ class AisleNowTest {
     }
 
     @Test
+    fun `a question that nobody answered in time moves nothing any more`() = runBlocking {
+        mapped()
+        see("Tea", "Coffee", "Oats")
+        now += 25 * 60_000
+        see("Sausages", "Ham")
+        assertNull(question())
+        here.choose(five)
+        assertEquals("they were read somewhere else, by someone who did not say where", setOf("Tea", "Coffee", "Oats", "Sausages", "Ham"), seen()[null])
+        see("Cocoa")
+        assertEquals(setOf("Tea", "Coffee", "Oats", "Biscuits", "Cocoa"), seen()["Aisle 5"])
+    }
+
+    @Test
+    fun `an answer that comes too late moves nothing either`() = runBlocking {
+        mapped()
+        see("Tea", "Coffee", "Oats")
+        now += 25 * 60_000
+        see("Sausages")
+        here.movedOn()
+        assertEquals(setOf("Tea", "Coffee", "Oats", "Sausages"), seen()[null])
+        assertNull("nobody knows where they are now", aisle())
+        here.stillHere()
+        assertEquals(setOf("Tea", "Coffee", "Oats", "Sausages"), seen()[null])
+        assertNull(aisle())
+    }
+
+    @Test
     fun `someone who watches sees it go`() = runBlocking {
         val began = System.nanoTime()
         val clock = { now + (System.nanoTime() - began) / 1_000_000 }

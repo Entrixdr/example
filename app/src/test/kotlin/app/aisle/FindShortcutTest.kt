@@ -3,6 +3,7 @@ package app.aisle
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
@@ -108,6 +109,30 @@ class FindShortcutTest {
             compose.waitForIdle()
             tab("List").assertIsSelected()
         }
+    }
+
+    @Test
+    fun `an app that the phone closed in the background goes to an empty field too`() {
+        val kept = Bundle()
+        val before = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup()
+        tab("Map").performClick()
+        val closed = hasContentDescription("Find a product") and hasClickAction()
+        await(closed)
+        compose.onNode(closed).performClick()
+        await(field)
+        compose.onNode(field).performTextInput("flour")
+        compose.waitForIdle()
+        tab("Shelf").performClick()
+        compose.waitForIdle()
+        before.pause().stop().saveInstanceState(kept).destroy()
+        // The phone makes the screen again as it was, and then hands over what the icon asked for.
+        val after = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).create(kept).start().restoreInstanceState(kept)
+        after.newIntent(asked()).resume().visible()
+        await(field)
+        tab("Map").assertIsSelected()
+        compose.onNode(field).assertIsFocused()
+        compose.onNode(field and hasText("flour")).assertDoesNotExist()
+        after.pause().stop().destroy()
     }
 
     @Test

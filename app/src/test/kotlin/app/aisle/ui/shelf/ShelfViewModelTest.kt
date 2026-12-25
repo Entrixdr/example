@@ -889,6 +889,54 @@ class ShelfViewModelTest {
         assertEquals("what is in view goes there too", 3, rig.map.shelved(shop, 0).first().count { it.aisle?.name == "Aisle 4" })
     }
 
+    @Test fun `a photo of the last shelf stays in its aisle when the user goes on before it is read`() = rig.run {
+        val shop = rig.shopping.addStore("Corner Shop")
+        rig.here.choose(rig.aisles.addAisle(shop, "Aisle 4"))
+        val vm = viewModel()
+        rig.until("the aisle") { vm.aisle.state.value.aisle != null }
+        vm.photoTaken(ImageBitmap(1200, 800))
+        vm.aisle.goTo("Aisle 5")
+        rig.until("the next aisle") { vm.aisle.state.value.aisle?.name == "Aisle 5" }
+        vm.readPhoto { scale -> jamShelf().scaled(scale) }
+        assertEquals(mapOf("Aisle 4" to 3), rig.map.shelved(shop, 0).first().groupingBy { it.aisle?.name }.eachCount())
+    }
+
+    @Test fun `a photo of the last shelf reaches its aisle though the reading is cut off once it is on show`() = rig.run {
+        val shop = rig.shopping.addStore("Corner Shop")
+        val slow = object : StoreMapRepository by rig.map {
+            override suspend fun addAtShelf(product: SeenProduct, aisleId: Long?, atMillis: Long?) {
+                delay(20)
+                rig.map.addAtShelf(product, aisleId, atMillis)
+            }
+        }
+        val here = AisleNow(rig.shopping, rig.aisles, slow, rig.stay, { rig.now })
+        here.choose(rig.aisles.addAisle(shop, "Aisle 4"))
+        val vm = rig.start(ShelfViewModel(rig.shopping, rig.aisles, here, { null }, SavedStateHandle(), clock = { rig.now }))
+        rig.until("the aisle") { vm.aisle.state.value.aisle != null }
+        vm.photoTaken(ImageBitmap(1200, 800))
+        vm.aisle.goTo("Aisle 5")
+        rig.until("the next aisle") { vm.aisle.state.value.aisle?.name == "Aisle 5" }
+        val screen = launch { vm.readPhoto { scale -> jamShelf().scaled(scale) } }
+        vm.state.first { it.photo?.status == PhotoStatus.READ }
+        screen.cancel()
+        rig.until("the shelf on the map") { rig.map.shelved(shop, 0).first().count { it.aisle?.name == "Aisle 4" } == 3 }
+    }
+
+    @Test fun `a photo that is only read after a visit to another screen says nothing about the shop the user is in now`() = rig.run {
+        rig.shopping.addStore("Corner Shop")
+        val vm = viewModel()
+        rig.until("the shop") { vm.aisle.state.value.hasShop }
+        vm.photoTaken(ImageBitmap(1200, 800))
+        vm.onHidden()
+        rig.now += 30_000
+        val other = rig.shopping.addStore("Market")
+        rig.shopping.switchStore(other)
+        vm.onShown()
+        vm.readPhoto { scale -> jamShelf().scaled(scale) }
+        assertEquals("the prices are still of use", 3, vm.rows.size)
+        assertEquals(0, rig.map.shelved(other, 0).first().size)
+    }
+
     @Test fun `what is still in view does not go to the next aisle`() = rig.run {
         val shop = rig.shopping.addStore("Shop")
         rig.here.choose(rig.aisles.addAisle(shop, "Aisle 4"))

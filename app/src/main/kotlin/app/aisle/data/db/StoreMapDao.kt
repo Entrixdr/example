@@ -163,11 +163,11 @@ interface StoreMapDao {
 
     @Query(
         """
-        SELECT i.id FROM trip_items i JOIN trips t ON t.id = i.tripId
+        SELECT i.* FROM trip_items i JOIN trips t ON t.id = i.tripId
         WHERE t.storeId = :storeId AND i.itemKey IN (:itemKeys) AND i.pickedAtMillis IS NOT NULL AND NOT i.isOffMap
         """,
     )
-    suspend fun ticksOf(storeId: Long, itemKeys: Set<String>): List<Long>
+    suspend fun ticksOf(storeId: Long, itemKeys: Set<String>): List<TripItemEntity>
 
     @Query("UPDATE trip_items SET isOffMap = :isOffMap WHERE id IN (:ids)")
     suspend fun setOffMap(ids: List<Long>, isOffMap: Boolean)

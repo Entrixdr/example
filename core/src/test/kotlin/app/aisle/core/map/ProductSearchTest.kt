@@ -55,6 +55,40 @@ class ProductSearchTest {
         assertEquals(emptyList<Guess>(), whole.ask("cornflour").guesses)
     }
 
+    @Test fun `a thing that only has the word in its name does not sound like what was asked for`() {
+        val shop = Shop(
+            trip(1) {
+                inAisle(five) { shelf("Ginsters Cornish Pasty 180g", "Neills Self Raising Flour 1.5kg", "Robinsons Orange Squash 1L", "Nakd Cocoa Orange Bars 4 Pack") }
+                inAisle(four) { shelf("Bushmills Original 70cl", "Smirnoff Red Vodka 70cl") }
+                inAisle(three) { shelf("Del Monte Pineapple Slices 435g", "Heinz Tomato Soup 400g") }
+                inAisle(fruit) { shelf("Pink Lady Apples 6 Pack", "Conference Pears 4 Pack") }
+            },
+        )
+        for (query in listOf("gin", "raisins", "oranges", "tomatoes")) {
+            val answers = shop.ask(query)
+            assertTrue(query, answers.found.isNotEmpty() && answers.found.all { it.isOnlyClose })
+        }
+        assertEquals("and there is a guess as well", four, shop.ask("gin").guesses.first().aisle)
+        for (query in listOf("ginst", "raising", "orange squash", "orange", "pineapple", "tomato soup")) assertFalse(query, shop.first(query).isOnlyClose)
+    }
+
+    @Test fun `among sure answers something else does not come first`() {
+        assertEquals(listOf(false, true, true), whole.ask("butter").found.map { it.isOnlyClose })
+        assertEquals("Dromona Salted Butter 454g", whole.names("butter").first())
+    }
+
+    @Test fun `half an aisle laid out anew leaves nothing there that sounds sure`() {
+        val stays = Array(6) { "Tin of beans number ${"abcdef"[it]}" }
+        val goes = arrayOf("Muesli", "Porridge", "Corn Flakes", "Weetabix", "Bran Flakes", "Shreddies")
+        val comes = arrayOf("Ketchup", "Mustard", "Vinegar", "Gherkins", "Beetroot", "Olives")
+        val shop = Shop(
+            trip(20) { inAisle(three) { shelf(*goes); shelf(*stays); shelf("Muesly", "Poridge", "C0rnflakes x", "Weet abix bi") } },
+            trip(2) { inAisle(three) { shelf(*comes); shelf(*stays) } },
+        )
+        for (name in goes) assertTrue(name, shop.first(name).place.mayHaveMoved)
+        for (name in comes) assertFalse(name, shop.first(name).place.mayHaveMoved)
+    }
+
     @Test fun `words count in any order, from their start, and in the plural`() {
         for (query in listOf("tomato ketchup", "ketchup heinz", "ketch", "KETCHUP", "heinz ketchups", "ketchup hei", "Heinz Tomato Ketchup 460g")) {
             assertEquals(query, "Heinz Tomato Ketchup 460g", whole.names(query).first())

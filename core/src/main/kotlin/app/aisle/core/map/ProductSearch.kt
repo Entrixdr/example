@@ -1,5 +1,7 @@
 package app.aisle.core.map
 
+import app.aisle.core.trip.Category
+
 /**
  * Answers "where is the cornflour?" from everything that was ever seen in a shop. Making one takes a while, so keep it until
  * [EverSeen] changes and ask it on every keystroke, one at a time and away from the main thread.
@@ -139,13 +141,28 @@ class ProductSearch(seen: EverSeen) {
         val lowest = if (isWithSlips) SLIP else START
         val hits = products.indices.filter { p -> spans.all { it.grades[p] >= lowest } }.map { p ->
             val grade = spans.minOf { it.grades[p] }
-            Hit(p, shelves.places[p][0].aisle, fit(wanted, spans, p, grade), sizeAgrees(wanted, products[p]), isOnlyClose = grade == SLIP)
+            val fit = fit(wanted, spans, p, grade)
+            val isOnlyClose = grade == SLIP || isAnotherThing(wanted, spans, products[p].readings[0], fit)
+            Hit(p, shelves.places[p][0].aisle, fit, sizeAgrees(wanted, products[p]), isOnlyClose)
         }
         val alike = hits.groupingBy { it.fit.rank to it.aisle }.eachCount()
         return hits.sortedWith(
-            compareBy<Hit>({ it.fit.rank }, { it.aisle == null }, { -it.sizeAgrees }, { -alike.getValue(it.fit.rank to it.aisle) }, { it.fit })
+            compareBy<Hit>({ it.fit.rank }, { it.isOnlyClose }, { it.aisle == null }, { -it.sizeAgrees }, { -alike.getValue(it.fit.rank to it.aisle) }, { it.fit })
                 .thenByDescending { shelves.places[it.product][0].lastSeenAtMillis }.thenByDescending { shelves.times[it.product] },
         )
+    }
+
+    /**
+     * "Gin" is no "Ginsters Cornish Pasty", and nobody who asks for "oranges" wants orange squash. Whoever is still typing gets
+     * them all the same, but not as if that had been asked for.
+     */
+    private fun isAnotherThing(wanted: Reading, spans: List<Span>, product: Reading, fit: Fit): Boolean {
+        if (wanted.category == null || product.category == wanted.category) return false
+        if (spans.any { span -> span.meanings.any { product.kind in it.kinds } }) return false
+        // Tinned pineapple is pineapple, but tomato soup is no tomato.
+        if (product.category in KEPT && (product.kind == null || product.kind in KEPT_KINDS[wanted.category].orEmpty())) return false
+        val isTaste = product.category == null && wanted.words.any { it.endsWith("s") && it !in product.words }
+        return fit == Fit.BEGINS_LIKE_THE_WORDS || fit == Fit.HAS_THE_WORDS && (product.category != null || isTaste)
     }
 
     /** Products whose label was only read as far as "Good Pantry Cooked H". */
@@ -254,6 +271,13 @@ class ProductSearch(seen: EverSeen) {
         const val MOST_ANSWERS = 20
         const val MOST_GUESSES = 2
         const val ENOUGH_TO_TELL = 30
+
+        /** Fresh food that also comes in tins and out of the freezer. */
+        val KEPT = setOf(Category.CANNED, Category.FROZEN)
+        val KEPT_KINDS = mapOf(
+            Category.PRODUCE to setOf("Tinned fruit", "Tinned vegetables", "Tinned tomatoes", "Frozen vegetables"),
+            Category.SEAFOOD to setOf("Tinned fish", "Frozen fish"),
+        )
 
         const val SLIP: Byte = 1
         const val START: Byte = 2

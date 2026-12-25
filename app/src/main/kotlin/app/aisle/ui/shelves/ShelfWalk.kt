@@ -38,9 +38,9 @@ internal data class ShelfWalk(
     /** The user picked another aisle after [count] products were added. Perhaps the first one was a mistake. */
     @Serializable data class Together(val from: Long, val to: Long, val count: Int, val sinceMillis: Long)
 
-    /** What was seen in one aisle since then was in the other, null for that nobody can tell. */
-    fun moved(from: Long, to: Long?, sinceMillis: Long): ShelfWalk {
-        fun placeOf(aisleId: Long?, atMillis: Long) = if (aisleId == from && atMillis >= sinceMillis) to else aisleId
+    /** What was seen in one aisle since then, null for wherever it was, was in the other, null for that nobody can tell. */
+    fun moved(from: Long?, to: Long?, sinceMillis: Long): ShelfWalk {
+        fun placeOf(aisleId: Long?, atMillis: Long) = if ((from == null || aisleId == from) && atMillis >= sinceMillis) to else aisleId
         return copy(
             unnamed = unnamed.map { it.copy(aisleId = placeOf(it.aisleId, it.atMillis)) },
             takenBack = takenBack.map { it.copy(aisleId = placeOf(it.aisleId, it.atMillis)) },
@@ -56,6 +56,9 @@ internal data class ShelfWalk(
 /** What is known on the walk, and how it looks in the list. [unsureSince] is as in [app.aisle.aisles.AisleNow.unsureSinceMillis]. */
 internal class ShelvesNow(val walk: ShelfWalk, val shelved: List<Shelved>, val aisle: AisleChoice, private val unsureSince: Long?) {
     val here: Long? get() = aisle.aisle?.id
+
+    /** As it would be if the user were there. */
+    fun whereAisleIs(id: Long?) = ShelvesNow(walk, shelved, aisle.copy(aisle = aisle.aisles.find { it.id == id }, question = null), unsureSince = null)
     private val isUnsure get() = aisle.question != null
 
     /** Under which names products are known where the user is. While that is not certain, both aisles count. */

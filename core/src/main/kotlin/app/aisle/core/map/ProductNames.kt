@@ -48,7 +48,8 @@ internal class Reading(
         /** Only has to treat two spellings of a word alike, not produce real words. */
         fun singular(word: String): String = withoutPlural(word).let { SPELLINGS[it] ?: it }
 
-        private val SPELLINGS = mapOf("yoghurt" to "yogurt", "hummus" to "houmous", "doughnut" to "donut", "whisky" to "whiskey", "pita" to "pitta")
+        /** Without the s at the end, whether it means several or not. */
+        private val SPELLINGS = mapOf("yoghurt" to "yogurt", "hummu" to "houmou", "doughnut" to "donut", "whisky" to "whiskey", "pita" to "pitta")
 
         private fun withoutPlural(word: String): String = when {
             word.length <= 3 || word.endsWith("ss") -> word

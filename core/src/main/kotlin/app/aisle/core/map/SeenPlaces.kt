@@ -62,11 +62,14 @@ internal class SeenPlaces(seen: EverSeen, names: ProductNames) {
         return again > 0 && again * 2 >= beside.size || isAisleReadAgain(place)
     }
 
-    /** Offers go together, and then none of those beside them is left to tell. */
+    /**
+     * Offers go together, and so does what stood where an aisle is laid out anew, and then none of those beside it is left to
+     * tell. Less than half is enough, because every slip of the reader counts as one more product that is gone.
+     */
     private fun isAisleReadAgain(place: Place): Boolean {
         val all = lastSeenIn[place.aisle].orEmpty()
         val again = all.count { Rounds.isApart(place.lastSeenAtMillis, it) }
-        return again >= FEWEST_READ_AGAIN && again * 2 >= all.size
+        return again >= FEWEST_READ_AGAIN && again * 5 >= all.size * 2
     }
 
     private companion object {

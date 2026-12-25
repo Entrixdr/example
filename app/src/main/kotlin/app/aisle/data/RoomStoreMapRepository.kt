@@ -79,7 +79,7 @@ class RoomStoreMapRepository(
 
     override suspend fun takeOut(storeId: Long, itemKeys: Set<String>, aisleId: Long?): TakenOut? = db.withTransaction {
         val sightings = dao.sightingsOf(storeId, itemKeys, aisleId)
-        val ticks = dao.ticksOf(storeId, itemKeys)
+        val ticks = dao.ticksOf(storeId, itemKeys).map { it.id }
         sightings.chunked(MOST_AT_ONCE) { some -> some.map { it.id } }.forEach { dao.deleteSightings(it) }
         ticks.chunked(MOST_AT_ONCE).forEach { dao.setOffMap(it, true) }
         if (sightings.isEmpty() && ticks.isEmpty()) null else TakenOut(sightings, ticks)
@@ -94,7 +94,21 @@ class RoomStoreMapRepository(
 
     override suspend fun correctName(storeId: Long, itemKeys: Set<String>, name: String) {
         val clean = cleanName(name)
-        dao.rename(storeId, itemKeys, keyOf(clean), clean)
+        val key = keyOf(clean)
+        db.withTransaction {
+            dao.rename(storeId, itemKeys, key, clean)
+            // A list keeps the names it was shopped with, so for the map something seen takes the place of the tick.
+            val ticks = dao.ticksOf(storeId, itemKeys - key)
+            dao.insertSightings(
+                ticks.map {
+                    SightingEntity(
+                        storeId = storeId, tripId = it.tripId, itemKey = key, name = clean, priceCents = null, atMillis = it.pickedAtMillis!!,
+                        viewId = null, aisleId = null, isAtShelf = true,
+                    )
+                },
+            )
+            ticks.map { it.id }.chunked(MOST_AT_ONCE).forEach { dao.setOffMap(it, true) }
+        }
     }
 
     override fun shelved(storeId: Long, sinceMillis: Long): Flow<List<Shelved>> =

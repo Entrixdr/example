@@ -141,6 +141,8 @@ class ShelfSightings(
         if (isLast) settleStrangers(lastSeenAt)
         if (!isLast && lastWriteAt.let { it != null && atMillis - it < WRITE_MILLIS }) return
         for (view in views.toList()) {
+            // The user went to another aisle while the view before was written.
+            if (view !in views) return
             val isOver = isLast || view !== views.last()
             val due = view.pending.filterValues {
                 isOver || atMillis - it.since >= if (it.product.priceCents != null) NAME_MILLIS else priceMillis

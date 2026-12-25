@@ -18,6 +18,7 @@ import app.aisle.data.ActiveTrip
 import app.aisle.data.AisleRepository
 import app.aisle.data.ListItem
 import app.aisle.data.ProductsOnPhone
+import app.aisle.data.SeenProduct
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.asTheTillCounts
 import app.aisle.data.isStored
@@ -26,6 +27,7 @@ import app.aisle.data.mayCost
 import app.aisle.data.putBack
 import app.aisle.data.takeOneBack
 import app.aisle.ui.aisles.AislePicker
+import app.aisle.ui.aisles.LeftAisle
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -42,7 +44,7 @@ import kotlinx.serialization.json.Json
 class ShelfViewModel(
     private val shopping: ShoppingRepository,
     aisles: AisleRepository,
-    aisleNow: AisleNow,
+    private val aisleNow: AisleNow,
     products: ProductsOnPhone,
     private val saved: SavedStateHandle,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
@@ -55,9 +57,8 @@ class ShelfViewModel(
     private val sightings = ShelfSightings(aisleNow::sawOnShelf)
 
     /** Where the shelf is. */
-    val aisle = AislePicker(viewModelScope, shopping, aisles, aisleNow, onNotSaved = { _state.update { it.copy(isNotSaved = true) } }) { from, _ ->
-        if (from == null) sightings.reset() else sightings.leaveAisle(clock())
-    }
+    val aisle: AislePicker =
+        AislePicker(viewModelScope, shopping, aisles, aisleNow, onNotSaved = { _state.update { it.copy(isNotSaved = true) } }, onLeaving = ::leave)
 
     /** What the results on show were made from. */
     private var tags: List<ShelfTag> = emptyList()
@@ -67,6 +68,13 @@ class ShelfViewModel(
     private var lastReadAt = clock()
     private var lastFrameAt = clock()
     private var photoFailedAt: Long? = null
+
+    /** Where the photo that is being read was taken, once the user has gone on. */
+    private var photoIsFrom: LeftAisle? = null
+    private var photoTakenAt = 0L
+
+    /** Whether the user was on another screen since, and may have said there that they are somewhere else. */
+    private var photoIsOld = false
 
     private var trip: ActiveTrip? = null
     private var tripIsKnown = false
@@ -139,8 +147,15 @@ class ShelfViewModel(
         showAgain()
     }
 
+    private fun leave(from: Long?, to: Long?) {
+        if (from == null) return sightings.reset()
+        sightings.leaveAisle(clock())
+        if (photoIsFrom == null) photoIsFrom = aisle.left(from, to)
+    }
+
     fun onShown() {
         _state.update { it.copy(isTakingPhoto = false) }
+        if (clock() - photoTakenAt >= ShelfSightings.AWAY_MILLIS) photoIsOld = true
         if (clock() - lastFrameAt < ShelfSightings.AWAY_MILLIS) return
         if (state.value.mode == ShelfMode.LIVE) {
             startScanning()
@@ -197,6 +212,9 @@ class ShelfViewModel(
 
     fun photoTaken(image: ImageBitmap) {
         finishSightings()
+        photoIsFrom = null
+        photoTakenAt = clock()
+        photoIsOld = false
         tags = emptyList()
         reading = Reading.NOTHING
         _state.update {
@@ -219,9 +237,16 @@ class ShelfViewModel(
         reading = readNow
         place = { Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
         _state.update { it.copy(photo = ShelfPhoto(taken, status), results = reading.results, outlines = reading.outlines(place)) }
+        // The screen stops waiting as soon as the photo is read.
+        if (!photoIsOld) withContext(NonCancellable) { isStored { notePhoto(found?.sure.orEmpty().mapNotNull { it.seen(hasCard) }) } }
+    }
+
+    private suspend fun notePhoto(products: List<SeenProduct>) {
+        val left = photoIsFrom
+        if (left != null) return products.forEach { aisleNow.addSeenBefore(it, left.id) }
         val now = clock()
-        sightings.saw(found?.sure.orEmpty().mapNotNull { it.seen(hasCard) }, now, isWhole = true)
-        isStored { sightings.write(now, isLast = true) }
+        sightings.saw(products, now, isWhole = true)
+        sightings.write(now, isLast = true)
     }
 
     override fun backToLive() {

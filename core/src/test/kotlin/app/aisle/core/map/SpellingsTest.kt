@@ -2,7 +2,9 @@ package app.aisle.core.map
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.management.ManagementFactory
 
 class SpellingsTest {
     private val spellings = Spellings()
@@ -23,5 +25,16 @@ class SpellingsTest {
         assertNull(find("Baked Beans 200g", "Baked Beans 415g"))
         assertNull(find("Jam"))
         assertNull(find("", "Jam"))
+    }
+
+    @Test fun `a shop with thousands of products is looked through once and not for every label`() {
+        val known = AisledShelves.SORTS.flatMap { it.names }.take(6_000)
+        spellings.find("Runny Hony", known)
+        val clock = ManagementFactory.getThreadMXBean()
+        val from = clock.currentThreadCpuTime
+        repeat(10) { spellings.find("Runny Hony", known) }
+        val millis = (clock.currentThreadCpuTime - from) / 10 / 1e6
+        println("SPELLINGS one label among ${known.size}: $millis ms")
+        assertTrue("$millis ms", millis < 20)
     }
 }
