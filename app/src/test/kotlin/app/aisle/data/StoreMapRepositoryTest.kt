@@ -301,6 +301,21 @@ class StoreMapRepositoryTest {
     }
 
     @Test
+    fun `a corrected name also stands for what was bought under the old one, and past trips stay as they were`() = runBlocking {
+        val store = shopping.addStore("Market")
+        val aisle = RoomAisleRepository(db).addAisle(store, "Aisle 3")
+        map.sawOnShelf(listOf(SeenProduct("Cornflcur", 100)), aisleId = aisle)
+        shopping.tick(shopping.addItem("Cornflcur"), 100)
+        shopping.tick(shopping.addItem("Limes"), 30)
+        map.correctName(store, setOf("cornflcur"), "Brown Cornflour")
+        map.correctName(store, setOf("limes"), "Lemons")
+        val seen = map.everSeen(store).first().lines
+        assertEquals(setOf("Brown Cornflour" to aisle, "Brown Cornflour" to null, "Lemons" to null), seen.map { it.name to it.aisle?.id }.toSet())
+        assertEquals("nothing was seen more often for it", 3, seen.sumOf { it.times })
+        assertEquals(listOf("Cornflcur", "Limes"), shopping.activeTrip.first()!!.items.map { it.name })
+    }
+
+    @Test
     fun `everything ever seen is there for the search, added up, long after the map has forgotten it`() = runBlocking {
         val store = shopping.addStore("Market")
         val one = RoomAisleRepository(db).addAisle(store, "Aisle 1")
