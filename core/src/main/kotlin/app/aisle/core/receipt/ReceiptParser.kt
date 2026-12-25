@@ -337,7 +337,7 @@ private class ReceiptReader(rows: List<PrintedRow>) {
             when {
                 alreadyReduced -> Unit
                 entry.cents == null -> item.withheld = true
-                entry.cents > item.gross -> {
+                entry.cents > item.gross - (if (entry.savingsNote) 0 else item.discounts.sumOf { it.cents }) -> {
                     item.doubtful = true
                     if (entry.label.isNotEmpty()) {
                         entries[i] = Entry.Sold(Item(entry.label, null, -entry.cents, doubtful = true))

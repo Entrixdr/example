@@ -37,8 +37,8 @@ kept because they work, but when the two pull apart the UK wins.
 - **Receipts:** often quantity, description, unit price and amount in columns; VAT letters (A, B, D, F, Z, `*`,
   `<`) after the price; "2 x £0.39" on the item's own row; "0.624 kg @ £1.99/kg" below it. Offers ("Multi-save",
   "Meal deal", "Fruit Offer") come off after the items. "TOTAL" may be before savings with "BALANCE DUE" after:
-  the first is the subtotal, the second the total. An offer that cannot be tied to one item, or money off the
-  whole shop, is never spread over items or reported as an overcharge.
+  the first is the subtotal, the second the total. An offer that cannot be tied to one item, money off the
+  whole shop or a refund is never spread over items or reported as an overcharge.
 - **Ingredients:** UK labels stress allergens in bold or capitals, and the data marks them with underscores
   ("_wheat_ flour", "skimmed _MILK_ powder"). UK wording: "contains cereals containing gluten", "may also
   contain nuts", "not suitable for milk allergy sufferers", "made in a factory that handles". Additives are

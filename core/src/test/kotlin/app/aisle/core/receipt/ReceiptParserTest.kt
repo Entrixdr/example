@@ -263,13 +263,37 @@ class ReceiptParserTest {
 
     @Test
     fun `money off the whole shop is a line of its own, not a cheaper last item`() {
-        for (label in listOf("£1 OFF YOUR SHOP", "VOUCHER £1 OFF £10", "£1 OFF £10", "STAFF DISCOUNT 10%", "TOTAL SAVINGS", "10% OFF YOUR SHOPPING")) {
+        for (label in listOf("£1 OFF YOUR SHOP", "VOUCHER £1 OFF £10", "£1 OFF £10", "STAFF DISCOUNT 10%", "TOTAL SAVINGS", "10% OFF YOUR SHOPPING",
+            "10% OFF SHOP", "BASKET DISCOUNT", "1 OFF 10", "£1 off when you spend £10", "SPEND £10 SAVE £1", "COLLEAGUE DISCOUNT", "STUDENT DISCOUNT", "TOTAL DISCOUNT", "Total coupon savings", "LOYALTY POINTS", "T0TAL SAVINGS")) {
             val sketch = ReceiptSketch().item("Cheddar", "4.50").item("Bread", "1.45").item("Butter", "4.75").item(label, "-1.00").item("TOTAL", "9.70")
             val receipt = checkNotNull(sketch.parse())
             assertEquals(label, listOf(450L, 145L, 475L, -100L), receipt.lines.map { it.totalCents })
             assertEquals(label, listOf("Cheddar", "Bread", "Butter"), receipt.lines.map { it.name }.take(3))
             assertEquals(label, true, receipt.addsUp)
         }
+    }
+
+    @Test
+    fun `an offer for buying two is not taken off one of them`() {
+        for (label in listOf("BUY ONE GET ONE FREE", "BUY 1 GET 1 HALF PRICE", "BOGOF", "CHEAPEST FREE", "2ND HALF PRICE", "BUY 2 SAVE £2")) {
+            val sketch = ReceiptSketch().item("Bread", "1.45").item("Shampoo", "4.00").item("Shower Gel", "4.00").item(label, "-2.00").item("TOTAL", "7.45")
+            assertEquals(label, listOf(145L, 400L, 400L, -200L), lines(sketch).map { it.totalCents })
+        }
+    }
+
+    @Test
+    fun `a refund is not taken off the item above it`() {
+        for (label in listOf("REFUND Soup", "REFUND", "DEPOSIT REFUND")) {
+            val sketch = ReceiptSketch().item("Cheddar", "4.50").item(label, "-1.00").item("Butter", "4.75").item("TOTAL", "8.25")
+            assertEquals(label, listOf(450L, -100L, 475L), lines(sketch).map { it.totalCents })
+        }
+    }
+
+    @Test
+    fun `nothing costs less than nothing after two reductions`() {
+        val sketch = ReceiptSketch().item("Bread", "1.45").item("Cheddar", "4.50").item("Butter", "4.05").item("Price cut", "-1.25").item("Reduced", "-3.90").item("TOTAL", "4.85")
+        assertEquals(listOf(line("Bread", 145), line("Cheddar", 450), line("Butter", 280), line("Reduced", -390)), lines(sketch))
+        assertEquals(true, sketch.parse()?.addsUp)
     }
 
     @Test
@@ -281,10 +305,10 @@ class ReceiptParserTest {
 
     @Test
     fun `total savings that repeat what came off the items are not taken off again`() {
-        for (again in listOf("0.50", "-0.50")) for (total in listOf("10.20", "")) {
+        for (label in listOf("TOTAL SAVINGS", "TOTAL DISCOUNT", "YOU SAVED", "Your savings today")) for (again in listOf("0.50", "-0.50")) for (total in listOf("10.20", "")) {
             val sketch = ReceiptSketch().item("Cheddar", "4.50").item("Store coupon", "-0.50").item("Bread", "1.45").item("Butter", "4.75")
-                .item("TOTAL SAVINGS", again).item("TOTAL", total)
-            assertEquals("$again, $total", listOf(line("Cheddar", 400), line("Bread", 145), line("Butter", 475)), lines(sketch))
+                .item(label, again).item("TOTAL", total)
+            assertEquals("$label $again, $total", listOf(line("Cheddar", 400), line("Bread", 145), line("Butter", 475)), lines(sketch))
         }
     }
 
