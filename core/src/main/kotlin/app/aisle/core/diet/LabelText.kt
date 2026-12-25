@@ -27,6 +27,7 @@ object LabelText {
             name = "Scanned label",
             ingredientsText = (lists.map { it.text } + statements).joinToString("\n\n"),
             source = FactsSource.LABEL_PHOTO,
+            labelTags = if (IngredientsText.saysVegetarian(lines.flatMap { it.tokens })) setOf("en:vegetarian") else emptySet(),
         )
     }
 
@@ -122,7 +123,9 @@ object LabelText {
             i++
         }
         val text = join(parts)
-        return Listing(if (runsOffTheEdge(frame, used.map { lines[it] })) "${text.trimEnd('.')} …" else text, used)
+        val read = used.map { lines[it] }
+        val isIncomplete = runsOffTheEdge(frame, read) || skipsALine(if (parts.first().isEmpty()) read.drop(1) else read)
+        return Listing(if (isIncomplete) unfinished(text) else text, used)
     }
 
     /** True when [next] sits right below [previous], or beside it, in the same column. */
@@ -131,10 +134,38 @@ object LabelText {
         val b = next.box
         val gap = b.top - a.bottom
         if (gap > 2 * a.height) return false
-        val beside = abs(b.centerY - a.centerY) < a.height / 2 && b.left >= a.right
         val overlap = minOf(a.right, b.right) - maxOf(a.left, b.left)
-        return gap > -a.height * 3 && (beside || overlap > 0 || b.left < a.left)
+        return gap > -a.height * 3 && (isBeside(previous, next) || overlap > 0 || b.left < a.left)
     }
+
+    private fun isBeside(previous: Line, next: Line): Boolean {
+        val a = previous.box
+        val b = next.box
+        return abs(b.centerY - a.centerY) < a.height / 2 && b.left >= a.right
+    }
+
+    /**
+     * True when two lines are so much further apart than the others that one between them was probably not read. A tilted photo moves the tops of long
+     * lines or their bottoms, but not both. Packs leave a space of their own after a full stop and before an allergy statement.
+     */
+    private fun skipsALine(read: List<Line>): Boolean {
+        val rows = read.filterIndexed { i, line -> i == 0 || !isBeside(read[i - 1], line) }
+        val pairs = rows.zipWithNext().filter { (a, b) -> b.box.top > a.box.top && b.box.bottom > a.box.bottom }
+        if (pairs.isEmpty()) return false
+        val height = rows.map { it.box.height }.sorted()[rows.size / 2]
+        fun limit(steps: List<Int>): Double {
+            val median = steps.sorted()[(steps.size - 1) / 2]
+            return 1.6 * if (steps.size < 3) minOf(median.toDouble(), 1.3 * height) else median.toDouble()
+        }
+        val topLimit = limit(pairs.map { (a, b) -> b.box.top - a.box.top })
+        val bottomLimit = limit(pairs.map { (a, b) -> b.box.bottom - a.box.bottom })
+        return pairs.any { (a, b) ->
+            val isParagraph = a.endsSentence || b.statements.firstOrNull() == 0 && !UNFINISHED.containsMatchIn(a.text)
+            !isParagraph && b.box.top - a.box.top >= topLimit && b.box.bottom - a.box.bottom >= bottomLimit
+        }
+    }
+
+    private fun unfinished(text: String) = "${text.trimEnd('.')} …"
 
     /** Several lines touching the same side of the photo, at least one of them ending in a piece of a word there. */
     private fun runsOffTheEdge(frame: OcrFrame, lines: List<Line>): Boolean {
@@ -154,6 +185,7 @@ object LabelText {
                 i++
                 continue
             }
+            val first = i
             val parts = arrayListOf(lines[i].text.substring(from, lines[i].stop?.takeIf { it > from } ?: lines[i].text.length).trim())
             while (i + 1 < lines.size && i + 1 !in used && !lines[i].endsSentence && follows(lines[i], lines[i + 1]) &&
                 lines[i + 1].stop != 0 && lines[i + 1].statements.isEmpty() && lines[i + 1].heading == null
@@ -161,7 +193,7 @@ object LabelText {
                 i++
                 parts += lines[i].text.substring(0, lines[i].stop ?: lines[i].text.length).trim()
             }
-            join(parts).takeIf(::isAboutFood)?.let(out::add)
+            join(parts).takeIf(::isAboutFood)?.let { out += if (skipsALine(lines.subList(first, i + 1))) unfinished(it) else it }
             i++
         }
         return out

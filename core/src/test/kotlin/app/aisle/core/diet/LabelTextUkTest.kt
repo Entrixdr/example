@@ -104,6 +104,62 @@ class LabelTextUkTest {
         }
     }
 
+    @Test fun `a vegan mark on the line above does not cancel a warning`() {
+        for (mark in listOf("VEGAN", "Dairy free")) {
+            val f = read("Ingredients: rice, sugar, salt.", mark, "MAY CONTAIN MILK AND EGG.")
+            assertEquals("${f.ingredientsText}", MAY_CONTAIN, verdict(MILK, f))
+            assertEquals("${f.ingredientsText}", MAY_CONTAIN, verdict(EGGS, f))
+        }
+    }
+
+    @Test fun `a line that was not read leaves the list open`() {
+        fun lines(vararg texts: String?, step: Int = 42, height: Int = 30) = LabelText.toFacts(OcrFrame(1000, 1000,
+            texts.mapIndexedNotNull { i, t -> t?.let { OcrLine(it, OcrBox(50, 100 + i * step, 50 + it.length * 14, 100 + i * step + height)) } }))!!
+        val whole = arrayOf<String?>("Ingredients: Rice flour, sugar, palm oil,", "potato starch, dried onion", "cocoa powder, salt, flavouring.")
+        assertEquals(NOTHING_FOUND, verdict(MILK, lines(*whole)))
+        val short = lines(whole[0], null, whole[2])
+        assertEquals(short.ingredientsText, "Part of the list may be missing", finding(MILK, short).evidence)
+        val long = arrayOf<String?>("Ingredients", "Rice flour, sugar, palm oil,", "potato starch, dried onion,", "maize flour, tomato powder,", "garlic powder, paprika", "cocoa powder, salt, flavouring.",
+            null, "May contain sesame, mustard,", "celery, lupin,", "soya and fish.")
+        for ((step, height) in listOf(42 to 30, 34 to 30, 50 to 30, 26 to 20)) {
+            assertEquals(NOTHING_FOUND, verdict(MILK, lines(*long, step = step, height = height)))
+            for (missing in listOf(2, 3, 4, 8)) {
+                val f = lines(*long.copyOf().also { it[missing] = null }, step = step, height = height)
+                assertEquals("$missing at $step: ${f.ingredientsText}", UNKNOWN, verdict(MILK, f))
+            }
+        }
+    }
+
+    @Test fun `a vegetarian mark anywhere on the pack settles where an emulsifier comes from`() {
+        fun check(vararg lines: String) = read("Ingredients: rice, palm oil,", "emulsifier (E471), salt.", *lines)
+        assertEquals(MAY_CONTAIN, finding(Diet.VEGETARIAN, check()).verdict)
+        assertEquals(MAY_CONTAIN, finding(Diet.VEGETARIAN, check("Not suitable for", "vegetarians.")).verdict.coerceAtMost(MAY_CONTAIN))
+        for (mark in listOf(listOf("Suitable for vegetarians"), listOf("SUITABLE FOR", "VEGANS"), listOf("Suitable for coeliacs and vegetarians."))) {
+            for (diet in Diet.entries) assertEquals("$mark", NOTHING_FOUND, finding(diet, check(*mark.toTypedArray())).verdict)
+        }
+        assertEquals(MAY_CONTAIN, finding(Diet.VEGETARIAN, check("Suitable for home freezing", "Vegetarian recipes at our website")).verdict)
+    }
+
+    @Test fun `extra space before an allergy statement is not a missing line`() {
+        fun lines(vararg texts: Pair<Int, String>) = LabelText.toFacts(OcrFrame(1000, 1000, texts.map { (y, t) -> OcrLine(t, OcrBox(50, y, 50 + t.length * 14, y + 30)) }))!!
+        val f = lines(100 to "Ingredients: rice flour, sugar, palm oil,", 142 to "cocoa powder, potato starch, dried yeast,", 184 to "salt, flavouring", 252 to "Allergy advice: contains soya.")
+        assertEquals(f.ingredientsText, NOTHING_FOUND, verdict(MILK, f))
+        val cut = lines(100 to "Ingredients: rice flour, sugar, palm oil,", 142 to "cocoa powder, potato starch,", 184 to "salt, dried", 268 to "flavouring, vinegar.")
+        assertEquals(cut.ingredientsText, UNKNOWN, verdict(MILK, cut))
+    }
+
+    @Test fun `a tilted list with a short last line has no line missing`() {
+        val texts = listOf("Ingredients: rice flour, sugar, palm oil, potato starch,", "dried onion, maize flour, tomato powder, garlic powder,", "cocoa powder, salt, dried yeast, sunflower oil, vinegar,", "paprika.")
+        for (rise in listOf(-0.07, 0.07)) {
+            val f = LabelText.toFacts(OcrFrame(1000, 1000, texts.mapIndexed { i, t ->
+                val width = t.length * 14
+                val top = 200 + i * 42 + minOf(0, (width * rise).toInt())
+                OcrLine(t, OcrBox(50, top, 50 + width, top + 30 + kotlin.math.abs(width * rise).toInt()))
+            }))!!
+            assertEquals("$rise ${f.ingredientsText}", NOTHING_FOUND, verdict(MILK, f))
+        }
+    }
+
     @Test fun `two columns with misread letters`() {
         val f = LabelText.toFacts(frame(
             *column("lngredients: Whea1 Flour, Sugar,", "Palm 0il, Skirnmed Mllk Powder,", "Ha2elnuts, Rice 5tarch, Salt.", x = 40),
