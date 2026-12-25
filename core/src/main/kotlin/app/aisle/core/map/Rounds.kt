@@ -5,7 +5,8 @@ package app.aisle.core.map
  * anything being noticed starts a new round as well.
  */
 object Rounds {
-    private const val GAP_MILLIS = 3 * 60 * 60_000L
+    private const val GAP_HOURS = 3
+    private const val GAP_MILLIS = GAP_HOURS * 60 * 60_000L
 
     /** Whether two things noticed one after the other belong to different rounds. */
     fun isApart(earlierMillis: Long, laterMillis: Long): Boolean = laterMillis > earlierMillis && Walks.gap(earlierMillis, laterMillis) > GAP_MILLIS
@@ -15,6 +16,16 @@ object Rounds {
         val newestFirst = times.sortedDescending()
         val apart = (1 until newestFirst.size).firstOrNull { isApart(newestFirst[it], newestFirst[it - 1]) }
         return if (apart == null) newestFirst.lastOrNull() else newestFirst[apart - 1]
+    }
+
+    /**
+     * From which hour on to look for the newest [rounds] rounds, given the hours in which anything was noticed, newest first. May
+     * be too early, because the hours do not show every gap, but never too late.
+     */
+    fun hourToStartFrom(hours: List<Long>, rounds: Int): Long {
+        var found = 1
+        for (i in 1 until hours.size) if (hours[i - 1] - hours[i] > GAP_HOURS && ++found > rounds) return hours[i - 1]
+        return hours.lastOrNull() ?: 0
     }
 }
 

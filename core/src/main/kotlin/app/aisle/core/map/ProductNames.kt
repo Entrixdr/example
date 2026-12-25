@@ -21,12 +21,16 @@ internal class Reading(
     val sizeAsRead: Pair<String, String>?,
 ) {
     /** [words] with the letters that text recognition confuses written the same way. */
-    val shapes: List<String> = words.map { word -> singular(word).map { LOOKALIKES[it] ?: it }.joinToString("") }
+    val shapes: List<String> = words.map(::shape)
 
     val letters: String = shapes.joinToString("")
 
     /** Which letters occur. One misread letter changes at most two bits, so most pairs are told apart by this alone. */
-    val signature: Int = letters.fold(0) { bits, c -> bits or (1 shl (c.code % 31)) }
+    val signature: Int = signatureOf(letters)
+
+    /** What the sign over its shelf would say, null when the name does not tell. */
+    val kind: String? by lazy(LazyThreadSafetyMode.NONE) { Kinds.of(this) }
+    val category: Category? by lazy(LazyThreadSafetyMode.NONE) { Kinds.categoryOf(this) }
 
     /** What a slip or two are likely to leave whole. Names that have none of these in common are different products. */
     fun parts(): List<String> =
@@ -34,6 +38,12 @@ internal class Reading(
 
     companion object {
         private val LOOKALIKES = mapOf('0' to 'o', '1' to 'l', 'i' to 'l', '5' to 's')
+
+        fun shape(word: String): String = withoutLookalikes(singular(word))
+
+        fun withoutLookalikes(word: String): String = word.map { LOOKALIKES[it] ?: it }.joinToString("")
+
+        fun signatureOf(letters: String): Int = letters.fold(0) { bits, c -> bits or (1 shl (c.code % 31)) }
 
         /** Only has to treat two spellings of a word alike, not produce real words. */
         fun singular(word: String): String = withoutPlural(word).let { SPELLINGS[it] ?: it }
@@ -55,8 +65,8 @@ internal class Reading(
  * one entry for two products is wrong. Remembers what it looked up, so use one instance for one batch of names.
  */
 internal class ProductNames {
-    /** One appearance of a name. [view] tells appearances apart; those with the same one were read off one shelf. */
-    class Seen(val key: String, val name: String, val view: Long, val priceCents: Long?)
+    /** A name that appeared so many [times], in [view] the last time. Those with the same view were read off one shelf. */
+    class Seen(val key: String, val name: String, val view: Long, val priceCents: Long?, val times: Int = 1)
 
     class Product(val key: String, val name: String, val category: Category?, val readings: List<Reading>)
 
@@ -134,6 +144,13 @@ internal class ProductNames {
         return distance(a, b, if (longer < 8) 1 else 2)
     }
 
+    /** Whether one word is the other with a letter or two wrong. */
+    fun isSlip(word: String, other: String): Boolean {
+        if (abs(word.length - other.length) > MOST_SLIPS + 1) return false
+        val isClose = slips(word, other, false) != null || slips(Reading.shape(word), Reading.shape(other), false) != null
+        return isClose && !(isKnown(word) && isKnown(other))
+    }
+
     /** "Avonmorecustard", "Avon more Custard". A whole word more or less is another product, however short the word. */
     private fun onlySpacing(a: Reading, b: Reading): Boolean {
         val (fewer, more) = if (a.words.size < b.words.size) a to b else b to a
@@ -175,15 +192,15 @@ internal class ProductNames {
 
         val byKey = seen.groupBy { it.key }
         val spelling = byKey.mapValues { (_, all) ->
-            all.groupingBy { it.name }.eachCount().entries
+            all.groupingBy { it.name }.fold(0) { count, one -> count + one.times }.entries
                 .sortedWith(compareBy({ -it.value }, { it.key == it.key.uppercase() }, { it.key })).first().key
         }
         val readings = byKey.map { (key, all) -> read(spelling.getValue(key), key) to all }
         val wordCount = HashMap<String, Int>()
-        for ((reading, all) in readings) for (word in reading.words) wordCount.merge(word, all.size, Int::plus)
+        for ((reading, all) in readings) for (word in reading.words) wordCount.merge(word, all.sumOf { it.times }, Int::plus)
         val tallies = readings.map { (reading, all) ->
             val support = reading.words.sumOf { ln(wordCount.getValue(it).toDouble()) } / maxOf(1, reading.words.size)
-            Tally(reading, all.size, support, all.associate { it.view to it.priceCents })
+            Tally(reading, all.sumOf { it.times }, support, all.associate { it.view to it.priceCents })
         }
         val order = compareBy<Tally>(
             { -it.count }, { -it.support }, { it.reading.name == it.reading.name.uppercase() }, { -it.reading.letters.length }, { it.reading.key },
@@ -237,11 +254,13 @@ internal class ProductNames {
             slips += group
         }
         val whole = (sized.groups.filter { it !in slips } + alone).toMutableList()
-        val byFirstWord = whole.groupBy { it.first.reading.shapes.firstOrNull() }
+        // Only the last word can be cut off, so names of three words or more have at least the first two in common.
+        val byStart = listOf(1, 2).map { length -> whole.groupBy { it.first.reading.shapes.take(length) } }
         val cut = HashSet<Reading>()
         for (group in whole.sortedBy { it.first.reading.letters.length }) {
-            val longer = byFirstWord.getValue(group.first.reading.shapes.firstOrNull())
-                .filter { it in whole && isCutOff(group.first.reading, it.first.reading) && !sideBySide(group.first, it.first) }
+            val shapes = group.first.reading.shapes
+            val longer = byStart[if (shapes.size > 2) 1 else 0].getValue(shapes.take(if (shapes.size > 2) 2 else 1))
+                .filter { isCutOff(group.first.reading, it.first.reading) && it in whole && !sideBySide(group.first, it.first) }
             if (longer.size != 1) continue
             longer[0].all += group.all
             cut += group.all.map { it.reading }
@@ -250,7 +269,7 @@ internal class ProductNames {
 
         val products = whole.map { group ->
             val best = group.all.sortedWith(compareBy<Tally> { it.reading in cut }.then(order))
-            Product(best[0].reading.key, best[0].reading.name, best.firstNotNullOfOrNull { Kinds.categoryOf(it.reading) }, best.map { it.reading })
+            Product(best[0].reading.key, best[0].reading.name, best.firstNotNullOfOrNull { it.reading.category }, best.map { it.reading })
         }.sortedBy { it.key }
         val indexOfKey = HashMap<String, Int>()
         products.forEachIndexed { i, product -> product.readings.forEach { indexOfKey[it.key] = i } }

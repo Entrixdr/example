@@ -51,9 +51,9 @@ internal class Locator(map: StoreMap) {
          */
         fun stands(wanted: Reading, category: Category?, product: Reading, shelf: Category?): Boolean {
             if (wanted.shapes.isEmpty() || !product.shapes.containsAll(wanted.shapes)) return false
-            val kind = Kinds.of(wanted)
-            val productKind = Kinds.of(product)
-            val own = Kinds.categoryOf(product)
+            val kind = wanted.kind
+            val productKind = product.kind
+            val own = product.category
             if (category != null && own != null && category != own) return false
             if (kind != null && productKind != null) return kind == productKind
             // An unknown name among things of another category is more likely to be one of them than what it sounds like.

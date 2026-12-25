@@ -22,7 +22,7 @@ internal class Sections(private val walks: Walks, private val places: Places) {
     private val spots = ArrayList<Spot>()
     private val spotOfProduct = IntArray(walks.products.size)
     private val spotOfMoment: IntArray
-    private val kinds = Array(walks.products.size) { Kinds.of(walks.products[it].readings[0]) }
+    private val kinds = Array(walks.products.size) { walks.products[it].readings[0].kind }
 
     /** Product numbers of each section, in walking order. */
     val sections: List<List<Int>>

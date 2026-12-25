@@ -140,6 +140,14 @@ class AislesTest {
         assertEquals(0L, Rounds.newestStart(listOf(0L, 3 * HOUR)))
     }
 
+    @Test fun `the hours in which anything was noticed tell from when on to look for the newest rounds`() {
+        assertEquals(0L, Rounds.hourToStartFrom(emptyList(), 2))
+        assertEquals("one round after the other", 100L, Rounds.hourToStartFrom(listOf(102, 101, 100), 2))
+        assertEquals("three hours are not yet a gap", 94L, Rounds.hourToStartFrom(listOf(100, 97, 94, 90, 80), 1))
+        assertEquals(90L, Rounds.hourToStartFrom(listOf(100, 97, 94, 90, 80), 2))
+        assertEquals("fewer rounds than asked for", 80L, Rounds.hourToStartFrom(listOf(100, 97, 94, 90, 80), 9))
+    }
+
     @Test fun `a scan with an aisle counts as in the shop, however long after everything else`() {
         fun scan(name: String, at: Long, aisle: Aisle?) = Sighting(name, name, null, at, SightingSource.PRODUCT_SCAN, aisle = aisle)
         val trip = TripTrace(NOW, listOf(scan("bran", NOW, Aisle(1, "Aisle 1")), scan("beans", NOW + 10 * MINUTE, null), scan("home", NOW + 2 * HOUR, null)))
