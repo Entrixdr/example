@@ -39,7 +39,7 @@ object ShelfComparer {
         return kept
     }
 
-    private fun isRepeat(a: ShelfTag, b: ShelfTag): Boolean {
+    internal fun isRepeat(a: ShelfTag, b: ShelfTag): Boolean {
         val name = itemKey(a.name)
         return name.isNotEmpty() && name == itemKey(b.name) && a.priceCents == b.priceCents && a.memberPriceCents == b.memberPriceCents &&
             a.multiBuy == b.multiBuy && (a.size == null || b.size == null || a.size == b.size)

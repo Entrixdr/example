@@ -36,6 +36,7 @@ class AppContainerTest {
         container.storeMap.sawOnShelf(listOf(SeenProduct("Custard", 200)))
         assertEquals("Custard", container.storeMap.traces(store).first().single().sightings.single().name)
         assertEquals("Digestive Biscuits", (container.products.lookup("5000168198491") as ProductResult.Found).facts.name)
+        assertEquals("Digestive Biscuits", container.productsOnPhone.find("5000168198491")?.name)
     }
 
     @Test

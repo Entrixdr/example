@@ -33,7 +33,7 @@ class ShelfViewModelTest {
     }
     private val nothing = Page().text("Aisle 4", 10, 10, 30).frame()
 
-    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = rig.start(ShelfViewModel(rig.shopping, rig.map, saved, clock = { rig.now }))
+    private fun viewModel(saved: SavedStateHandle = SavedStateHandle()) = rig.start(ShelfViewModel(rig.shopping, rig.map, { null }, saved, clock = { rig.now }))
 
     private suspend fun ShelfViewModel.see(frame: OcrFrame, times: Int = 1) = repeat(times) {
         rig.now += 250

@@ -6,7 +6,7 @@ internal class Barcode private constructor(val code: String) {
     val cacheKey: String = if (code.length == 8) code else code.trimStart('0').padStart(13, '0')
 
     /** Numbers set aside for shops to use as they like. Eight-digit ones are not: discounters sell own brands under 2. */
-    val isPrintedInShop: Boolean = cacheKey.length == 13 && (cacheKey.startsWith("2") || cacheKey.startsWith("02"))
+    val isPrintedInShop: Boolean = cacheKey.length == 13 && listOf("2", "02", "04").any(cacheKey::startsWith)
 
     companion object {
         /** What [raw] can stand for, most likely first. Empty when it is not a barcode. */

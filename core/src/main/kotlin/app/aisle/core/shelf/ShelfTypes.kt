@@ -29,6 +29,8 @@ data class ShelfTag(
     val quality: ReadQuality,
     /** Lower price that needs a store card or membership ("Member Price", "with Prime"), when it was printed. */
     val memberPriceCents: Long? = null,
+    /** The price itself read clearly: it is [ReadQuality.DOUBTFUL] only because nothing else on the tag could be read. */
+    val isBare: Boolean = false,
 )
 
 /** A tag with the price per unit used for ranking. */

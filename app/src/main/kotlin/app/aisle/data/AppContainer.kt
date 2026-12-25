@@ -18,7 +18,10 @@ class AppContainer(context: Context, private val clock: () -> Long = System::cur
 
     val shopping: ShoppingRepository by lazy { RoomShoppingRepository(database, clock) }
 
-    val products: ProductRepository by lazy {
+    val products: ProductRepository get() = openFoodFacts
+    val productsOnPhone: ProductsOnPhone get() = openFoodFacts
+
+    private val openFoodFacts by lazy {
         val client = OpenFoodFactsClient(
             http = OpenFoodFactsClient.httpClient(),
             baseUrl = OpenFoodFactsClient.BASE_URL,

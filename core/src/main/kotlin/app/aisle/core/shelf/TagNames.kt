@@ -42,8 +42,7 @@ internal class TagNames(private val page: TagPage) {
         val words = block.flatMap { it.words }
         val raw = words.joinToString(" ") { it.text }
         val size = SizeParser.parse(raw)
-        val text = raw.replace(trailingSize, "").replace(trailingCount, "").trim(' ', '-', ',', '.', ':', ';', '\'', '"', '*').replace(spaces, " ")
-        return NameReading(text, words, size?.let { SizeReading(it, null, emptyList(), words) })
+        return NameReading(withoutSize(raw), words, size?.let { SizeReading(it, null, emptyList(), words) })
     }
 
     /**
@@ -88,19 +87,23 @@ internal class TagNames(private val page: TagPage) {
         return out
     }
 
-    private companion object {
-        const val MAX_DISTANCE = 2.6
+    companion object {
+        private const val MAX_DISTANCE = 2.6
 
         /** Lines of one name stand closer than this; the shop's own name in a band above it does not. */
-        const val LEADING = 0.5
-        const val MAX_ASIDE = 1.2
-        val trailingSize = Regex("\\s*(?:\\d+\\s*[xX×]\\s*)?\\d*[.,]?\\d+\\s*(?:FL\\.? ?OZ|OZ|0Z|KG|G|GM|LBS?|ML|CL|L|CT|COUNT|PK|PACK)\\.?$", RegexOption.IGNORE_CASE)
-        val trailingCount = Regex("(?:\\s+\\S{1,2})?\\s*(?<![A-Za-z])[xX×]\\s*$")
-        val spaces = Regex("\\s+")
-        val notAName = Regex(
+        private const val LEADING = 0.5
+        private const val MAX_ASIDE = 1.2
+        private val trailingSize = Regex("\\s*(?:\\d+\\s*[xX×]\\s*)?\\d*[.,]?\\d+\\s*(?:FL\\.? ?OZ|OZ|0Z|KG|G|GM|LBS?|ML|CL|L|CT|COUNT|PK|PACK)\\.?$", RegexOption.IGNORE_CASE)
+        private val trailingCount = Regex("(?:\\s+\\S{1,2})?\\s*(?<![A-Za-z])[xX×]\\s*$")
+        private val spaces = Regex("\\s+")
+        private val notAName = Regex(
             "UN[A-Z]T\\s*PR|PRICE\\b|\\bONLY\\b|\\bSALE\\b|\\bSAVE|\\bMEMBER|\\bREG(ULAR)?\\b|EVERYDAY|CLEAN LA|GLUTEN FR|KETO FR|" +
                 "PLANT BASED|FREE FROM|NON.?GMO|\\bNET ?WT|\\bWT\\b|\\bVALID\\b|\\bTHRU\\b|PARTICIPATING|POINTS|\\bAISLE\\b|\\bSHELF\\b|" +
                 "CLUBCARD|LIDL PLUS|WITH (?:YOUR |A )?CARD|\\bWAS\\b|\\bNOW ?[£$€\\d]|\\bFOR [£$€]?\\d|\\bPER\\b|\\bPER[O0]|QUANTIT|SUPPLIES",
         )
+
+        /** [name] without the size at its end. */
+        fun withoutSize(name: String): String =
+            name.replace(trailingSize, "").replace(trailingCount, "").trim(' ', '-', ',', '.', ':', ';', '\'', '"', '*').replace(spaces, " ")
     }
 }

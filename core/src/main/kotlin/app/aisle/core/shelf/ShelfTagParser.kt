@@ -33,6 +33,8 @@ private class Interpretation(
     val verified: Boolean,
     val contradicted: Boolean,
     val certain: Boolean,
+    /** Not [certain], but any name or size would make it so. */
+    val isBare: Boolean,
     val parts: Int,
     val rivals: Int,
     /** Only a price for members was readable. */
@@ -172,9 +174,9 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         }
         return found.filter { f -> offers.none { it.first === f } }.map { f ->
             val offer = offers.firstOrNull { it.second === f }?.first ?: return@map f.tag
-            if (offer.tag.multiBuy != null) f.tag.copy(quality = ReadQuality.DOUBTFUL)
+            if (offer.tag.multiBuy != null) f.tag.copy(quality = ReadQuality.DOUBTFUL, isBare = false)
             else if (needsCard(offer)) f.tag.copy(memberPriceCents = offer.tag.priceCents, box = f.tag.box + offer.tag.box)
-            else f.tag.copy(quality = ReadQuality.DOUBTFUL)
+            else f.tag.copy(quality = ReadQuality.DOUBTFUL, isBare = false)
         }
     }
 
@@ -250,6 +252,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             box = box,
             quality = if (good) ReadQuality.GOOD else ReadQuality.DOUBTFUL,
             memberPriceCents = read.memberCents,
+            isBare = read.isBare && !read.contradicted && !nearEdge && !smallPrint,
         )
     }
 
@@ -308,6 +311,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
                 PriceForm.WHOLE, PriceForm.BARE, PriceForm.UNSIGNED, PriceForm.LOOSE -> false
             }
         }
+        val allClear = roles.clear && unreadable.isEmpty() && main.form != PriceForm.LOOSE && (offered == null || needsCard || multiBuy != null)
         val used = (listOf(main) + listOfNotNull(roles.price, roles.member, roles.regular, offered, sizeCheck.unlabelled)).flatMap { it.words } + name.words +
             sizes.flatMap { it.words } + units.flatMap { it.words } + saves.flatMap { it.words } + labels.keys.flatMap { it.words }
         return Interpretation(
@@ -319,7 +323,8 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             name = name.text,
             verified = verified,
             contradicted = sizeCheck.contradicts && !saveCheck || repeated.isNotEmpty() && confirmed.none { it.cents in repeated },
-            certain = roles.clear && unreadable.isEmpty() && main.form != PriceForm.LOOSE && (verified || formOk) && (offered == null || needsCard || multiBuy != null),
+            certain = allClear && (verified || formOk),
+            isBare = allClear && !verified && parts == 0 && confirmed.all { it.form == PriceForm.POINT || it.form == PriceForm.CENTS },
             parts = parts,
             rivals = rivalSizes(sizes) + rivals(units.map { it.place }) + far.size + (if (hasColumnBeyond(region)) 1 else 0),
             loneMember = roles.price === roles.member,

@@ -1,5 +1,6 @@
 package app.aisle.core.receipt
 
+import app.aisle.core.trip.Categories
 import java.util.IdentityHashMap
 import kotlin.math.abs
 import kotlin.math.max
@@ -21,6 +22,20 @@ internal data class NameEvidence(
     }
 }
 
+/** What is left of two names once every word was paired with its like. */
+internal class NameDifference(
+    val onlyWanted: List<String>,
+    /** Without those that are a mangled form of one in [onlyWanted]. */
+    val onlyRead: List<String>,
+    /** Words such as "large" and "organic", which are in neither of the other two. */
+    val alsoRead: List<String>,
+    /** 0..1: how much of the letters found their like. */
+    val wantedShare: Double,
+    val readShare: Double,
+    /** One is "whole" and the other "skimmed", whatever else they share. */
+    val contradict: Boolean,
+)
+
 /** [weight] is how much the word says about what the product is. [aside] is set after "in" or "with". */
 private class Token(val text: String, val weight: Double, val aside: Boolean) {
     val matters: Boolean get() = weight >= 1.0
@@ -37,25 +52,62 @@ internal class NameMatcher(private val marks: Set<String> = emptySet()) {
     private val runsOf = IdentityHashMap<List<Pair<String, Boolean>>, List<List<Pair<String, List<String>>>>>()
     private val alternativeOf = HashMap<String, Pair<Int, String>>()
 
-    fun evidence(cartName: String, receiptName: String): NameEvidence {
+    /** The words of two names, and for each how much like its partner in the other name it is: 0 when it has none. */
+    private class Pairing(
+        val wantedWords: List<Pair<String, Boolean>>, val printedWords: List<Pair<String, Boolean>>,
+        val wanted: List<Token>, val read: List<Token>,
+        val wantedFound: DoubleArray, val readFound: DoubleArray,
+    )
+
+    private fun pair(cartName: String, receiptName: String): Pairing {
         val wantedWords = wordsOf.getOrPut(cartName) { words(cartName) }
         val printedWords = wordsOf.getOrPut(receiptName) { words(receiptName.replace(WEIGHT, ""), marks) }
         val readWords = regroup(printedWords, wantedWords.map { it.first })
         val wanted = tokens(joinSplit(wantedWords, readWords.map { it.first }), forCart = true)
         val read = tokens(readWords, forCart = false)
-        if (wanted.isEmpty() || read.isEmpty()) return NameEvidence.NONE
-
         val wantedFound = DoubleArray(wanted.size)
         val readFound = DoubleArray(read.size)
         val pairs = wanted.indices.flatMap { i ->
             read.indices.map { j -> Triple(i, j, likeness(wanted[i], read[j], isLast = j == read.lastIndex)) }
         }
-        if (pairs.none { it.third > 0 }) return NameEvidence.NONE
         for ((i, j, likeness) in pairs.filter { it.third > 0 }.sortedByDescending { it.third }) {
             if (wantedFound[i] > 0 || readFound[j] > 0) continue
             wantedFound[i] = likeness
             readFound[j] = likeness
         }
+        return Pairing(wantedWords, printedWords, wanted, read, wantedFound, readFound)
+    }
+
+    fun difference(cartName: String, receiptName: String): NameDifference {
+        val p = pair(cartName, receiptName)
+        fun missing(tokens: List<Token>, found: DoubleArray) =
+            tokens.filterIndexed { i, token -> token.matters && found[i] < ALIKE }.map { it.text }
+        fun share(tokens: List<Token>, missing: List<String>): Double {
+            val letters = tokens.filter { it.matters }.sumOf { it.text.length }
+            return if (letters == 0) 0.0 else 1 - missing.sumOf { it.length }.toDouble() / letters
+        }
+        val onlyWanted = missing(p.wanted, p.wantedFound)
+        val onlyRead = missing(p.read, p.readFound)
+        return NameDifference(
+            onlyWanted = onlyWanted,
+            onlyRead = onlyRead.filter { word -> onlyWanted.none { isMangled(it, word) } },
+            alsoRead = p.read.filterIndexed { i, token -> !token.matters && p.readFound[i] < ALIKE }.map { it.text },
+            wantedShare = share(p.wanted, onlyWanted),
+            readShare = share(p.read, onlyRead),
+            contradict = contradict(p.wantedWords, p.printedWords),
+        )
+    }
+
+    /** Too far apart to be called alike, but [read] is no word of its own either. */
+    private fun isMangled(wanted: String, read: String): Boolean =
+        min(wanted.length, read.length) >= 6 && Categories.of(read) == null &&
+            misreadCost(wanted, read) * 3 <= max(wanted.length, read.length)
+
+    fun evidence(cartName: String, receiptName: String): NameEvidence {
+        val p = pair(cartName, receiptName)
+        val (wanted, read) = p.wanted to p.read
+        val (wantedFound, readFound) = p.wantedFound to p.readFound
+        if (wantedFound.none { it > 0 }) return NameEvidence.NONE
 
         val wantedCover = cover(wanted, wantedFound)
         val readCover = cover(read, readFound)
@@ -67,7 +119,7 @@ internal class NameMatcher(private val marks: Set<String> = emptySet()) {
             if (wantedFound[head] == 0.0) formPenalty(wanted[head].text, mild = false) else 0.0,
             read.indices.filter { readFound[it] == 0.0 && read[it].matters }
                 .maxOfOrNull { formPenalty(read[it].text, mild = it < lastFound) } ?: 0.0,
-            if (contradict(wantedWords, printedWords)) DIFFERENT_KIND else 0.0,
+            if (contradict(p.wantedWords, p.printedWords)) DIFFERENT_KIND else 0.0,
         )
         val score = (0.65 * max(wantedCover, readCover) + 0.35 * min(wantedCover, readCover) - penalty).coerceAtLeast(0.0)
 
@@ -106,7 +158,7 @@ internal class NameMatcher(private val marks: Set<String> = emptySet()) {
         else -> DIFFERENT_FORM
     }
 
-    private fun isForm(word: String): Boolean = formOf.getOrPut(word) {
+    fun isForm(word: String): Boolean = formOf.getOrPut(word) {
         word in FORMS || word.length >= 3 && word != "vine" && FORMS.any { it.length >= 4 && alike(it, word) >= CLEAR }
     }
 
@@ -171,6 +223,9 @@ internal class NameMatcher(private val marks: Set<String> = emptySet()) {
 }
 
 private const val CLEAR = 0.85
+
+/** Abbreviations included. */
+private const val ALIKE = 0.6
 private const val CERTAINLY = 0.92
 private val NO_KIND = -1 to ""
 private const val DIFFERENT_FORM = 0.3

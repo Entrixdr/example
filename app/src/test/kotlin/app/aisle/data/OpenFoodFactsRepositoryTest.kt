@@ -40,6 +40,7 @@ class OpenFoodFactsRepositoryTest {
     private val http = OpenFoodFactsClient.httpClient()
     private lateinit var db: AisleDatabase
     private lateinit var repo: ProductRepository
+    private val onPhone get() = repo as ProductsOnPhone
     private var shipped = emptyList<ProductFacts>()
 
     @get:Rule val folder = TemporaryFolder()
@@ -634,7 +635,7 @@ class OpenFoodFactsRepositoryTest {
     @Test
     fun `a number printed in the shop is never looked up`() = runBlocking {
         val calls = server.requestCount
-        for (code in listOf("2012345012349", "200000000004", "0200000000004")) {
+        for (code in listOf("2012345012349", "200000000004", "0200000000004", "400000000008", "0400000000008")) {
             assertEquals(code, ProductResult.PackedInShop, repo.lookup(code))
         }
         assertEquals(calls, server.requestCount)
@@ -644,6 +645,43 @@ class OpenFoodFactsRepositoryTest {
     fun `an eight-digit own-brand number starting with 2 is a normal product`() = runBlocking {
         ship(facts("20724696", "en:almonds"))
         assertEquals("20724696", found(repo.lookup("20724696")).facts.barcode)
+    }
+
+    // What is on the phone
+
+    @Test
+    fun `a product is found on the phone without calling the server, however old it is`() = runBlocking {
+        cache(NUTELLA)
+        now += THIRTY_DAYS * 12
+        ship(facts("5000168198491"))
+        val calls = server.requestCount
+        assertEquals("P$NUTELLA", onPhone.find(NUTELLA)?.name)
+        assertEquals("5000168198491", onPhone.find("5000168198491")?.barcode)
+        assertNull(onPhone.find("96385074"))
+        assertEquals(calls, server.requestCount)
+    }
+
+    @Test
+    fun `the built-in list is newer than an old product in the cache`() = runBlocking {
+        cache(NUTELLA)
+        ship(facts(NUTELLA))
+        assertEquals("P$NUTELLA", onPhone.find(NUTELLA)?.name)
+        now += THIRTY_DAYS
+        assertEquals("Thing", onPhone.find(NUTELLA)?.name)
+    }
+
+    @Test
+    fun `a product is found on the phone whichever way it was scanned`() = runBlocking {
+        ship(facts("0049000006346"))
+        for (code in listOf("04963406", "049000006346", "0049000006346")) assertEquals(code, "Thing", onPhone.find(code)?.name)
+    }
+
+    @Test
+    fun `a wrong check digit or a number printed in the shop finds nothing on the phone`() = runBlocking {
+        ship(facts(NUTELLA), facts("2012345012349"), facts("0200000000004"), facts("0400000000008"))
+        for (code in listOf("3017620422004", "2012345012349", "0200000000004", "400000000008", "A107F3", "")) {
+            assertNull(code, onPhone.find(code))
+        }
     }
 
     private companion object {
