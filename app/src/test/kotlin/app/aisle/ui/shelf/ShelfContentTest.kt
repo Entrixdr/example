@@ -36,6 +36,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.unit.Density
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
@@ -229,6 +230,13 @@ class ShelfContentTest {
          }
         shoot("photo_zoomed")
         compose.onNodeWithText("Back to live view").performClick()
+        assertEquals(listOf("live"), done)
+    }
+
+    @Test fun `back leaves the photo, not the shelf`() {
+        show(ShelfState(ShelfMode.PHOTO, help = null, photo = ShelfPhoto(ImageBitmap(1200, 1000), PhotoStatus.FAILED)))
+        Espresso.pressBack()
+        compose.waitForIdle()
         assertEquals(listOf("live"), done)
     }
 

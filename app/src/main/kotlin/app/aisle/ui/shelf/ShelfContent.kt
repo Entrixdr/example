@@ -1,5 +1,6 @@
 package app.aisle.ui.shelf
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,6 +87,7 @@ fun ShelfContent(
     onSetUpShop: () -> Unit,
     livePicture: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
+    BackHandler(state.mode == ShelfMode.PHOTO) { actions.backToLive() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             Row {
