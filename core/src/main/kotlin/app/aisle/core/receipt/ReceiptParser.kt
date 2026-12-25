@@ -40,7 +40,7 @@ private class Discount(val cents: Long, val savingsNote: Boolean)
 private sealed interface Entry {
     class Sold(val item: Item) : Entry
     /** A name whose price was not read. */
-    object Unpriced : Entry
+    class Unpriced(val name: String, val code: String?) : Entry
     class Quantity(val row: QuantityRow) : Entry
     object RegularPrice : Entry
     /** [cents] is null when the amount was not read. */
@@ -84,10 +84,12 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
         for ((index, row) in rows.withIndex()) {
             val price = row.price
             val cents = price?.cents
-            val quantity = quantityRow(row.text)
-            when (kindOf(row.text)) {
-                RowKind.SUBTOTAL, RowKind.TAX, RowKind.TOTAL_TAX, RowKind.TOTAL -> if (price != null) return index
-                RowKind.TENDER -> if (cents != null && runningCents > 0 && cents >= runningCents) return index
+            val kind = kindOf(row.text)
+            when (kind) {
+                RowKind.SUBTOTAL, RowKind.TAX, RowKind.TOTAL_TAX, RowKind.TOTAL ->
+                    if (price != null || runningCents > 0) return index
+                RowKind.TENDER ->
+                    if (cents != null && runningCents > 0 && (cents >= runningCents || cents == 0L)) return index
                 RowKind.COUNT -> if (price == null) continue
                 RowKind.REGULAR_PRICE -> {
                     entries += Entry.RegularPrice
@@ -95,55 +97,52 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
                 }
                 RowKind.DISCOUNT, RowKind.OTHER -> Unit
             }
-            val savingsNote = kindOf(row.text) == RowKind.DISCOUNT
-            if (savingsNote || cents != null && cents < 0 || discountCode(row) != null) {
-                entries += Entry.Off(nameOf(row.words).first, cents?.let(::abs), discountCode(row), savingsNote)
+            val savingsNote = kind == RowKind.DISCOUNT
+            val code = discountCode(row)
+            if (savingsNote || code != null || cents != null && cents < 0) {
+                entries += Entry.Off(nameOf(row.words).first, cents?.let(::abs), code, savingsNote)
                 discountCents += abs(cents ?: 0)
                 continue
             }
+            val quantity = quantityRow(row.text)
             if (quantity != null) {
                 addQuantity(quantity, price)
                 continue
             }
-            val item = itemFrom(row)
-            if (item == null) {
-                if (nameOf(row.words).first.isNotEmpty()) entries += Entry.Unpriced
-                continue
+            val entry = soldOrUnpriced(row) ?: continue
+            if (entry is Entry.Sold) {
+                val gross = entry.item.gross
+                val repeatsSum = gross == runningCents || gross == runningCents - discountCents
+                if (repeatsSum && entries.count { it is Entry.Sold } >= 3) return index
+                runningCents += gross
             }
-            val sold = entries.count { it is Entry.Sold }
-            if (sold >= 3 && (item.gross == runningCents || item.gross == runningCents - discountCents)) return index
-            entries += Entry.Sold(item)
-            runningCents += item.gross
+            entries += entry
         }
         return rows.size
     }
 
     private fun addQuantity(quantity: QuantityRow, price: EndPrice?) {
+        val above = entries.lastOrNull()
         val cents = price?.cents
-        val aboveHasNoPrice = entries.lastOrNull() === Entry.Unpriced
-        if (cents != null && aboveHasNoPrice && lastName != null) {
-            entries.removeLast()
-            entries += Entry.Sold(Item(lastName!!.first, lastName!!.second, cents, isDoubtful(price)))
+        if (cents != null && above is Entry.Unpriced) {
+            entries.removeAt(entries.lastIndex)
+            entries += Entry.Sold(Item(above.name, above.code, cents, isDoubtful(price)))
         }
         entries += Entry.Quantity(quantity)
     }
 
-    private var lastName: Pair<String, String?>? = null
-
-    private fun itemFrom(row: PrintedRow): Item? {
+    private fun soldOrUnpriced(row: PrintedRow): Entry? {
         val counted = countedItem(row.text)
         val words = counted?.let { row.words.subList(it.nameStart, it.nameStart + it.nameWords) } ?: row.words
         val (name, code) = nameOf(words)
-        lastName = (name to code).takeIf { name.isNotEmpty() }
-        val price = row.price ?: return null
-        val cents = price.cents ?: return null
         if (name.isEmpty()) return null
-        val item = Item(name, code, cents, isDoubtful(price))
+        val cents = row.price?.cents ?: return Entry.Unpriced(name, code)
+        val item = Item(name, code, cents, isDoubtful(row.price))
         if (counted != null) {
             item.quantity = counted.count?.coerceAtLeast(1) ?: impliedCount(cents, counted.unitCents) ?: 1
             if (counted.count != null && counted.count * counted.unitCents != cents) item.doubtful = true
         }
-        return item
+        return Entry.Sold(item)
     }
 
     private fun impliedCount(cents: Long, unitCents: Long): Int? =
@@ -187,7 +186,7 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
 
     private fun settleQuantities() {
         val quantities = entries.indices.filter { entries[it] is Entry.Quantity }
-        fun above(i: Int): Entry? = entries.take(i).lastOrNull { it is Entry.Sold || it === Entry.Unpriced }
+        fun above(i: Int): Entry? = entries.take(i).lastOrNull { it is Entry.Sold || it is Entry.Unpriced }
         fun below(i: Int): Entry? = entries.getOrNull(i + 1)
         fun fits(i: Int, entry: Entry?) =
             entry is Entry.Sold && (entries[i] as Entry.Quantity).row.explains(entry.item.gross)
@@ -224,11 +223,11 @@ private class ReceiptReader(private val rows: List<PrintedRow>) {
         for (i in entries.indices) {
             val entry = entries[i]
             if (entry !is Entry.Off) continue
-            val above = entries.take(i).lastOrNull { it is Entry.Sold || it === Entry.Unpriced }
+            val above = entries.take(i).lastOrNull { it is Entry.Sold || it is Entry.Unpriced }
             val item = if (entry.code != null) itemWithCode(entry.code, i, above) else (above as? Entry.Sold)?.item
             if (item == null) continue
             val alreadyReduced = entry.savingsNote && (i downTo 1).asSequence().map { entries[it - 1] }
-                .takeWhile { it !is Entry.Sold && it !== Entry.Unpriced }.any { it === Entry.RegularPrice }
+                .takeWhile { it !is Entry.Sold && it !is Entry.Unpriced }.any { it === Entry.RegularPrice }
             when {
                 alreadyReduced -> Unit
                 entry.cents == null -> item.withheld = true

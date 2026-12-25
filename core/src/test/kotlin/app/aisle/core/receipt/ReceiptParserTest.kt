@@ -341,6 +341,19 @@ class ReceiptParserTest {
         assertEquals(listOf("Org Whole Omega-3", "Strawberries", "Mild Salsa"), lines(sketch).map { it.name })
     }
 
+    @Test
+    fun `payment rows are not items when the totals above them were not read`() {
+        val sketch = ReceiptSketch()
+            .item("ORG BELLAS", "6.99")
+            .item("AVOCADOS", "5.99")
+            .item("SUBTOTAL", "")
+            .item("Loyalty points earned", "12.00")
+            .item("Change", "0.00")
+        assertEquals(listOf(line("ORG BELLAS", 699), line("AVOCADOS", 599)), lines(sketch))
+        val noLabels = ReceiptSketch().item("ORG BELLAS", "6.99").item("AVOCADOS", "5.99").item("Change", "0.00")
+        assertEquals(listOf(line("ORG BELLAS", 699), line("AVOCADOS", 599)), lines(noLabels))
+    }
+
     // Never inventing a price
 
     @Test

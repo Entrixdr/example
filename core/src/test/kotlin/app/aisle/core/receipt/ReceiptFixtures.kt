@@ -11,8 +11,11 @@ import kotlin.math.roundToInt
 /** Recognizer output saved under core/src/test/resources/ocr/receipts. */
 fun receiptFixture(name: String): OcrFrame {
     val stream = checkNotNull(ReceiptSketch::class.java.getResourceAsStream("/ocr/receipts/$name.json")) { "no fixture $name" }
-    val root = stream.use { TinyJson(it.reader(Charsets.UTF_8).readText()).value() } as Map<*, *>
-    return OcrFrame(
+    return frameOf(stream.use { TinyJson(it.reader(Charsets.UTF_8).readText()).value() } as Map<*, *>)
+}
+
+fun frameOf(root: Map<*, *>): OcrFrame =
+    OcrFrame(
         width = int(root["width"]),
         height = int(root["height"]),
         lines = (root["lines"] as List<*>).map { line ->
@@ -24,7 +27,6 @@ fun receiptFixture(name: String): OcrFrame {
             )
         },
     )
-}
 
 private fun int(v: Any?): Int = (v as Double).toInt()
 

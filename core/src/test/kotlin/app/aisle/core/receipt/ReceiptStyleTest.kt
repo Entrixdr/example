@@ -180,4 +180,38 @@ class ReceiptStyleTest {
         )
         assertEquals(true, receipt.addsUp)
     }
+
+    @Test
+    fun `steeply tilted Costco receipt with stray flag letters keeps every price on its row`() {
+        for (slope in listOf(-0.06, -0.045, 0.045)) {
+            val sketch = ReceiptSketch(slope)
+            fun e(text: String, price: String, flag: String = "") =
+                sketch.row(0 to "E", (17 - text.substringBefore(' ').length) to text, 34 to price, 40 to flag)
+            e("121288 ORG BELLAS", "6.99")
+            e("1594072 A2YOGURT", "8.99")
+            e("251680 ORG RASPBERY", "8.49")
+            e("904984 ORG STRWBRRY", "11.99")
+            e("1481822 ALLEGRA 110", "38.49", "A")
+            e("1826117 RN PROBIOTIC", "34.99", "A")
+            sketch.row(2 to "0000372927 /1826117", 34 to "15.00-A")
+            e("1465518 SUJA GINGER", "12.99")
+            sketch.row(0 to "E", 2 to "0000372112 / 1465518", 35 to "4.00-")
+            sketch.row(0 to "E", 2 to "0600000000 CA REDEMP VA", 35 to "0.30")
+            e("13752 FIGS", "6.99")
+            sketch.row(9 to "SUBTOTAL", 33 to "111.22").row(9 to "TAX", 35 to "4.68").row(4 to "**** TOTAL", 33 to "115.90")
+            val receipt = checkNotNull(sketch.parse())
+            assertEquals(
+                "slope $slope",
+                Receipt(
+                    listOf(
+                        line("ORG BELLAS", 699), line("A2YOGURT", 899), line("ORG RASPBERY", 849), line("ORG STRWBRRY", 1199),
+                        line("ALLEGRA 110", 3849), line("RN PROBIOTIC", 1999), line("SUJA GINGER", 899),
+                        line("CA REDEMP VA", 30), line("FIGS", 699),
+                    ),
+                    11122, 468, 11590,
+                ),
+                receipt,
+            )
+        }
+    }
 }
