@@ -58,6 +58,7 @@ fun checkReceipt(receipt: Receipt, list: List<Expected>): ReceiptCheck {
         undercharged = certain.filter { it.differenceCents < 0 }.map(::difference),
         worthChecking = doubtful.map(::difference),
         pricesMatched = report.matches.count { m -> byId.getValue(m.entry.id).hasPrice && report.differences.none { it.entry.id == m.entry.id } },
+        foundWithoutPrice = report.matches.filter { !byId.getValue(it.entry.id).hasPrice }.map { Found(it.entry.name, it.line) },
         notOnReceipt = report.notOnReceipt.map { it.name },
         notTicked = forgotten,
         notOnList = unknown.minusEach(forgotten),

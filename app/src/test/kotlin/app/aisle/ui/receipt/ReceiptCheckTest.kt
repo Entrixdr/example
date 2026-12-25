@@ -67,6 +67,14 @@ class ReceiptCheckTest {
         assertEquals(4, check.lines.size)
     }
 
+    @Test fun `something found on the receipt is not lost for want of a price`() {
+        val check = checkReceipt(receipt(line("Brown Bread", 190), line("Bananas", 100)), listOf(item("Bread", null), item("Yogurt", 230)))
+        assertEquals(listOf(Found("Bread", line("Brown Bread", 190))), check.foundWithoutPrice)
+        assertEquals(0, check.pricesMatched)
+        assertEquals(listOf("Yogurt"), check.notOnReceipt)
+        assertEquals(listOf("Bananas"), check.notOnList.map { it.name })
+    }
+
     @Test fun `without anything to compare it says why`() {
         val bought = receipt(line("Whole Milk", 145), line("Bread", 120))
         assertEquals(Comparison.NOTHING_IN_TROLLEY, checkReceipt(bought, listOf(item("Milk", 145, inTrolley = false))).comparison)
