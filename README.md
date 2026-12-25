@@ -1,24 +1,91 @@
-# example
+# Aisle
 
-**Aisle** is an Android app for use while walking around a grocery store.
+An Android app for use while walking around a supermarket. It is made for the UK and Ireland first: prices with VAT,
+UK allergens, UK price tags and receipts, £ and €.
 
-- A shopping list that learns the order you walk each store
-- A running total, checked against your spending limit
-- Point the camera at a shelf to see which package is the best value
-- Scan a product to check it against your allergens, diet and words to avoid
-- Photograph the receipt to see if anything rang up above the shelf price
+## What it does
 
-Everything stays on your phone. The only thing that uses the internet is looking up a product
-in [Open Food Facts](https://world.openfoodfacts.org) (data under the ODbL).
+- **Shopping list in walking order.** Tick things off as you go. The app learns the order you walk each shop in, and
+  sorts the next list that way. It keeps a running total, says about how much you will pay at the till, and says so when
+  you go over your limit.
+- **Shelf scanner.** Point the camera at the price tags. The app ranks them by price per 100 g, 100 ml or item, and stars
+  the best value. Put a product in the trolley or on the list with its price filled in.
+- **Product check.** Scan a barcode to compare the product with your allergens, your diet and words you want to avoid. If the
+  product is not in the list, photograph the ingredients instead.
+- **Health and artificial ratings.** For each product: how healthy it is, how artificial it is, and why. Compare the
+  products from this trip by either one.
+- **Receipt check.** Photograph the receipt to see if anything rang up above the shelf price.
+- **Store map.** A picture of each shop that fills in as you scan shelves and tick things off. If you turn on step tracking, your
+  steps during a trip give the map its shape.
 
-**The diet check can miss things. The package label is always what counts.**
+## What the ratings are based on
+
+- **How healthy:** the Nutri-Score grade, A (best) to E (worst), from Open Food Facts, with the reasons: sugar, salt, saturated
+  fat, fibre and protein.
+- **How artificial:** the NOVA group from Open Food Facts (1 is not processed, 4 is highly processed) and the additives in
+  the ingredients. If the group is missing but the ingredients clearly show factory-made additions, the rating says it
+  is estimated.
+- With too little data the app says "Can't rate". It does not guess.
+- The two ratings are never mixed into one. "Artificial" is about how something is made, not a claim that it is harmful.
+
+## Offline and private
+
+About 95,000 UK and Irish products are built in, and text and barcodes are read on the phone. So the app works without signal.
+
+- **Goes over the internet:** the barcode of a product that is neither built in nor looked up before. It is sent to
+  [Open Food Facts](https://world.openfoodfacts.org), at most 15 times a minute. Nothing about you goes with it.
+- **Stays on the phone:** your list, prices, diet, trips, maps and steps. Pictures are read and then dropped, never saved
+  or sent. There are no accounts, no adverts and no usage reports. The app never asks for your location.
+
+## Limits
+
+- **The diet check can miss things. The label on the packet is always what counts.** The app never says that a product is safe.
+- Product data is written by volunteers. It has gaps and can be out of date. About a quarter of the built-in products
+  have no ingredients, and as many have no Nutri-Score.
+- Handwritten tags, glare and small print often do not read. You can always type the price.
+- The map is a sketch, not a floor plan. Its shape appears only when separate trips agree with each other. So far it has only been tested
+  with simulated walks.
+- There is no backup. If you uninstall the app, your data is gone.
 
 ## Build
 
-Needs JDK 21 and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.properties`).
+You need JDK 21 and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.properties`).
 
-    ./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+    ./gradlew :app:assembleDebug
     ./gradlew :core:test :app:testDebugUnitTest
 
-`core/` has all the decision logic in plain Kotlin. `app/` has storage, camera, network and screens.
-See the [design](docs/superpowers/specs/2026-12-25-aisle-shopping-app-design.md).
+`core/` holds all the decisions in plain Kotlin. `app/` holds storage, camera, network and screens.
+`tools/build_products.py` makes the built-in product list.
+The [design](docs/superpowers/specs/2026-12-25-aisle-shopping-app-design.md) says what each part should do and why.
+
+### A version to install
+
+Make a key once and keep it safe, with its password. Android only accepts an update that is signed with the same key. If you
+lose it, the app has to be uninstalled first, and its data goes with it.
+
+    keytool -genkeypair -keystore aisle.keystore -alias aisle -keyalg RSA -keysize 4096 -validity 10957 -dname CN=Aisle
+
+Say where the key is with environment variables, or with Gradle properties of the same names in
+`~/.gradle/gradle.properties`. Never put them in this repository.
+
+    export AISLE_KEYSTORE=/path/to/aisle.keystore
+    export AISLE_KEYSTORE_PASSWORD=...
+    export AISLE_KEY_ALIAS=aisle
+    export AISLE_KEY_PASSWORD=...
+    ./gradlew :app:assembleRelease -PaisleAbis=arm64-v8a
+
+The result is `app/build/outputs/apk/release/app-arm64-v8a-release.apk`. It fits phones sold since about 2017, with Android 8
+or later. Use `-PaisleAbis=arm64-v8a,x86_64` to also get one for the emulator, or leave it out for one large file that fits every
+phone. Without a key the build still works, but the result is unsigned and cannot be installed.
+
+For every new version, raise `versionCode` in `app/build.gradle.kts`. That is also what makes the phone unpack a new product list.
+
+## Credits and licences
+
+- **Product data:** contains information from [Open Food Facts](https://world.openfoodfacts.org), made available here under the
+  [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL). The built-in list,
+  `app/src/main/assets/products.bin`, was made from it and is under the same licence.
+- **Font:** Barlow Condensed, Copyright 2017 The Barlow Project Authors, under the
+  [SIL Open Font License](app/src/main/assets/licenses/BarlowCondensed-OFL.txt).
+- **Software:** AndroidX, Kotlin, OkHttp, Google ML Kit and others. The [full list](app/src/main/assets/licenses/Software.txt) is
+  also in the app, under Settings.

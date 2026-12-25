@@ -131,10 +131,16 @@ class SettingsContentTest {
     @Test
     fun `about gives the credits it must`() {
         showSettings(SettingsState())
-        compose.onNodeWithText("Product data from Open Food Facts, Open Database Licence").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Font licence").performScrollTo().performClick()
-        compose.waitUntil(5_000) {
-            compose.onAllNodes(hasText("SIL OPEN FONT LICENSE", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        compose.onNodeWithText("Open Food Facts, Open Database Licence", substring = true).performScrollTo().assertIsDisplayed()
+        val licences = mapOf(
+            "Product data" to "made available here under the Open Database License",
+            "Font licence" to "SIL OPEN FONT LICENSE",
+            "Software licences" to "APACHE LICENSE 2.0",
+        )
+        for ((row, words) in licences) {
+            compose.onNode(hasText(row) and hasClickAction()).performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodes(hasText(words, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            tap("Close")
         }
     }
 
