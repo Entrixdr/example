@@ -7,12 +7,12 @@ import app.aisle.core.PackSize
 import app.aisle.core.SizeUnit.G
 import app.aisle.core.SizeUnit.KG
 import app.aisle.core.UnitPrice
-import java.util.Random
-import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Random
+import kotlin.math.roundToInt
 
 class ShelfTrackerTest {
     private val granola = tag("Oat Crunchy Granola", 230, left = 100, size = PackSize(500.0, G))
