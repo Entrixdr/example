@@ -1,0 +1,182 @@
+{
+  "tag_47978_0": [
+    {"box": [125, 298, 531, 796], "price": 1799, "member": 1099, "name": "STRBKS COFFEE FRNCH RST GR", "size": "12 OZ", "unit": ["$1.50 per OZ", "91.6¢ per OZ"], "counted": true},
+    {"box": [600, 310, 948, 682], "price": 1799, "member": 1099, "name": "STRBKS COFFEE FRNCH RST WB", "size": "12 OZ", "unit": ["$1.50 per OZ", "91.6¢ per OZ"], "counted": true},
+    {"box": [976, 328, 1337, 632], "price": 899, "member": 849, "name": "O ORGNC COFFEE ITALIAN ROAST GROUND", "size": "10 OZ", "unit": ["89.9¢ per OZ", "84.9¢ per OZ"], "counted": true},
+    {"box": [1440, 340, 1600, 660], "price": 899, "member": 849, "name": "O ORGNC COFFEE DARK ROAST", "size": "10 OZ", "counted": false, "note": "cut off by the photo's edge"}
+  ],
+  "tag_47978_1": [
+    {"box": [190, 514, 613, 993], "price": 2299, "member": 1799, "name": "STRBKS COFFEE SUMATRA RST MED BAG GR", "size": "18 OZ", "unit": ["$1.28 per OZ", "100.0¢ per OZ"], "counted": true, "note": "box extended to include the member price"},
+    {"box": [855, 501, 1174, 676], "price": 1299, "name": "O ORGNC COFFEE FRENCH ROAST GROUND", "size": "16 OZ", "unit": ["81.2¢ per OZ"], "counted": true},
+    {"box": [1320, 505, 1600, 650], "price": 1299, "name": "O ORGNC COFFEE FRENCH ROAST DECAF GROUND", "size": "16 OZ", "unit": ["81.2¢ per OZ"], "counted": false, "note": "not in the Open Prices data"}
+  ],
+  "tag_65794_0": [
+    {"box": [0, 0, 170, 350], "price": 2299, "name": "MORTON & BASSETT ALL SAFFRON THREADS", "counted": false, "note": "cut off by the photo's edge"},
+    {"box": [165, 0, 415, 350], "price": 999, "name": "MORTON & BASSETT ALL NATURAL SAGE", "size": "0.4 OZ", "unit": ["$24.97 per OZ"], "counted": false, "note": "cut off by the photo's edge"},
+    {"box": [393, 5, 656, 281], "price": 999, "name": "MORTON & BASSETT ALL NATURAL SESAME SEED", "size": "2.4 OZ", "unit": ["$4.163 per OZ"], "counted": true},
+    {"box": [642, 1, 889, 355], "price": 1049, "name": "MORTON & BASSETT ORGANIC SESAME SEED", "size": "2.4 OZ", "unit": ["$4.371 per OZ"], "counted": true},
+    {"box": [876, 2, 1133, 380], "price": 999, "name": "MORTON AND BASSETT SPICES BLACK SESAME SEED", "size": "2.3 OZ", "unit": ["$4.343 per OZ"], "counted": true},
+    {"box": [1120, 0, 1412, 380], "price": 1049, "name": "MORTON & BASSETT SPICES TOASTED SESAME", "size": "2 OZ", "unit": ["$5.245 per OZ"], "counted": false, "note": "not in the Open Prices data"},
+    {"box": [1380, 0, 1600, 140], "price": 1199, "name": "TOASTED SESAME SEEDS", "size": "2 OZ", "unit": ["$5.995 per OZ"], "counted": false, "note": "price cut off by the photo's edge"},
+    {"box": [0, 520, 150, 880], "price": null, "name": "", "counted": false, "note": "price cut off by the photo's edge"},
+    {"box": [143, 523, 397, 903], "price": 689, "name": "MORTON & BASSETT GUAJILLO CHILE", "size": "1.4 OZ", "unit": ["$4.921 per OZ"], "counted": true},
+    {"box": [384, 527, 666, 920], "price": 629, "name": "MORTON & BASSETT NEW MEXICO CHILE", "size": "1.2 OZ", "unit": ["$5.242 per OZ"], "counted": true},
+    {"box": [654, 524, 947, 924], "price": 619, "name": "MORTON & BASSETT CHIMCHURRI", "size": "0.5 OZ", "unit": ["$12.38 per OZ"], "counted": true},
+    {"box": [918, 519, 1208, 643], "price": 719, "name": "", "size": "1.2 OZ", "unit": ["$5.992 per OZ"], "counted": true},
+    {"box": [1186, 525, 1486, 921], "price": 1049, "name": "MORTON & BASSETT SPICE GROUND CLOVES", "size": "1.1 OZ", "unit": ["$9.536 per OZ"], "counted": true},
+    {"box": [1470, 525, 1600, 921], "price": null, "name": "MORTON & BASSETT CLOVES", "size": "0.7 OZ", "counted": false, "note": "price cut off by the photo's edge"}
+  ],
+  "tag_65793_0": [
+    {"box": [0, 300, 190, 660], "price": 999, "name": "MORTON & BASSETT ALL NATURAL", "size": "0.3 OZ", "unit": ["$33.30 per OZ"], "counted": false, "note": "large price cut off by the photo's edge, the small one at the top is whole"},
+    {"box": [188, 305, 387, 596], "price": 999, "name": "MORTON & BASSETT ALL THYME", "size": "1 OZ", "counted": true},
+    {"box": [375, 299, 668, 695], "price": 999, "name": "MORTON & BASSETT ORGANIC THYME", "size": "0.6 OZ", "unit": ["$16.65 per OZ"], "counted": true},
+    {"box": [651, 296, 949, 696], "price": 1049, "name": "MORTON & BASSETT ALL NATURAL TURMERIC", "size": "2.4 OZ", "unit": ["$4.371 per OZ"], "counted": true},
+    {"box": [920, 293, 1194, 694], "price": 1149, "name": "MORTON & BASSETT ORGANIC TURMERIC", "size": "2.2 OZ", "unit": ["$5.223 per OZ"], "counted": true},
+    {"box": [1175, 302, 1489, 707], "price": 1899, "name": "MORTON & BASSETT ALL NATURAL VANILLA BEAN", "size": "0.1 OZ", "unit": ["$89.90 per OZ"], "counted": true, "note": "the printed size and unit price really do disagree"},
+    {"box": [41, 822, 327, 936], "price": 689, "name": "", "size": "0.7 OZ", "unit": ["$9.843 per OZ"], "counted": true},
+    {"box": [1159, 796, 1456, 968], "price": 619, "name": "", "size": "1.2 OZ", "unit": ["$5.158 per OZ"], "counted": true},
+    {"box": [316, 828, 592, 992], "price": 629, "name": "MORTON & BASSETT MADRAS CURRY", "size": "1.1 OZ", "counted": false, "note": "cut off by the photo's edge and the shelf"},
+    {"box": [592, 830, 872, 992], "price": 689, "name": "MORTON & BASSETT THAI RED CURRY", "size": "1.1 OZ", "counted": false, "note": "cut off by the photo's edge and the shelf"},
+    {"box": [872, 832, 1160, 992], "price": 719, "name": "MORTON & BASSETT THAI YELLOW CURRY", "size": "1.4 OZ", "counted": false, "note": "cut off by the photo's edge and the shelf"}
+  ],
+  "tag_51044_0": [
+    {"box": [35, 407, 383, 585], "price": 1129, "name": "Organic Jasmine Silver Tip Green Tea", "size": "12 CT", "unit": ["94¢ per CT"], "counted": true},
+    {"box": [417, 411, 763, 588], "price": 1129, "name": "Organic Dragon Well Green Tea", "size": "12 CT", "unit": ["94¢ per CT"], "counted": true},
+    {"box": [851, 415, 1192, 594], "price": 1129, "name": "Organic Spring Green Tea", "size": "12 CT", "unit": ["94¢ per CT"], "counted": true},
+    {"box": [1250, 420, 1582, 599], "price": 1129, "name": "Tieguanyin Oolong Tea 15 Count", "size": "0.8 OZ", "unit": ["$14.11 per OZ"], "counted": true}
+  ],
+  "tag_51044_1": [
+    {"box": [56, 392, 410, 690], "price": 1088, "member": 979, "regular": 1399, "name": "REPUBLIC OF TEA Organic Double Green Strawberry Tea", "size": "36 CT", "unit": ["30¢ per CT", "27¢ per CT"], "counted": true},
+    {"box": [428, 408, 789, 579], "price": 1249, "name": "The People's Green Tea Bag", "size": "50 CT", "unit": ["24.98¢ per CT"], "counted": true},
+    {"box": [849, 413, 1196, 579], "price": 1499, "name": "Decaf People's Green Tea", "size": "50 CT", "unit": ["30¢ per CT"], "counted": true},
+    {"box": [1219, 416, 1583, 595], "price": 1249, "name": "Ginger Peach Green", "size": "50 CT", "unit": ["24.98¢ per CT"], "counted": true}
+  ],
+  "tag_120489_0": [
+    {"box": [162, 353, 497, 588], "price": 749, "name": "SIMPLY ORGANIC CURRY PWDR ORG", "size": "3 OZ", "unit": ["$2.50 per OZ"], "counted": true},
+    {"box": [588, 351, 914, 580], "price": 839, "name": "SIMPLY ORGANIC SPICY CURRY POWDER ORG", "size": "2.8 OZ", "unit": ["$3.00 per OZ"], "counted": true},
+    {"box": [1008, 349, 1336, 577], "price": 749, "name": "SIMPLY ORGANIC DILL WEED C/S ORG", "size": "0.81 OZ", "unit": ["$9.25 per OZ"], "counted": true},
+    {"box": [1430, 365, 1503, 570], "price": null, "name": "", "counted": false, "note": "cut off by the photo's edge"}
+  ],
+  "tag_125749_0": [
+    {"box": [123, 679, 372, 816], "price": 249, "name": "CMPBL BROTH CHICKEN CONDENSED", "size": "10.5 OZ", "unit": ["23.8¢ per OZ"], "counted": true},
+    {"box": [368, 680, 636, 821], "price": 249, "name": "CMPBL COND SOUP CONSOMME", "size": "10.5 OZ", "unit": ["23.8¢ per OZ"], "counted": true},
+    {"box": [718, 684, 977, 826], "price": 199, "name": "S SEL COND SOUP CREAM OF CHICKEN", "size": "10.5 OZ", "unit": ["19.0¢ per OZ"], "counted": true},
+    {"box": [969, 695, 1227, 827], "price": 199, "name": "S SEL COND SOUP CREAM OF CHICKEN HEALTHY", "size": "10.5 OZ", "unit": ["19.0¢ per OZ"], "counted": true},
+    {"box": [1251, 691, 1545, 837], "price": 199, "name": "S SEL SOUP CREAM OF CHICKEN 98% FAT FREE", "size": "10.5 OZ", "unit": ["19.0¢ per OZ"], "counted": true}
+  ],
+  "tag_152539_0": [
+    {"box": [46, 418, 238, 572], "price": 1849, "name": "365 by Whole Foods Market Bergamot Essential Oil", "size": "1 FL OZ", "unit": ["$18.49 per FL OZ"], "counted": true},
+    {"box": [312, 422, 500, 570], "price": 489, "name": "365 by Whole Foods Market Cedarwood Essential Oil", "size": "1 FL OZ", "unit": ["$4.89 per FL OZ"], "counted": true},
+    {"box": [630, 416, 807, 568], "price": 649, "name": "365 by Whole Foods Market Eucalyptus Essential Oil", "size": "1 FL OZ", "unit": ["$6.49 per FL OZ"], "counted": true},
+    {"box": [798, 423, 967, 571], "price": 929, "name": "365 by Whole Foods Market Grapefruit Essential Oil", "size": "1 FL OZ", "unit": ["$9.29 per FL OZ"], "counted": true},
+    {"box": [965, 426, 1138, 571], "price": 1329, "name": "365 by Whole Foods Market Essential Oil Lavender", "size": "1 FL OZ", "unit": ["$13.29 per FL OZ"], "counted": true},
+    {"box": [1144, 422, 1320, 571], "price": 689, "name": "365 by Whole Foods Market Lemon Essential Oil", "size": "1 FL OZ", "unit": ["$6.89 per FL OZ"], "counted": true},
+    {"box": [1374, 429, 1544, 572], "price": 599, "name": "365 by Whole Foods Market Lemongrass Essential Oil", "size": "1 FL OZ", "unit": ["$5.99 per FL OZ"], "counted": true},
+    {"box": [1545, 425, 1600, 572], "price": null, "name": "365 by Whole Foods Market Oregano Oil", "size": "1 FL OZ", "unit": ["$16.49 per FL OZ"], "counted": false, "note": "price cut off by the photo's edge"}
+  ],
+  "tag_52523_0": [
+    {"box": [13, 546, 300, 915], "price": 499, "regular": 629, "name": "MRS. RENFRO'S MEDIUM HOT MANGO HABANERO SALSA", "size": "16 OZ", "unit": ["31.2¢ per OZ"], "counted": true},
+    {"box": [292, 543, 602, 917], "price": 499, "regular": 629, "name": "MRS. RENFRO'S MEDIUM PINEAPPLESALSA", "size": "16 OZ", "unit": ["31.2¢ per OZ"], "counted": true},
+    {"box": [576, 540, 908, 917], "price": 499, "regular": 629, "name": "MRS. RENFRO'S MILD PEACH SALSA", "size": "16 OZ", "unit": ["31.2¢ per OZ"], "counted": true},
+    {"box": [837, 542, 1194, 924], "price": 499, "regular": 629, "name": "MRS. RENFRO'S MEDIUM SALSA", "size": "16 OZ", "unit": ["31.2¢ per OZ"], "counted": true},
+    {"box": [1117, 540, 1498, 910], "price": 499, "regular": 629, "name": "MRS. RENFRO'S JALAPENO GREEN SALSA", "size": "16 OZ", "unit": ["31.2¢ per OZ"], "counted": true},
+    {"box": [1350, 536, 1569, 656], "price": 629, "name": "YA OAXACA CHILE PASILLA OAXAQUENO SALSA", "size": "12 OZ", "unit": ["52.4¢ per OZ"], "counted": true}
+  ],
+  "tag_52523_1": [
+    {"box": [0, 560, 75, 720], "price": null, "regular": 479, "name": "", "counted": false, "note": "sale price cut off by the photo's edge"},
+    {"box": [90, 556, 435, 972], "price": 399, "regular": 479, "name": "NEWMAN'S OWN BLACK BEAN & CORNSALSA", "size": "16 OZ", "unit": ["24.9¢ per OZ"], "counted": true},
+    {"box": [365, 552, 701, 926], "price": 399, "regular": 479, "name": "NEWMAN'S OWN MEDIUM SALSA", "size": "16 OZ", "unit": ["24.9¢ per OZ"], "counted": true},
+    {"box": [630, 550, 943, 950], "price": 399, "regular": 479, "name": "NEWMAN'S OWN MANGO SALSA", "size": "16 OZ", "unit": ["24.9¢ per OZ"], "counted": true},
+    {"box": [940, 549, 1183, 833], "price": 579, "name": "TEXAS TEXAS RESTAURANT STYLE MEDIUM SALSA", "size": "16 OZ", "unit": ["36.2¢ per OZ"], "counted": true},
+    {"box": [1228, 545, 1459, 832], "price": 579, "name": "TEXAS TEXAS ROASTED RESTAURANTSTYLE MEDIUM SALSA", "size": "16 OZ", "unit": ["36.2¢ per OZ"], "counted": true},
+    {"box": [1535, 560, 1600, 830], "price": null, "name": "TEXAS TEXAS", "counted": false, "note": "price cut off by the photo's edge"}
+  ],
+  "tag_120492_0": [
+    {"box": [158, 355, 515, 635], "price": 599, "name": "FRONTIER HERB PUMPKIN PIE SPICE", "size": "1.72 OZ", "unit": ["$3.49 per OZ"], "counted": true},
+    {"box": [626, 356, 974, 636], "price": 1349, "name": "FRONTIER HERB SAFFRON 1/2 GRAM", "size": "0.5 GM", "unit": ["$26.98 per GM"], "counted": true},
+    {"box": [1116, 360, 1464, 633], "price": 599, "name": "FRONTIER HERB BERBERE ORG", "size": "2.3 OZ", "unit": ["$2.61 per OZ"], "counted": true},
+    {"box": [1510, 375, 1600, 620], "price": null, "name": "FRONTIER CAJUN S", "counted": false, "note": "cut off by the photo's edge"}
+  ],
+  "tag_150553_0": [
+    {"box": [87, 364, 416, 620], "price": 358, "name": "DASH LEMN PPPR 'C'", "unit": ["$1.43 per OZ"], "counted": true},
+    {"box": [495, 369, 818, 618], "price": 358, "name": "DASH CHKGRLL \"C\"", "unit": ["$1.49 per OZ"], "counted": true},
+    {"box": [837, 368, 1158, 611], "price": 626, "name": "DANO PREM-O 'C'", "unit": ["$1.84 per OZ"], "counted": true},
+    {"box": [1235, 366, 1583, 626], "price": 626, "name": "DANO ORIGINAL 'C'", "unit": ["$1.79 per OZ"], "counted": true}
+  ],
+  "tag_150553_1": [
+    {"box": [372, 765, 621, 982], "price": 637, "name": "LWY GARLIC PWDR 'B'", "unit": ["$2.20 per OZ"], "counted": true},
+    {"box": [626, 771, 974, 979], "price": 878, "name": "LWYCAS GRLC PWDR 'H'", "unit": ["$1.03 per OZ"], "counted": true},
+    {"box": [987, 771, 1227, 984], "price": 408, "name": "LWY LO GRLC SALT 'F'", "unit": ["72.6¢ per OZ"], "counted": true},
+    {"box": [1287, 774, 1532, 987], "price": 322, "name": "LWY GAR SALT 'Y'", "unit": ["53.7¢ per OZ"], "counted": true}
+  ],
+  "tag_128053_0": [
+    {"box": [0, 300, 58, 445], "price": null, "name": "", "counted": false, "note": "cut off by the photo's edge"},
+    {"box": [240, 281, 500, 446], "price": 649, "name": "SPICE ISLANDS POPPY SEED", "size": "2.6 OZ", "unit": ["2.50 PER OZ"], "counted": true},
+    {"box": [498, 264, 758, 428], "price": 759, "name": "SPICE ISLAND PAPRIKA", "size": "2.1 OZ", "unit": ["3.61 PER OZ"], "counted": true},
+    {"box": [851, 255, 1114, 415], "price": 765, "name": "SPICE ISLAND ROSEMARY", "size": ".85 OZ", "unit": ["9.00 PER OZ"], "counted": true},
+    {"box": [1142, 237, 1489, 413], "price": 1399, "name": "SPICE ISLAND VANILLA BEAN", "size": ".12 OZ", "unit": ["116.58 PER OZ"], "counted": true}
+  ],
+  "tag_2084_0": [
+    {"box": [238, 155, 370, 221], "price": 244, "name": "", "counted": true},
+    {"box": [477, 151, 607, 219], "price": 129, "name": "MARGARINE O3 SHP BIO", "counted": true}
+  ],
+  "tag_12376_0": [
+    {"box": [0, 279, 254, 446], "price": 430, "name": "Benecol Raspberry No Added Sugar 6x67.5g", "size": "6x67.5g", "unit": ["£1.06 per 100 G"], "counted": false, "note": "cut off by the photo's edge"},
+    {"box": [726, 259, 1044, 415], "price": 375, "name": "Yakult Original 8 X 65ml", "size": "8 X 65ml", "unit": ["72.1p per 100 ml"], "counted": true}
+  ],
+  "tag_12710_0": [
+    {"box": [153, 235, 275, 340], "price": 230, "name": "", "counted": true, "note": "name hidden behind the door frame"},
+    {"box": [270, 230, 469, 340], "price": 230, "name": "Alpro Big Pot Vanilla Yog Alt 500G", "size": "500G", "unit": ["46p per 100g"], "counted": true},
+    {"box": [517, 223, 705, 329], "price": 265, "member": 175, "name": "Alpro No Bits Strawberry Yog", "size": "4 x 125g", "counted": true, "note": "box extended to include the member price; size too small to read"},
+    {"box": [780, 222, 919, 320], "price": 225, "name": "C/Nut Collab Yog With Granola Clusters 135G", "size": "135G", "unit": ["£1.67 per 100g"], "counted": false, "note": "not in the Open Prices data"}
+  ],
+  "tag_uk12344_0": [
+    {"box": [279, 209, 494, 301], "price": 125, "name": "Sainsbury's Sweetened Soya Drink 1L", "size": "1L", "unit": ["£1.25 per litre"], "counted": true},
+    {"box": [530, 201, 720, 290], "price": 125, "name": "Sainsbury's Sweetened Soya Drink 1L", "size": "1L", "unit": ["£1.25 per litre"], "counted": true}
+  ],
+  "tag_uk12344_1": [
+    {"box": [17, 213, 245, 313], "price": 225, "name": "Plenish Organic Oat Dairy Free Drink 1L", "size": "1L", "unit": ["£2.25 per litre"], "counted": true},
+    {"box": [282, 209, 498, 306], "price": 225, "name": "Plenish Almond Milk Alternative 1L", "size": "1L", "unit": ["£2.25 per litre"], "counted": true}
+  ],
+  "tag_uk12376_0": [
+    {"box": [413, 299, 731, 456], "price": 375, "name": "Yakult Original 8 X 65ml", "size": "8 X 65ml", "unit": ["72.1p per 100 ml"], "counted": true},
+    {"box": [764, 285, 1075, 445], "price": 375, "name": "Yakult Light 8 X 65ml", "size": "8 X 65ml", "unit": ["72.1p per 100 ml"], "counted": true}
+  ],
+  "tag_uk12376_1": [
+    {"box": [421, 303, 745, 467], "price": 210, "name": "Alpro Coconut Yogurt 500g", "size": "500g", "unit": ["42p per 100 G"], "counted": true},
+    {"box": [970, 305, 1145, 432], "price": 200, "name": "Alpro Fruit Variety 4x125g", "size": "4x125g", "unit": ["40p per 100 G"], "counted": false, "note": "not in the Open Prices data"}
+  ],
+  "tag_uk12379_0": [
+    {"box": [586, 328, 1014, 728], "price": 350, "name": "Purple Yellow Cauliflower", "counted": true, "note": "handwritten"},
+    {"box": [770, 130, 940, 310], "price": 200, "name": "Hispi", "counted": false, "note": "handwritten, not in the Open Prices data"},
+    {"box": [80, 0, 370, 195], "price": 650, "name": "Purple Sprouting Brocoli", "counted": false, "note": "handwritten, price per kg"}
+  ],
+  "tag_uk12708_0": [
+    {"box": [291, 211, 516, 322], "price": 430, "name": "Weetabix Crispy Minis Choc Chip Cereal 500G", "size": "500G", "counted": true},
+    {"box": [0, 265, 130, 360], "price": null, "member": 250, "name": "", "counted": false, "note": "cut off by the photo's edge, only the member price shows"}
+  ],
+  "tag_uk12710_0": [
+    {"box": [143, 187, 265, 292], "price": 230, "name": "", "counted": true, "note": "name hidden behind the door frame"},
+    {"box": [260, 182, 460, 292], "price": 230, "name": "Alpro Big Pot Vanilla Yog Alt 500G", "size": "500G", "unit": ["46p per 100g"], "counted": true},
+    {"box": [507, 176, 700, 281], "price": 265, "member": 175, "name": "Alpro No Bits Strawberry Yog", "size": "4 x 125g", "counted": true, "note": "box extended to include the member price; size too small to read"}
+  ],
+  "tag_uk12710_1": [
+    {"box": [304, 190, 511, 303], "price": 140, "name": "Alpro Grk/Style S/Berry R/Berry Yog Alt 150G", "size": "150G", "unit": ["93.3p per 100g"], "counted": true},
+    {"box": [97, 215, 270, 320], "price": 340, "member": 220, "name": "Coconut Collab Little Choc Pots Dairy Free", "counted": false, "note": "not in the Open Prices data"},
+    {"box": [540, 55, 710, 165], "price": null, "name": "", "counted": false, "note": "price cut off by the door frame"}
+  ],
+  "tag_uk12712_0": [
+    {"box": [410, 265, 686, 389], "price": 469, "multi": [3, 1000], "name": "Tonys Milk Choc Pieces", "counted": true},
+    {"box": [811, 133, 991, 267], "price": null, "multi": [2, 700], "name": "", "counted": false, "note": "cut off by the photo's edge"}
+  ],
+  "tag_uk12715_0": [
+    {"box": [347, 257, 614, 378], "price": 1129, "name": "KitKat", "counted": false, "note": "cents too blurred to read"}
+  ],
+  "tag_uk7502_0": [
+    {"box": [295, 210, 521, 328], "price": 89, "regular": 99, "name": "Grandessa Fruit Jam Strawberry Seedless Raspberry", "size": "454g", "unit": ["19.6p per 100g"], "counted": true}
+  ],
+  "tag_uk7502_1": [
+    {"box": [300, 213, 531, 335], "price": 39, "name": "Everyday Essentials Strawberry Jam", "size": "454g", "unit": ["8.6p per 100g"], "counted": true}
+  ],
+  "tag_uk63756_0": []
+}
