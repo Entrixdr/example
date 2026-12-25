@@ -91,8 +91,9 @@ class AisleNow(
      */
     suspend fun choose(aisleId: Long?) = oneAtATime.withLock {
         val store = storeId()
+        val here = stayAt(clock())
         val open = doubt.value
-        if (open != null && aisleId != null && (aisleId == open.elsewhere || aisleId == stay.value?.aisleId)) {
+        if (here != null && open != null && aisleId != null && (aisleId == open.elsewhere || aisleId == here.aisleId)) {
             storeMap.moveToAisle(null, aisleId, open.sinceMillis)
         }
         begin(if (aisleId == null || store == null) null else AisleStay(store, aisleId, clock()))
@@ -115,7 +116,7 @@ class AisleNow(
 
     /** "Yes, I am there now": the products that showed it were there already. */
     suspend fun movedOn() = oneAtATime.withLock {
-        val from = stay.value ?: return@withLock
+        val from = stayAt(clock()) ?: return@withLock
         val open = doubt.value ?: return@withLock
         storeMap.moveToAisle(null, open.elsewhere, open.sinceMillis)
         begin(AisleStay(from.storeId, open.elsewhere, clock()))
@@ -123,7 +124,7 @@ class AisleNow(
 
     /** "No, I am still here": that aisle is not asked about again until another one is chosen. */
     suspend fun stillHere() = oneAtATime.withLock {
-        val here = stay.value ?: return@withLock
+        val here = stayAt(clock()) ?: return@withLock
         val open = doubt.value ?: return@withLock
         storeMap.moveToAisle(null, here.aisleId, open.sinceMillis)
         hunch = (hunch ?: AisleHunch(here.aisleId)).also { it.ruleOut(open.elsewhere) }
@@ -132,7 +133,7 @@ class AisleNow(
 
     private suspend fun <T> noting(products: List<SeenProduct>, write: suspend (aisleId: Long?) -> T): T = oneAtATime.withLock {
         val now = clock()
-        val here = stay.value?.takeIf { stay -> storeId()?.let { !stay.isOver(it, now, zone()) } ?: false }
+        val here = stayAt(now)
         val keys = products.map { keyOf(it.name) }.filter { it.isNotEmpty() }
         if (here == null || keys.isEmpty()) return@withLock write(here?.aisleId)
         val open = openDoubt(here) ?: newDoubt(here, keys, now)
@@ -158,6 +159,9 @@ class AisleNow(
         storeMap.moveToAisle(here.aisleId, null, hunch.sinceMillis)
         return AisleDoubt(elsewhere, hunch.sinceMillis)
     }
+
+    /** Null once it is over. What was read since then without an aisle was read somewhere else, so no answer moves it. */
+    private suspend fun stayAt(now: Long): AisleStay? = stay.value?.takeIf { stay -> storeId()?.let { !stay.isOver(it, now, zone()) } ?: false }
 
     private suspend fun storeId(): Long? = shopping.activeTrip.first()?.store?.id
 

@@ -179,6 +179,15 @@ class ShelfSightingsTest {
         assertEquals(mapOf(1L to listOf("Jam", "Honey"), 2L to listOf("Tea", "Coffee")), map.byView)
     }
 
+    @Test fun `what is still to be written when the user goes to another aisle stays out of it`() = runBlocking {
+        lateinit var leaving: ShelfSightings
+        leaving = ShelfSightings({ products, view -> map.sawOnShelf(products, view).also { leaving.leaveAisle(400) } })
+        leaving.saw(products("Jam", "Honey"), 0)
+        leaving.saw(products("Bleach", "Soap"), 400, isWhole = true)
+        leaving.write(400, isLast = true)
+        assertEquals(mapOf(1L to listOf("Jam", "Honey")), map.byView)
+    }
+
     @Test fun `what stood in the aisle before can stand in the next one too`() = runBlocking {
         look(0, 3000, "Jam", "Honey")
         sightings.leaveAisle(3000)
