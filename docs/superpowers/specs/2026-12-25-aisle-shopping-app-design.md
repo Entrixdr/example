@@ -10,7 +10,9 @@ register.
 What the user asked for, in their words: "One that helps while walking around the store",
 "something more advanced than that" (than a list with walking order and a running total),
 "Implement the app and do 1 and 2" (1 = it sees the shelf, 2 = it knows what suits you), and "have it
-where it will rank how healthy something is and how artificial the product is as well". Later: "visualise the store over time as I scan shelves".
+where it will rank how healthy something is and how artificial the product is as well". Later: "visualise the store over time as I scan shelves",
+and that the map should tell where every product is. So it serves two people: the
+shopper with a list, and someone who is asked "where do I find the cornflour?" and has to answer while the customer waits.
 Everything else below is a builder's call and can be changed.
 
 ## Where it is used
@@ -62,6 +64,7 @@ kept because they work, but when the two pull apart the UK wins.
 6. **Health and artificial ratings**: for every product, how healthy and how artificial it is, why,
    and a ranked list to compare products by either one.
 7. **Store map**: a picture of each shop that fills in as shelves are scanned and items ticked off.
+   **Find a product**: type a word, see which aisle it is in and what it stands next to.
 8. **Label fallback**: when a product is not in the database, read the ingredients list off
    the package with the camera.
 
@@ -83,6 +86,8 @@ release, tax calculation.
 - **A good health rating hiding an allergen.** The diet result always comes first, and a
   product that conflicts with the user's diet ranks below every product that doesn't.
 - **Slowing the user down.** Ticking an item takes one tap plus an optional price.
+- **Sending a customer to the wrong aisle.** Where something was seen and where it is only likely to be never look alike, and
+  every answer says when it was last seen.
 
 ## Constraints
 
@@ -266,6 +271,39 @@ Two views of the same map:
 - Shelf readings are noisy: "Avonmre Custard" and "Avonmore Custard" are one product. Only readings the shelf reader settled on
   feed the map.
 - Shelf sightings also improve the walking order for things never bought before.
+
+### Finding a product
+
+For a question from a customer: one hand, a few seconds, no signal, no list needed.
+
+- **Where:** a search field at the top of the Map tab, in both views, and a "Find a product" shortcut on the app's icon.
+- **Answers while typing**, from the second letter. Each says the product, the aisle, what it stands next to and when it was last seen:
+  "Cornflour 250g. Aisle 3, next to Plain flour and Baking powder. Seen today". Tapping one lights up its section on the map.
+- **What matches:** any word of the name in any order, the start of a word, plurals, a slip of a letter, and everyday words for a kind
+  of thing ("ketchup", "loo roll"). Best match first; the newest sighting breaks ties.
+- **Seen in two places** (its shelf and a promotion at the end of an aisle): both are listed, the newest first.
+- **Old answers say so:** "not seen since 3 November, so it may have moved". Every product ever seen in the shop can be found,
+  however long ago; only the drawing leaves old trips out.
+- **Never seen:** "Not on the map yet", and under it, plainly marked as a guess, the aisle where things like it are. Never a
+  guess that reads like a sighting. With nothing to go by it says so, and offers to add it.
+- **Aisles** are the shop's own names for its places ("Aisle 4", "Aisle 4 left", "Freezers", "Butcher"), typed once and then picked.
+  The app suggests the next number. Sections of the map show their aisle. Things in different aisles are never one section.
+  They can be renamed and removed; removing one leaves its products on the map without an aisle.
+- **Adding shelves**, from the Map tab and from the empty map, is a walk with the camera and no list: say which aisle you are in,
+  then point at the shelves. What gets added is listed as it happens, newest first, with a way to take each back or put its name right.
+  - It takes names from settled shelf labels and from barcodes, on labels or on packs, that are in the built-in or stored
+    products. A barcode it does not know is shown as such, with "Look it up" (one request, on a tap) and "Type its name". Anything
+    else can be typed: small shops have labels no camera reads.
+  - The aisle stays until it is changed, and is always in view. It is asked for again after 20 minutes without a
+    scan, on another day and in another shop. When several products in a row are known from another aisle, the app asks whether the user
+    has moved on: it does not decide for them.
+  - The Shelf tab shows the same aisle, and leaves it out when none was given. Checking a product does not use it: the packet
+    may come from anywhere.
+- **Corrections:** "Not here any more" on a product takes it out of that aisle, with Undo.
+- **Rounds without a list:** the map learns from separate rounds, and someone who never finishes a trip would only ever have one. A
+  gap of more than three hours starts a new round for the map.
+- What was mapped is never lost by changing shop, finishing a trip or clearing the list. Only deleting the shop or taking a
+  product out removes it.
 
 ## Risks
 
