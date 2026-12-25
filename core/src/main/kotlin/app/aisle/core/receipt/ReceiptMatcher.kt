@@ -1,0 +1,111 @@
+package app.aisle.core.receipt
+
+import app.aisle.core.CartMath
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToLong
+
+object ReceiptMatcher {
+    /** A rival this close in name score makes a match uncertain. */
+    private const val CLOSE = 0.15
+    private const val PRICE_SUPPORT = 0.08
+
+    /**
+     * Pairs cart entries with receipt lines by name; price only breaks ties. When an entry's quantity is spread over
+     * several single lines, its match holds one line with their summed quantity and total.
+     *
+     * [PriceDifference.certain] is stricter than [ReceiptMatch.certain]: it also needs the quantities to agree and
+     * nothing to hint at a misread price or a different product.
+     */
+    fun match(cart: List<CartEntry>, receipt: Receipt): ReceiptReport {
+        val lines = receipt.lines
+        val evidence = cart.map { entry -> lines.map { nameEvidence(entry.name, it.name) } }
+        val worth = cart.mapIndexed { i, entry -> lines.mapIndexed { j, line -> worth(evidence[i][j], entry, line) } }
+        val lineOf = bestAssignment(worth)
+
+        val taken = lineOf.filterNotNull().toMutableSet()
+        val matches = mutableListOf<ReceiptMatch>()
+        val differences = mutableListOf<PriceDifference>()
+        for ((i, entry) in cart.withIndex()) {
+            val j = lineOf[i] ?: continue
+            val shares = listOf(j) + repeatsOf(j, entry.quantity, lines, taken)
+            taken += shares
+            val line = if (shares.size == 1) lines[j] else lines[j].copy(
+                quantity = shares.sumOf { lines[it].quantity },
+                totalCents = shares.sumOf { lines[it].totalCents },
+            )
+            val certain = evidence[i][j].strong && !hasRival(i, j, evidence, lines, shares)
+            matches += ReceiptMatch(entry, line, certain)
+            differenceOf(entry, line, receipt.addsUp)?.let { (expected, plausible) ->
+                differences += PriceDifference(entry, line, expected, line.totalCents - expected, certain && plausible)
+            }
+        }
+        return ReceiptReport(
+            matches = matches,
+            differences = differences.sortedByDescending { it.differenceCents },
+            notOnReceipt = cart.filterIndexed { i, _ -> lineOf[i] == null },
+            notInCart = lines.filterIndexed { j, _ -> j !in taken },
+        )
+    }
+
+    /** Cubed so that one clear pair outweighs two mediocre ones. */
+    private fun worth(evidence: NameEvidence, entry: CartEntry, line: ReceiptLine): Double {
+        if (evidence.score < NameEvidence.PLAUSIBLE) return 0.0
+        val ratio = priceRatio(entry, line)
+        if (ratio != null && !evidence.strong && evidence.score < 0.7 && ratio !in 0.4..2.5) return 0.0
+        val support = if (ratio == null) 0.0 else (1 - abs(ln(ratio)) / ln(2.0)).coerceAtLeast(0.0) * PRICE_SUPPORT
+        return evidence.score.pow(3) + support
+    }
+
+    /** Charged over expected for the closer of the two readings: whole line or single unit. */
+    private fun priceRatio(entry: CartEntry, line: ReceiptLine): Double? {
+        val expected = CartMath.lineCents(entry.quantity, entry.priceCents, entry.multiBuy)
+        val single = CartMath.lineCents(1, entry.priceCents, entry.multiBuy)
+        return listOfNotNull(
+            expected?.takeIf { it > 0 }?.let { line.totalCents.toDouble() / it },
+            single?.takeIf { it > 0 }?.let { line.totalCents.toDouble() / line.quantity / it },
+        ).filter { it > 0 }.minByOrNull { abs(ln(it)) }
+    }
+
+    /** Free lines that are the same product again, as many as the cart entry still needs. */
+    private fun repeatsOf(j: Int, wanted: Int, lines: List<ReceiptLine>, taken: Set<Int>): List<Int> {
+        val unit = lines[j].totalCents / lines[j].quantity
+        var missing = wanted - lines[j].quantity
+        return lines.indices
+            .filter { it != j && it !in taken && weightIn(lines[it].name) == null && sameName(lines[it].name, lines[j].name) }
+            .sortedBy { abs(lines[it].totalCents / lines[it].quantity - unit) }
+            .filter { k -> (lines[k].quantity <= missing).also { fits -> if (fits) missing -= lines[k].quantity } }
+    }
+
+    private fun hasRival(
+        i: Int, j: Int, evidence: List<List<NameEvidence>>, lines: List<ReceiptLine>, shares: List<Int>,
+    ): Boolean {
+        val close = evidence[i][j].score - CLOSE
+        val otherLine = lines.indices.any { k ->
+            val interchangeable = lines[k].totalCents == lines[j].totalCents && lines[k].quantity == lines[j].quantity &&
+                sameName(lines[k].name, lines[j].name)
+            k !in shares && !interchangeable && evidence[i][k].score >= maxOf(close, NameEvidence.PLAUSIBLE)
+        }
+        val otherEntry = evidence.indices.any { it != i && evidence[it][j].score >= maxOf(close, NameEvidence.PLAUSIBLE) }
+        return otherLine || otherEntry
+    }
+
+    /** Expected cost and whether a difference from it can be taken at face value. Null when there is none. */
+    private fun differenceOf(entry: CartEntry, line: ReceiptLine, addsUp: Boolean?): Pair<Long, Boolean>? {
+        val expected = CartMath.lineCents(entry.quantity, entry.priceCents, entry.multiBuy) ?: return null
+        val charged = line.totalCents
+        if (charged == expected) return null
+        val weight = weightIn(line.name)
+        if (weight != null && entry.priceCents != null) {
+            val byWeight = (weight.substringBefore(' ').replace(',', '.').toDouble() * entry.priceCents).roundToLong()
+            if (abs(byWeight - charged) <= 1) return null
+        }
+        val plausible = weight == null &&
+            line.quantity == entry.quantity &&
+            expected > 0 && charged.toDouble() / expected in 0.5..1.99 &&
+            addsUp != false &&
+            (addsUp == true || !looksAlike(charged, expected))
+        return expected to plausible
+    }
+}

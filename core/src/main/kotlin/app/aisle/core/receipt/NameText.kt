@@ -1,8 +1,8 @@
 package app.aisle.core.receipt
 
 private const val SAME_NAME = 0.75
-private val WEIGHT = Regex("\\s\\d+[.,]\\d+ (lb|kg|oz)$")
-private val LETTER_FOR_DIGIT = mapOf('0' to 'o', '1' to 'l', '5' to 's', '8' to 'b')
+internal val WEIGHT = Regex("\\s\\d+[.,]\\d+ (lb|kg|oz)$")
+internal val LETTER_FOR_DIGIT = mapOf('0' to 'o', '1' to 'l', '5' to 's', '8' to 'b')
 
 /** The weight the parser keeps at the end of a weighed item's name. */
 internal fun weightIn(name: String): String? = WEIGHT.find(name)?.value?.trim()
