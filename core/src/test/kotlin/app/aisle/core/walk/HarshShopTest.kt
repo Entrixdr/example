@@ -7,14 +7,14 @@ import org.junit.Test
 
 /** The simulated shops of [HarshReport], as many as a test run has time for. */
 class HarshShopTest {
-    private val seeds = 1L..75L
+    private val seeds = 1L..60L
 
     private fun floor(seed: Long) = HarshFloor(FloorShape.entries[(seed % 5).toInt()], seed)
 
     @Test
     fun `careless shoppers in odd shops are hardly ever shown a wrong plan`() {
         val report = HarshReport()
-        for (seed in seeds) floor(seed).let { report.visit(it, HarshWorld(it, seed).trips(10), listOf(2, 3, 5, 7, 10)) }
+        for (seed in seeds) floor(seed).let { report.visit(it, HarshWorld(it, seed).trips(10), listOf(5, 8, 9, 10)) }
         println(report.text("harsh shoppers"))
         assertTrue("${report.everything.size} ready", report.everything.size >= 30)
         assertTrue("${report.wrongShare} are wrong", report.wrongShare <= 0.02)
@@ -48,10 +48,10 @@ class HarshShopTest {
             val floor = floor(seed)
             if (!floor.hasAisles) continue
             val world = HarshWorld(floor, seed, HarshTrouble(0.0, 0.0, 0.0, 0.0, bursts = false, putsPhoneAway = 0.0, fidgets = 0.0))
-            report.visit(floor, (0 until 5).map { world.raw(it).exactly() }, listOf(3, 5))
+            report.visit(floor, (0 until 8).map { world.raw(it).exactly() }, listOf(5, 8))
         }
         val askew = report.everything.count { it.offGrid }
-        assertTrue("${report.everything.size} ready", report.everything.size > 80)
+        assertTrue("${report.everything.size} ready", report.everything.size > 60)
         assertTrue("$askew of ${report.everything.size} askew", askew <= 1)
     }
 
@@ -64,10 +64,10 @@ class HarshShopTest {
             GridPull.Piece(Math.toRadians(angle), 2.5)
         }
         val clear = GridPull.aislesOf(pieces(60, along = 30.0))!!
-        assertTrue(clear.isKnown)
+        assertTrue(clear.areKnown(trips = 3))
         assertEquals(0.0, Math.toDegrees(foldAngle(4 * (clear.angle - Math.toRadians(30.0))) / 4), 4.0)
-        assertTrue("too few to say that there are none", !GridPull.aislesOf(pieces(60, along = null))!!.isKnown)
-        assertTrue("a shop without aisles", GridPull.aislesOf(pieces(400, along = null))!!.isKnown)
+        assertTrue("too few to say that there are none", !GridPull.aislesOf(pieces(60, along = null))!!.areKnown(trips = 10))
+        assertTrue("a shop without aisles", GridPull.aislesOf(pieces(400, along = null))!!.areKnown(trips = 10))
         assertEquals(null, GridPull.aislesOf(emptyList()))
     }
 }

@@ -421,8 +421,8 @@ internal class WalkingDirection {
         const val CALM = 12 * PI / 180
         const val AT_REST = 5 * PI / 180
 
-        /** Radians of pitch. People read a phone at up to about 70 degrees. Steeper, it may as well stand in a pocket. */
-        const val FRONT_UNTIL = 1.35
+        /** Radians of pitch. Up to about 70 degrees people hold it to read. Steeper, it may as well stand in a pocket. */
+        const val FRONT_UNTIL = 1.2
         const val REST_MILLIS = 300L
         const val SETTLE_MILLIS = 500L
         const val SETTLE_AT_MOST_MILLIS = 2_000L

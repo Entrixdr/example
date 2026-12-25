@@ -108,8 +108,10 @@ class FloorPlannerTest {
             "e" to Place(15.0, 1.0), "f" to Place(9.0, 11.0), "g" to Place(17.0, 10.0),
         )
         val routes = listOf("abcdefg", "acbedgf", "abdcfge").map { r -> r.map { it.toString() } }
-        val trips = routes.mapIndexed { i, r -> walk(r, turn = 50.0 * i, startedAt = i * day, places = stalls, diagonal = true) }
+        val trips = List(24) { i -> walk(routes[i % 3], turn = 50.0 * i, startedAt = i * day, places = stalls, diagonal = true) }
         assertLikeTheShop(ready(trips), 0.6, stalls)
+        // After three trips there may still be aisles that nobody happened to walk along.
+        assertTrue(FloorPlanner.plan(trips.take(3)) is FloorPlan.NotYet)
     }
 
     @Test fun `the section they usually start at is at the bottom and nothing is below zero`() {

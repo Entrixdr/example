@@ -82,9 +82,11 @@ internal object GridPull {
 
     /** The direction modulo a quarter turn that most pieces run along, and how much that says. */
     class Aisles(val angle: Double, private val clearness: Double, private val metres: Double) {
-        /** Also when they go every way after so many metres: then the shop has none, and any direction will do. */
-        val isKnown get() = clearness > CROWDED || metres > ENOUGH_METRES
-        override fun toString() = "z=%.2f metres=%.0f".format(clearness, metres)
+        /**
+         * Whether that many [trips] show them. Also when they go every way after so many metres: then the shop has none, and
+         * any direction will do.
+         */
+        fun areKnown(trips: Int) = clearness > (if (trips < SEVERAL_TRIPS) CROWDED_AT_FIRST else CROWDED) || metres > ENOUGH_METRES
     }
 
     /**
@@ -206,11 +208,15 @@ internal object GridPull {
     private const val CLEAR = 0.45
     private const val CLEAR_OF_CHANCE = 2.0
 
-    private const val CROWD = 6 * PI / 180
+    private const val CROWD = 9 * PI / 180
 
-    // Of simulated plans above the first 1 in 50 lay more than 15 degrees askew, below it half. Shops where people really
-    // walk every way stay below it for good, so after the second the best guess has to do.
-    private const val CROWDED = 1.1
+    // Above these fewer than 1 in 100 simulated plans lay more than 15 degrees askew, and about 1 in 100 shops ever had such
+    // a plan. A few walks can crowd together by chance, so at first they have to do so more clearly.
+    private const val CROWDED = 1.5
+    private const val CROWDED_AT_FIRST = 2.5
+    private const val SEVERAL_TRIPS = 8
+
+    /** Shops where people really walk every way never get that clear, so after this the best guess has to do. */
     private const val ENOUGH_METRES = 600.0
 
     private const val SMOOTH_MINUTES = 1.5

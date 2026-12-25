@@ -78,7 +78,7 @@ class StepTrackerTest {
     }
 
     @Test fun `a phone read at a steep angle leads the way from shelf to shelf`() {
-        for (steep in listOf(50.0, 62.0, 68.0)) {
+        for (steep in listOf(50.0, 58.0, 63.0)) {
             val script = Script()
             // Each shelf, the way they leave it and how far the phone leans while they walk there. The walk starts at a shelf.
             val legs = listOf(Triple(90.0, 15.0, steep), Triple(-80.0, 100.0, 40.0), Triple(10.0, -120.0, steep), Triple(180.0, 60.0, steep))

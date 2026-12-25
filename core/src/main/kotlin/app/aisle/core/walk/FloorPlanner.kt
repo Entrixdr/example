@@ -109,7 +109,7 @@ object FloorPlanner {
 
         val isAgreed = solver.joined.size >= 2 && mostShared >= SHARED_SECTIONS && shown.size >= SHARED_SECTIONS &&
             strain < (if (solver.joined.size < SEVERAL_TRIPS) FEW_TRIPS_STRAIN else 1.0) && againstChance() > BEYOND_CHANCE &&
-            aisles?.isKnown == true
+            aisles?.areKnown(solver.joined.size) == true
 
         /**
          * How unlikely it is that trips with nothing in common would agree this well, as -ln of the probability. The best
