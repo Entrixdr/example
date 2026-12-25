@@ -69,6 +69,14 @@ class CameraGateTest {
         compose.onNodeWithText("Open settings").assertIsDisplayed()
     }
 
+    @Test fun `someone who refused for good before sees where to go after one tap`() {
+        show()
+        compose.onNodeWithText("Open settings").assertDoesNotExist()
+        compose.onNodeWithText("Allow camera").performClick()
+        compose.onNodeWithText("Allow camera").assertIsDisplayed()
+        compose.onNodeWithText("Open settings").assertIsDisplayed()
+    }
+
     @Test fun `after the last refusal only the settings help`() {
         mayExplain(true)
         show()

@@ -411,6 +411,28 @@ class ShelfViewModelTest {
         assertEquals("the one on the list was ticked off", 4, rig.items().count { it.pickedAtMillis != null && it.quantity == 1 })
     }
 
+    @Test fun `a pack whose price is not known does not take the price of the one before`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        val granola = Page().tag("Oat Granola 500g", "£2.50", left = 40).frame()
+        vm.pick(granola, "Oat")
+        vm.toTrolley()
+        vm.pick(granola, "Oat")
+        vm.setPrice("")
+        vm.toTrolley()
+        assertEquals("what it cost last time is only a guess", listOf(1 to false, 1 to true), rig.items().map { it.quantity to it.priceIsRemembered }.sortedBy { it.second })
+    }
+
+    @Test fun `two quick taps add one pack`() = rig.run {
+        rig.shopping.addStore("Shop")
+        val vm = viewModel()
+        vm.pick(gingerNuts, "Ginger")
+        vm.addToTrolley(null)
+        vm.addToTrolley(null)
+        rig.until("the adding") { vm.state.value.added != null }
+        assertEquals(listOf(1), rig.items().map { it.quantity })
+    }
+
     @Test fun `a price that makes no sense or a missing name stops the adding`() = rig.run {
         rig.shopping.addStore("Shop")
         val vm = viewModel()
@@ -454,6 +476,18 @@ class ShelfViewModelTest {
         assertEquals("1.4", again.state.value.choice?.price)
         again.dismissChoice()
         assertNull(again.state.value.choice)
+
+        val threeForTwo = Page().tag("Ginger Nuts 300g", "£1.75", "3 for 2", left = 40).frame()
+        val potatoes = Page().tag("Rooster Potatoes", "£1.10", "£1.10 per kg", left = 40).frame()
+        for ((shelf, name) in listOf(threeForTwo to "Ginger", potatoes to "Rooster")) {
+            val kept = SavedStateHandle()
+            val first = viewModel(kept)
+            first.pick(shelf, name)
+            val before = first.state.value.choice!!
+            assertTrue(name, before.paidFor == 2 || before.soldPer == SizeUnit.KG)
+            val restored = viewModel(SavedStateHandle(mapOf("choice" to kept.get<String>("choice")))).state.value.choice!!
+            assertEquals(listOf(before.price, before.offer, before.paidFor, before.soldPer, before.soldPerCents), restored.run { listOf(price, offer, paidFor, soldPer, soldPerCents) })
+        }
     }
 
     @Test fun `a photo is read at two sizes and what only one could read is doubtful`() = rig.run {

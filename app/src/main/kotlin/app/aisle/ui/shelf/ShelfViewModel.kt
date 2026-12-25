@@ -368,9 +368,9 @@ class ShelfViewModel(
 
     /**
      * The line in the trolley that another pack of [choice] belongs to: an offer only counts within a line. Bags that were weighed
-     * each have a price of their own.
+     * each have a price of their own, and a pack without any price may cost something else.
      */
-    private fun onePackOf(choice: Choice, price: Long?): ListItem? = if (choice.soldPer != null && price == null) null
+    private fun onePackOf(choice: Choice, price: Long?): ListItem? = if (price == null && (choice.soldPer != null || choice.offer == null)) null
     else sameInTrolley(choice.name, trip?.items.orEmpty()).find { (price == null || it.priceCents == price) && it.multiBuy == choice.offer }
 
     private fun save(change: suspend (Choice, Long?) -> Pair<String, AddedWhere>) {

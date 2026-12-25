@@ -50,4 +50,11 @@ class AisleNavTest {
         go { toList() }
         compose.onNodeWithText("list").assertExists()
     }
+
+    @Test fun `going back twice at once does not close the list too`() {
+        start()
+        go { toReceipt() }
+        go { back(); back() }
+        compose.onNodeWithText("list").assertExists()
+    }
 }

@@ -67,6 +67,7 @@ fun CameraGate(
     CameraNeeded(
         purpose = purpose,
         mustUseSettings = mustUseSettings,
+        mayNeedSettings = wasUnclear,
         onAllow = {
             couldAskAgain = activity.canAskAgain()
             ask.launch(Manifest.permission.CAMERA)
@@ -96,6 +97,8 @@ internal fun CameraNeeded(
     onOpenSettings: () -> Unit,
     withoutCamera: Pair<String, () -> Unit>?,
     modifier: Modifier = Modifier,
+    /** Nothing may have happened after "Allow camera", so there is another way beside it. */
+    mayNeedSettings: Boolean = false,
 ) {
     Column(
         modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -116,6 +119,7 @@ internal fun CameraNeeded(
             MainButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
         } else {
             MainButton("Allow camera", onAllow, Modifier.fillMaxWidth())
+            if (mayNeedSettings) SideButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
         }
         withoutCamera?.let { (label, action) -> SideButton(label, action, Modifier.fillMaxWidth()) }
     }
