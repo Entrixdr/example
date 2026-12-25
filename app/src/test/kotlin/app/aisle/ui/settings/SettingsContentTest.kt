@@ -1,0 +1,179 @@
+package app.aisle.ui.settings
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.aisle.core.diet.Allergen
+import app.aisle.data.Store
+import app.aisle.ui.list.PHONE
+import app.aisle.ui.theme.AisleTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = PHONE, application = Application::class)
+class SettingsContentTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val heard = mutableListOf<String>()
+    private var settings: SettingsState? by mutableStateOf(null)
+    private var diet: DietState? by mutableStateOf(null)
+
+    private fun showSettings(state: SettingsState) {
+        settings = state
+        val actions = SettingsActions(
+            back = { heard += "back" },
+            setLimit = { heard += "limit $it" },
+            setCurrencySymbol = { heard += "symbol $it" },
+            setCard = { shop, has -> heard += "card $shop $has" },
+            openDiet = { heard += "diet" },
+            openMap = { heard += "map" },
+            stopTracking = { heard += "stop" },
+            deleteSteps = { heard += "delete steps" },
+        )
+        compose.setContent { AisleTheme(dark = false) { SettingsContent(settings, actions) } }
+    }
+
+    private fun showDiet(state: DietState) {
+        diet = state
+        compose.setContent {
+            AisleTheme(dark = false) {
+                DietContent(
+                    diet, { heard += "back" }, { allergen, on -> heard += "$allergen $on" }, { diet, on -> heard += "$diet $on" },
+                    { heard += "words $it" }, { heard += "remove $it" }, { heard += "seen" },
+                )
+            }
+        }
+    }
+
+    private fun tap(text: String) = compose.onNode(hasText(text) and hasClickAction()).performClick()
+
+    private fun assertHeard(vararg expected: String) = assertEquals(expected.toList(), heard)
+
+    @Test
+    fun `the limit is typed, checked and removed`() {
+        showSettings(SettingsState())
+        compose.onNodeWithText("No limit").assertIsDisplayed()
+        tap("Spending limit")
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextInput("fifty")
+        compose.onNodeWithText("Type an amount such as 50 or 49.50", substring = true).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextReplacement("49.50")
+        tap("Save")
+        settings = SettingsState(limitCents = 4_950)
+        tap("Spending limit")
+        tap("No limit")
+        assertHeard("limit 4950", "limit null")
+    }
+
+    @Test
+    fun `cards, currency and diet`() {
+        showSettings(SettingsState(shops = listOf(Store(1, "Corner Shop"), Store(2, "Big Barn", hasCard = true)), diet = "Milk"))
+        tap("Allergens and diet")
+        compose.onNodeWithText("Big Barn").assertIsOn()
+        compose.onNodeWithText("Corner Shop").assertIsOff().performClick()
+        compose.onNodeWithText("£").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("€").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertHeard("diet", "card 1 true", "symbol €", "back")
+    }
+
+    @Test
+    fun `step tracking is only turned off here`() {
+        showSettings(SettingsState())
+        compose.onNodeWithText("Step tracking").performScrollTo().assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithText("You can only turn this on from the map", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Open the map").performScrollTo().performClick()
+        settings = SettingsState(isTrackingSteps = true)
+        compose.onNodeWithText("Step tracking").performScrollTo().assertIsOn().performClick()
+        assertHeard("map", "stop")
+    }
+
+    @Test
+    fun `deleting step data asks first`() {
+        showSettings(SettingsState())
+        compose.onNodeWithText("Delete my step data").performScrollTo().performClick()
+        tap("Keep it")
+        assertHeard()
+        compose.onNodeWithText("Delete my step data").performScrollTo().performClick()
+        tap("Delete")
+        assertHeard("delete steps")
+        settings = SettingsState(areStepsDeleted = true)
+        compose.onNodeWithText("Deleted", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `about gives the credits it must`() {
+        showSettings(SettingsState())
+        compose.onNodeWithText("Product data from Open Food Facts, Open Database Licence").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Font licence").performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("SIL OPEN FONT LICENSE", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `all 14 allergens are there under their UK names`() {
+        showDiet(DietState(allergens = setOf(Allergen.SOY)))
+        val names = listOf(
+            "Celery", "Cereals containing gluten", "Crustaceans", "Eggs", "Fish", "Lupin", "Milk", "Molluscs", "Mustard", "Nuts",
+            "Peanuts", "Sesame", "Soya", "Sulphites",
+        )
+        for (name in names) compose.onNode(hasText(name) and isToggleable()).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Soya").assertIsOn()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "looking out for it"))
+        compose.onNodeWithText("Milk").performScrollTo().assertIsOff().performClick()
+        compose.onNodeWithText("Vegan").performScrollTo().performClick()
+        assertHeard("MILK true", "VEGAN true")
+    }
+
+    @Test
+    fun `words to avoid are added and removed`() {
+        showDiet(DietState(avoidWords = listOf("palm oil")))
+        compose.onNodeWithText("For example: palm oil", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Remove palm oil").performScrollTo().performClick()
+        compose.onNodeWithText("Add").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("aspartame")
+        tap("Add")
+        compose.onNodeWithText("aspartame").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput("msg")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        assertHeard("remove palm oil", "words aspartame", "words msg")
+    }
+
+    @Test
+    fun `the notice stays until it is acknowledged`() {
+        showDiet(DietState(allergens = setOf(Allergen.MILK), mustSeeNotice = true))
+        compose.onNodeWithText("The packet is what counts").assertIsDisplayed()
+        Espresso.pressBack()
+        compose.onNodeWithText("The packet is what counts").assertIsDisplayed()
+        tap("I understand")
+        assertHeard("seen")
+    }
+}

@@ -30,6 +30,11 @@ object AisleIcons {
             "L12 22l1.5-1.5L15 22l1.5-1.5L18 22l1.5-1.5L21 22V2zM19 19.09H5V4.91h14zM7 15h10v2H7zM7 11h10v2H7zM7 7h10v2H7z",
     )
     val Torch by icon("M7 2v11h3v9l7-12h-4l4-8z")
+    val Minus by icon("M19 13H5v-2h14z")
+    val Backspace by icon(
+        "M22 3H7c-.69 0-1.23.35-1.59.88L0 12l5.41 8.11c.36.53.9.89 1.59.89h15a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zM22 19H7.07L2.4 12" +
+            "l4.66-7H22zM10.41 17L14 13.41 17.59 17 19 15.59 15.41 12 19 8.41 17.59 7 14 10.59 10.41 7 9 8.41 12.59 12 9 15.59z",
+    )
 
     private fun icon(path: String) = lazy {
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

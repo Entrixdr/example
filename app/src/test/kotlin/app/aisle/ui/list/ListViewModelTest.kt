@@ -1,0 +1,367 @@
+package app.aisle.ui.list
+
+import android.app.Application
+import androidx.lifecycle.SavedStateHandle
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.aisle.core.MultiBuy
+import app.aisle.core.diet.DietProfile
+import app.aisle.data.RoomShoppingRepository
+import app.aisle.data.Settings
+import app.aisle.data.SettingsRepository
+import app.aisle.data.db.AisleDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class ListViewModelTest {
+    private lateinit var db: AisleDatabase
+    private lateinit var repo: RoomShoppingRepository
+    private val settings = FakeSettings()
+    private val watching = CoroutineScope(Dispatchers.Unconfined + Job())
+    private var now = 1_000L
+    private var uptime = 1_000L
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AisleDatabase::class.java).build()
+        repo = RoomShoppingRepository(db) { now }
+    }
+
+    @After
+    fun tearDown() {
+        watching.cancel()
+        db.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun open(saved: SavedStateHandle = SavedStateHandle()) =
+        ListViewModel(repo, settings, saved, clock = { now }, uptime = { uptime })
+            .also { model -> watching.launch { model.state.collect {} } }
+
+    private fun ListViewModel.await(what: (ListState.Ready) -> Boolean): ListState.Ready = runBlocking {
+        try {
+            withTimeout(5_000) { state.filterIsInstance<ListState.Ready>().first(what) }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            throw AssertionError("never happened, last was ${state.value}", e)
+        }
+    }
+
+    private fun shopWith(vararg names: String) = runBlocking {
+        repo.addStore("Corner Shop")
+        for (name in names) {
+            now += 1
+            repo.addItem(name)
+        }
+    }
+
+    private fun walk(vararg goods: Pair<String, Long?>) = runBlocking {
+        for ((name, price) in goods) {
+            now += 60_000
+            repo.tick(repo.addItem(name), price)
+        }
+        now += 60_000
+        repo.finishTrip(keepUnticked = true)
+    }
+
+    private fun ListViewModel.tickNamed(name: String) {
+        uptime += 1_000
+        now += 1_000
+        tick(await { ready -> ready.toGet.any { it.name == name } }.toGet.first { it.name == name }.id)
+        await { ready -> ready.trolley.any { it.name == name } }
+    }
+
+    private val ListState.Ready.names get() = toGet.map { it.name }
+
+    @Test
+    fun `before the first shop it asks for one, and the shop opens an empty list`() = runBlocking {
+        val model = open()
+        withTimeout(5_000) { model.state.first { it == ListState.NoShop } }
+        model.addFirstShop("  ")
+        model.addFirstShop("Corner Shop")
+        assertEquals("Corner Shop", model.await { it.isEmpty }.shop.name)
+    }
+
+    @Test
+    fun `typed items are added with their quantity and the field is ready for the next`() {
+        shopWith()
+        val model = open()
+        model.await { true }
+        model.type("2 milk, bread")
+        model.add()
+        assertEquals("", model.draft)
+        val ready = model.await { it.toGet.size == 2 && it.added.isNotEmpty() }
+        assertEquals(listOf("Milk" to 2, "Bread" to 1), ready.toGet.map { it.name to it.quantity })
+        assertEquals(ready.toGet.map { it.id }.toSet(), ready.added)
+        model.type("eggs")
+        model.type("eggs\n")
+        assertEquals("", model.draft)
+        model.await { it.toGet.size == 3 }
+        model.addedShown()
+        model.await { it.added.isEmpty() }
+    }
+
+    @Test
+    fun `suggestions follow what is being typed and take its quantity`() {
+        shopWith()
+        walk("Milk" to 120, "Mince" to 400, "Bread" to 110)
+        val model = open()
+        model.await { it.suggestions.size == 3 }
+        model.type("rice, 2 mi")
+        assertEquals(setOf("Milk", "Mince"), model.await { it.suggestions.size == 2 }.suggestions.toSet())
+        model.addSuggestion("Milk")
+        val ready = model.await { it.toGet.size == 2 }
+        assertEquals(setOf("Rice" to 1, "Milk" to 2), ready.toGet.map { it.name to it.quantity }.toSet())
+        assertEquals("", model.draft)
+        assertEquals(setOf("Mince", "Bread"), model.await { it.suggestions.size == 2 && "Milk" !in it.suggestions }.suggestions.toSet())
+    }
+
+    @Test
+    fun `one tap puts an item in the trolley and offers last time's price`() {
+        shopWith()
+        walk("Milk" to 120)
+        runBlocking { repo.addItem("Milk") }
+        val model = open()
+        model.tickNamed("Milk")
+        val ready = model.await { it.pad != null }
+        assertEquals(120L, ready.pad!!.pad.amount)
+        assertTrue(ready.trolley.single().priceIsRemembered)
+        assertEquals(120L, ready.totals.inCartCents)
+        model.savePad()
+        assertNull(model.await { !it.trolley.single().priceIsRemembered }.pad)
+    }
+
+    @Test
+    fun `ticking one thing after another never needs the pad`() {
+        shopWith("Milk", "Bread", "Eggs")
+        val model = open()
+        for (name in listOf("Milk", "Bread", "Eggs")) model.tickNamed(name)
+        val ready = model.await { it.isAllPicked }
+        assertEquals(listOf("Eggs", "Bread", "Milk"), ready.trolley.map { it.name })
+        assertEquals(3, ready.totals.inCartWithoutPrice)
+        assertEquals("Eggs", ready.pad!!.item.name)
+    }
+
+    @Test
+    fun `a typed price is kept when the next thing is ticked`() {
+        shopWith("Milk", "Bread")
+        val model = open()
+        model.tickNamed("Milk")
+        for (digit in listOf(1, 3, 5)) model.changePad { it.digit(digit) }
+        model.tickNamed("Bread")
+        val milk = model.await { ready -> ready.trolley.any { it.priceCents == 135L } }.trolley.last()
+        assertEquals("Milk", milk.name)
+        assertEquals(false, milk.priceIsRemembered)
+    }
+
+    @Test
+    fun `the second tap of a double tap does not tick the row that moved up`() {
+        shopWith("Milk", "Bread")
+        val model = open()
+        val (milk, bread) = model.await { it.toGet.size == 2 }.toGet
+        model.tick(milk.id)
+        uptime += 100
+        model.tick(bread.id)
+        assertEquals(listOf("Bread"), model.await { it.trolley.isNotEmpty() }.names)
+        uptime += 400
+        model.tick(bread.id)
+        model.await { it.isAllPicked }
+    }
+
+    @Test
+    fun `an offer is saved without turning last time's price into a fact`() {
+        shopWith()
+        walk("Milk" to 175)
+        runBlocking { repo.addItem("Milk", quantity = 2) }
+        val model = open()
+        model.tickNamed("Milk")
+        model.changePad { it.toggleOffer().digit(3).digit(0).digit(0) }
+        model.savePad()
+        val ready = model.await { it.trolley.single().multiBuy != null }
+        assertEquals(MultiBuy(2, 300), ready.trolley.single().multiBuy)
+        assertTrue(ready.trolley.single().priceIsRemembered)
+        assertEquals(300L, ready.totals.inCartCents)
+    }
+
+    @Test
+    fun `a price can be fixed, removed, and the item put back where it was`() {
+        shopWith()
+        walk("Bananas" to 90, "Milk" to 120, "Ice cream" to 300)
+        runBlocking { for (name in listOf("Ice cream", "Milk", "Bananas")) repo.addItem(name) }
+        val model = open()
+        assertEquals(listOf("Bananas", "Milk", "Ice cream"), model.await { it.toGet.size == 3 }.names)
+        model.tickNamed("Milk")
+        val milk = model.await { it.trolley.size == 1 }.trolley.single()
+        model.openPad(milk.id)
+        model.changePad { it.digit(9).digit(9) }
+        model.savePad()
+        model.await { it.trolley.single().priceCents == 99L }
+        model.openPad(milk.id)
+        model.changePad { it.erase() }
+        model.savePad()
+        model.await { it.trolley.single().priceCents == null }
+        model.openPad(milk.id)
+        model.putBack(milk.id)
+        val ready = model.await { it.trolley.isEmpty() }
+        assertEquals(listOf("Bananas", "Milk", "Ice cream"), ready.names)
+        assertNull(ready.pad)
+    }
+
+    @Test
+    fun `the order holds still while ticking and sorts again when something is added`() {
+        shopWith()
+        walk("Bananas" to 90, "Bread" to 110, "Milk" to 120, "Ice cream" to 300)
+        runBlocking { for (name in listOf("Ice cream", "Milk", "Bananas")) repo.addItem(name) }
+        val model = open()
+        model.tickNamed("Ice cream")
+        assertEquals(listOf("Bananas", "Milk"), model.await { it.toGet.size == 2 }.names)
+        model.type("bread")
+        model.add()
+        assertEquals(listOf("Bananas", "Bread", "Milk"), model.await { it.toGet.size == 3 }.names)
+    }
+
+    @Test
+    fun `totals follow the limit and count what has no price`() {
+        shopWith("Bread")
+        walk("Milk" to 1_200)
+        runBlocking { repo.addItem("Milk", quantity = 2) }
+        settings.state.update { it.copy(limitCents = 2_000) }
+        val model = open()
+        val before = model.await { it.toGet.size == 2 && it.totals.limitCents != null }
+        assertEquals(2_400L, before.totals.projectedCents)
+        assertEquals(400L, before.totals.projectedOverLimitCents)
+        assertEquals(1, before.withoutPrice)
+        model.tickNamed("Milk")
+        assertEquals(400L, model.await { it.trolley.size == 1 }.totals.overLimitCents)
+    }
+
+    @Test
+    fun `a deleted item can be brought back to its place`() {
+        shopWith("Milk", "Bread", "Eggs")
+        val model = open()
+        val bread = model.await { it.toGet.size == 3 }.toGet[1]
+        model.open(ListSheet.EditItem(bread.id))
+        model.deleteItem(bread.id)
+        val gone = model.await { it.toGet.size == 2 && it.notice != null }
+        assertNull(gone.sheet)
+        assertEquals(Notice.Deleted(bread), gone.notice)
+        model.undoDelete()
+        assertEquals(listOf("Milk", "Bread", "Eggs"), model.await { it.toGet.size == 3 && it.notice == null }.names)
+    }
+
+    @Test
+    fun `an item can be renamed and its quantity changed`() {
+        shopWith("Mlik")
+        val model = open()
+        val id = model.await { it.toGet.size == 1 }.toGet.single().id
+        model.open(ListSheet.EditItem(id))
+        model.await { it.sheet != null }
+        model.saveItem(id, " Milk ", 3)
+        val ready = model.await { it.toGet.single().quantity == 3 }
+        assertEquals("Milk", ready.toGet.single().name)
+        assertNull(ready.sheet)
+    }
+
+    @Test
+    fun `finishing keeps what was not ticked if asked and says what the trip came to`() {
+        shopWith("Milk", "Bread")
+        val model = open()
+        model.tickNamed("Milk")
+        model.changePad { it.digit(1).digit(2).digit(0) }
+        model.finishTrip(keepUnticked = true)
+        val ready = model.await { it.notice != null && it.trolley.isEmpty() }
+        assertEquals(Notice.Finished(1, 120), ready.notice)
+        assertEquals(listOf("Bread"), ready.names)
+        model.tickNamed("Bread")
+        model.finishTrip(keepUnticked = false)
+        assertTrue(model.await { it.isEmpty }.isEmpty)
+    }
+
+    @Test
+    fun `shops can be added, switched, renamed and deleted but never the last`() {
+        shopWith("Milk")
+        val model = open()
+        val corner = model.await { true }.shop.id
+        model.deleteShop(corner)
+        model.addShop("Big Barn")
+        val there = model.await { it.shop.name == "Big Barn" && it.shops.size == 2 }
+        assertEquals("the list comes along", listOf("Milk"), there.names)
+        model.renameShop(there.shop.id, "Bigger Barn")
+        model.await { it.shop.name == "Bigger Barn" }
+        model.switchShop(corner)
+        model.await { it.shop.id == corner }
+        model.open(ListSheet.DeleteShop(corner))
+        model.await { it.sheet == ListSheet.DeleteShop(corner) }
+        model.deleteShop(corner)
+        val after = model.await { it.shops.size == 1 }
+        assertEquals("Bigger Barn", after.shop.name)
+        assertEquals(ListSheet.Shops, after.sheet)
+        assertEquals(listOf("Milk"), after.names)
+    }
+
+    @Test
+    fun `a half typed item, price and open sheet survive the app being closed`() {
+        shopWith("Milk", "Bread")
+        val saved = SavedStateHandle()
+        val first = open(saved)
+        first.tickNamed("Milk")
+        first.changePad { it.digit(1).digit(3) }
+        first.type("2 egg")
+        first.toggleTrolley()
+        val again = open(saved)
+        assertEquals("2 egg", again.draft)
+        val ready = again.await { it.pad != null }
+        assertEquals(13L, ready.pad!!.pad.amount)
+        assertEquals("Milk", ready.pad!!.item.name)
+        assertEquals(false, ready.isTrolleyOpen)
+        first.closePad()
+        first.open(ListSheet.FinishTrip)
+        assertEquals(ListSheet.FinishTrip, open(saved).await { it.sheet != null }.sheet)
+    }
+
+    @Test
+    fun `a sheet about something that is gone does not open`() {
+        shopWith("Milk")
+        val saved = SavedStateHandle()
+        val model = open(saved)
+        model.open(ListSheet.EditItem(99))
+        assertNull(model.await { it.toGet.size == 1 }.sheet)
+        model.open(ListSheet.DeleteShop(model.await { true }.shop.id))
+        assertNull("the last shop cannot go", model.await { true }.sheet)
+    }
+
+    private class FakeSettings : SettingsRepository {
+        val state = MutableStateFlow(Settings())
+        override val settings = state
+        override suspend fun setProfile(p: DietProfile) = state.update { it.copy(profile = p) }
+        override suspend fun setLimit(cents: Long?) = state.update { it.copy(limitCents = cents) }
+        override suspend fun setCurrencySymbol(s: String) = state.update { it.copy(currencySymbol = s) }
+        override suspend fun setDietNoticeSeen() = state.update { it.copy(dietNoticeSeen = true) }
+        override suspend fun setStepTracking(on: Boolean) = state.update { it.copy(stepTracking = on) }
+    }
+}
