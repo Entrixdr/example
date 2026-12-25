@@ -63,7 +63,7 @@ class ShelfBarcodeTest {
         override fun shows(box: OcrBox) = box.centerX in 0..1600
     }
 
-    private fun viewModel() = rig.start(ShelfViewModel(rig.shopping, rig.map, { list.find(it) }, SavedStateHandle(), clock = { rig.now }))
+    private fun viewModel() = rig.start(ShelfViewModel(rig.shopping, rig.aisles, rig.here, { list.find(it) }, SavedStateHandle(), clock = { rig.now }))
 
     private suspend fun ShelfViewModel.see(
         shelf: List<Label>, times: Int = 1, picture: LivePicture = LivePicture { KeptPicture { shelf.barcodes() } },

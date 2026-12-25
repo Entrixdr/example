@@ -6,7 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.aisle.aisles.AisleNow
+import app.aisle.aisles.RememberedStay
+import app.aisle.core.map.AisleDoubt
+import app.aisle.core.map.AisleStay
+import app.aisle.data.AisleRepository
 import app.aisle.data.ListItem
+import app.aisle.data.RoomAisleRepository
 import app.aisle.data.RoomShoppingRepository
 import app.aisle.data.RoomStoreMapRepository
 import app.aisle.data.ShoppingRepository
@@ -37,6 +43,8 @@ class ViewModelRig : ExternalResource() {
     private lateinit var db: AisleDatabase
     lateinit var shopping: ShoppingRepository
     lateinit var map: StoreMapRepository
+    lateinit var aisles: AisleRepository
+    lateinit var here: AisleNow
     var now = 1_000_000L
 
     /** While it is, nothing can be stored. */
@@ -51,6 +59,19 @@ class ViewModelRig : ExternalResource() {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Application>(), AisleDatabase::class.java).build()
         shopping = refusingWhenFull<ShoppingRepository>(RoomShoppingRepository(db) { now }) { isFullNow }
         map = refusingWhenFull<StoreMapRepository>(RoomStoreMapRepository(db) { now }) { isFullNow }
+        aisles = refusingWhenFull<AisleRepository>(RoomAisleRepository(db)) { isFullNow }
+        stay = object : RememberedStay {
+            override var stay: AisleStay? = null
+            override var doubt: AisleDoubt? = null
+        }
+        restart()
+    }
+
+    private lateinit var stay: RememberedStay
+
+    /** As after Android closed the app. What is on the phone stays. */
+    fun restart() {
+        here = AisleNow(shopping, aisles, map, stay, { now })
     }
 
     /** Stopped before the main thread goes away, or its last coroutines would run into that. */

@@ -1,47 +1,34 @@
 package app.aisle.ui.shelf
 
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.aisle.aisles.AisleNow
 import app.aisle.core.CartMath
 import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
 import app.aisle.core.PricedItem
 import app.aisle.core.itemKey
-import app.aisle.core.shelf.ListedProduct
 import app.aisle.core.shelf.ReadQuality
-import app.aisle.core.shelf.SeenBarcode
 import app.aisle.core.shelf.ShelfTag
-import app.aisle.core.shelf.ShelfTagParser
-import app.aisle.core.shelf.ShelfTracker
-import app.aisle.core.shelf.TagsInView
-import app.aisle.core.shelf.barcodesOn
-import app.aisle.core.shelf.listedProduct
 import app.aisle.data.ActiveTrip
+import app.aisle.data.AisleRepository
 import app.aisle.data.ListItem
 import app.aisle.data.ProductsOnPhone
-import app.aisle.data.SeenProduct
 import app.aisle.data.ShoppingRepository
-import app.aisle.data.StoreMapRepository
 import app.aisle.data.asTheTillCounts
 import app.aisle.data.isStored
 import app.aisle.data.line
 import app.aisle.data.mayCost
 import app.aisle.data.putBack
 import app.aisle.data.takeOneBack
-import kotlinx.coroutines.CancellationException
+import app.aisle.ui.aisles.AislePicker
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,8 +41,9 @@ import kotlinx.serialization.json.Json
 /** Everything but the work of recognizing text happens here. All calls come from the main thread. */
 class ShelfViewModel(
     private val shopping: ShoppingRepository,
-    storeMap: StoreMapRepository,
-    private val products: ProductsOnPhone,
+    aisles: AisleRepository,
+    aisleNow: AisleNow,
+    products: ProductsOnPhone,
     private val saved: SavedStateHandle,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
@@ -63,25 +51,21 @@ class ShelfViewModel(
     private val _state = MutableStateFlow(ShelfState(choice = restoredChoice()))
     val state: StateFlow<ShelfState> = _state.asStateFlow()
 
-    private val sightings = ShelfSightings(storeMap)
+    private val live = LiveShelf(viewModelScope, products, worker)
+    private val sightings = ShelfSightings(aisleNow::sawOnShelf)
+
+    /** Where the shelf is. */
+    val aisle = AislePicker(viewModelScope, shopping, aisles, aisleNow, onNotSaved = { _state.update { it.copy(isNotSaved = true) } }) { from, _ ->
+        if (from == null) sightings.reset() else sightings.leaveAisle(clock())
+    }
 
     /** What the results on show were made from. */
     private var tags: List<ShelfTag> = emptyList()
     private var reading = Reading.NOTHING
     private var place: (OcrBox) -> Rect = { Rect.Zero }
 
-    /** A new one for each stretch of scanning, so a frame that comes in late cannot disturb the next. */
-    private var tracker = ShelfTracker()
     private var lastReadAt = clock()
     private var lastFrameAt = clock()
-
-    /** Frames and barcodes reach the tracker from two sides, and it takes one call at a time. */
-    private val tracking = worker.limitedParallelism(1)
-    private var barcodeSearch: Job? = null
-    private var lastSearchAt: Long? = null
-
-    /** By the digits of the barcode, null for one that is not in the list. */
-    private val known = HashMap<String, ListedProduct?>()
 
     private var trip: ActiveTrip? = null
     private var tripIsKnown = false
@@ -106,30 +90,23 @@ class ShelfViewModel(
 
     // --- the live picture ------------------------------------------------------------------------------------------
 
-    /** What one frame added to what was known. Those of [settled] that are in the frame are [visible]. */
-    private class Look(
-        val settled: List<ShelfTag>, val visible: List<ShelfTag>, val reading: Reading, val inView: TagsInView, val renamed: Map<String, String>,
-    )
-
     /** Takes one frame at a time: the next one only once this has returned. Never waits for barcodes. */
     suspend fun onFrame(text: OcrFrame, onScreen: OnScreen, picture: LivePicture? = null) {
         if (state.value.mode != ShelfMode.LIVE) return
         val now = clock()
         if (now - lastFrameAt >= ShelfSightings.AWAY_MILLIS) startScanning()
         lastFrameAt = now
-        val current = tracker
         val card = hasCard
-        val look = withContext(tracking) {
-            val inView = ShelfTagParser.parse(text).filter { onScreen.shows(it.box) }
-            val settled = current.add(inView)
-            Look(settled, settled.filter { tag -> inView.any { it.box == tag.box } }, readingOf(settled, card), current.inView(), current.renamed())
+        val look = live.read(text, onScreen)
+        val readNow = withContext(worker) { readingOf(look.settled, card) }
+        if (!isScanning(look)) return
+        show(look, readNow, onScreen, now)
+        if (picture != null && look.hasLabels) live.lookForBarcodes(look, picture, onScreen, now) { _, named ->
+            if (named != null && isScanning(look)) showNamed(named)
         }
-        if (!isScanning(current)) return
-        show(look, onScreen, now)
-        if (picture != null && !look.inView.isEmpty) lookForBarcodes(current, look.inView, picture, onScreen, now)
     }
 
-    private suspend fun show(look: Look, onScreen: OnScreen, now: Long) {
+    private suspend fun show(look: LiveShelf.Look, readNow: Reading, onScreen: OnScreen, now: Long) {
         if (look.visible.isEmpty()) {
             // The phone is often lowered to tap the list, so the list outlasts the picture it came from.
             val waited = now - lastReadAt
@@ -140,54 +117,21 @@ class ShelfViewModel(
         }
         lastReadAt = now
         tags = look.settled
-        reading = look.reading
+        reading = readNow
         place = onScreen::map
         _state.update { it.copy(results = reading.results, resultsAreOld = false, outlines = reading.outlines(place), help = null) }
         sightings.rename(look.renamed)
-        sightings.saw(look.visible.mapNotNull { it.seen() }, now)
+        sightings.saw(look.visible.mapNotNull { it.seen(hasCard) }, now)
         sightings.write(now)
     }
 
-    private fun isScanning(with: ShelfTracker) = with === tracker && state.value.mode == ShelfMode.LIVE
-
-    /** Reads them while the next frames come in, and only if the search before has finished. */
-    private suspend fun lookForBarcodes(current: ShelfTracker, inView: TagsInView, picture: LivePicture, onScreen: OnScreen, now: Long) {
-        val waited = lastSearchAt?.let { now - it } ?: Long.MAX_VALUE
-        if (waited < if (barcodeSearch?.isActive == true) STUCK_MILLIS else SEARCH_MILLIS) return
-        barcodeSearch?.cancel()
-        lastSearchAt = now
-        val kept = orNull("A frame could not be copied") { withContext(worker) { picture.keep() } } ?: return
-        barcodeSearch = viewModelScope.launch {
-            orNull("Barcodes could not be read") {
-                val seen = kept.barcodes().filter { onScreen.shows(it.box) }
-                val found = withContext(worker) { inView.join(seen) }.associateWith { listed(it.digits) }
-                if (found.isNotEmpty() && isScanning(current)) {
-                    val named = withContext(tracking) { current.learn(found) }
-                    if (isScanning(current)) showNamed(named)
-                }
-            }
-        }
-    }
+    private fun isScanning(look: LiveShelf.Look) = live.isCurrent(look) && state.value.mode == ShelfMode.LIVE
 
     /** The list may still show tags that have gone from view since. */
     private fun showNamed(named: List<ShelfTag>) {
         if (tags.isEmpty()) return
         tags = tags.map { old -> named.find { it.box == old.box && it.priceCents == old.priceCents } ?: old }
         showAgain()
-    }
-
-    private suspend fun listed(digits: String): ListedProduct? {
-        if (digits !in known) known[digits] = products.find(digits)?.let(::listedProduct)
-        return known[digits]
-    }
-
-    /** Barcodes only add to what the prices say, so nothing stops when they fail. A reader that is closed says "cancelled" too. */
-    private suspend fun <T> orNull(failure: String, work: suspend () -> T): T? = try {
-        work()
-    } catch (e: Exception) {
-        currentCoroutineContext().ensureActive()
-        Log.w("Aisle", failure, e)
-        null
     }
 
     fun onShown() {
@@ -216,7 +160,7 @@ class ShelfViewModel(
     }
 
     private fun startScanning() {
-        tracker = ShelfTracker()
+        live.startAgain()
         lastReadAt = clock()
         lastFrameAt = lastReadAt
         _state.update { it.copy(outlines = emptyList(), help = ShelfHelp.MOVE_CLOSER) }
@@ -232,9 +176,6 @@ class ShelfViewModel(
         val now = clock()
         viewModelScope.launch { withContext(NonCancellable) { isStored { sightings.write(now, isLast = true) } } }
     }
-
-    private fun ShelfTag.seen(): SeenProduct? =
-        if (name.isBlank()) null else SeenProduct(name, priceOfOne(hasCard).takeIf { quality == ReadQuality.GOOD })
 
     // --- one photo -------------------------------------------------------------------------------------------------
 
@@ -261,34 +202,17 @@ class ShelfViewModel(
     suspend fun readPhoto(picture: KeptPicture? = null, photo: PhotoText) {
         val taken = state.value.photo?.image ?: return
         val card = hasCard
-        val found = try {
-            coroutineScope {
-                val barcodes = async { picture?.let { orNull("Barcodes in a photo could not be read") { it.barcodes() } }.orEmpty() }
-                val read = withContext(worker) { readTwice(photo) }
-                val named = named(read, barcodes.await())
-                named to withContext(worker) { readingOf(named.all, card) }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("Aisle", "A photo could not be read", e)
-            null
-        }
+        val found = live.readPhoto(picture, photo)?.tags
+        val readNow = withContext(worker) { readingOf(found?.all.orEmpty(), card) }
         if (state.value.photo?.image !== taken) return
-        val status = if (found == null || found.first.all.isEmpty()) PhotoStatus.FAILED else PhotoStatus.READ
-        tags = found?.first?.all.orEmpty()
-        reading = found?.second ?: Reading.NOTHING
+        val status = if (found == null || found.all.isEmpty()) PhotoStatus.FAILED else PhotoStatus.READ
+        tags = found?.all.orEmpty()
+        reading = readNow
         place = { Rect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
         _state.update { it.copy(photo = ShelfPhoto(taken, status), results = reading.results, outlines = reading.outlines(place)) }
         val now = clock()
-        sightings.saw(found?.first?.sure.orEmpty().mapNotNull { it.seen() }, now, isWhole = true)
+        sightings.saw(found?.sure.orEmpty().mapNotNull { it.seen(hasCard) }, now, isWhole = true)
         isStored { sightings.write(now, isLast = true) }
-    }
-
-    private suspend fun named(read: PhotoTags, barcodes: List<SeenBarcode>): PhotoTags {
-        val joined = withContext(worker) { barcodesOn(read.all, barcodes) }
-        val found = orNull("The product list could not be read") { joined.mapValues { (_, barcode) -> listed(barcode.digits) } } ?: return read
-        return withContext(worker) { read.with(found) }
     }
 
     override fun backToLive() {
@@ -506,12 +430,6 @@ class ShelfViewModel(
     private companion object {
         const val CHOICE = "choice"
         const val PATIENCE_MILLIS = 6_000L
-
-        /** Reading barcodes takes time from reading prices. */
-        const val SEARCH_MILLIS = 500L
-
-        /** A reader that was closed may never answer. */
-        const val STUCK_MILLIS = 5_000L
 
         /** Tags drop out for a moment all the time. */
         const val GLANCE_MILLIS = 1_500L
