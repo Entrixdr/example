@@ -82,12 +82,6 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
 
     /** Null when [tag] cannot be the tag that [track] follows. */
     private fun score(track: Track, tag: ShelfTag, moved: Boolean): Double? {
-        val known = track.readings.map { it.tag } + listOfNotNull(track.shown)
-        val names = known.map { it.name }.filter { it.isNotEmpty() }
-        val alike = if (tag.name.isEmpty() || names.isEmpty()) null else names.maxOf { similarity(it, tag.name) }
-        val samePrice = known.any { it.priceCents == tag.priceCents || it.memberPriceCents == tag.priceCents || it.priceCents == tag.memberPriceCents }
-        val sizes = known.mapNotNull { it.size }
-        val sizeFits = if (tag.size == null || sizes.isEmpty()) null else sizes.any { sameSize(it, tag.size) }
         // Tags differ in how much of them was read, so their middles are only roughly comparable.
         val reach = max(max(track.box.width, tag.box.width), 2 * max(track.box.height, tag.box.height)).toDouble()
         val apart = hypot((track.box.centerX - tag.box.centerX).toDouble(), (track.box.centerY - tag.box.centerY).toDouble()) / reach
@@ -95,6 +89,12 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
         if (distance != null && distance > 0.8) return null
         // Without a tag to tell how the picture moved, only what was in the same spot a moment ago can be the same tag.
         val isHere = if (moved) apart < 0.35 else apart < 0.2 && frame - track.lastSeen <= 2
+        val known = track.readings.map { it.tag } + listOfNotNull(track.shown)
+        val names = known.map { it.name }.filter { it.isNotEmpty() }.distinct()
+        val alike = if (tag.name.isEmpty() || names.isEmpty()) null else names.maxOf { similarity(it, tag.name) }
+        val samePrice = known.any { it.priceCents == tag.priceCents || it.memberPriceCents == tag.priceCents || it.priceCents == tag.memberPriceCents }
+        val sizes = known.mapNotNull { it.size }
+        val sizeFits = if (tag.size == null || sizes.isEmpty()) null else sizes.any { sameSize(it, tag.size) }
         val sameProduct = alike != null && alike >= 0.75 && sizeFits != false
         if (!samePrice && !(isHere && (alike == null || alike >= 0.4)) && !(sameProduct && !(moved && !isHere))) return null
         if (samePrice && alike != null && alike < 0.4 && !isHere) return null
@@ -149,9 +149,12 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
         }
         val own = readings.filter { it.priceCents == price }.ifEmpty { return track.shown?.copy(box = track.box, quality = ReadQuality.DOUBTFUL) }
         // One rival reading in five is a slip. Judged over all readings so far too, so that a slip does not unsettle a
-        // tag that was read well for a while.
+        // tag that was read well for a while, nor a run of slips pass for the price it interrupts.
         val ever = track.votes.getValue(price)
-        val disputed = counts.any { it.key != price && it.value * 4 > own.size && track.votes.getValue(it.key) * 4 > ever }
+        val disputed = counts.any { (rival, votes) ->
+            val rivalEver = track.votes.getValue(rival)
+            rival != price && (rivalEver * 2 >= ever || votes * 4 > own.size && rivalEver * 4 > ever)
+        }
 
         val printed = majority(own.mapNotNull { it.printedUnitPrice }, ::sameUnitPrice)
         val size = majority(own.mapNotNull { it.size }, ::sameSize)
@@ -188,14 +191,21 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
     /** The reading most like all the others. */
     private fun typicalName(names: List<String>): String? = names.maxByOrNull { name -> names.sumOf { similarity(it, name) } }
 
+    /** Names repeat from frame to frame, and comparing them is the slowest part of following a tag. */
+    private val compared = object : LinkedHashMap<Pair<String, String>, Double>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<Pair<String, String>, Double>) = size > 2_000
+    }
+
+    /** 1 for equal names, 0 for unrelated ones; a letter misread here and there costs little. */
+    private fun similarity(a: String, b: String): Double = if (a == b) 1.0 else compared.getOrPut(a to b) { compare(a, b) }
+
     private companion object {
         fun sameSize(a: PackSize, b: PackSize) = a.dimension == b.dimension && abs(a.baseAmount - b.baseAmount) <= 0.01 * max(a.baseAmount, b.baseAmount)
 
         fun sameUnitPrice(a: UnitPrice, b: UnitPrice) =
             a.dimension == b.dimension && abs(a.centsPerBase - b.centsPerBase) <= 0.01 * max(a.centsPerBase, b.centsPerBase)
 
-        /** 1 for equal names, 0 for unrelated ones; a letter misread here and there costs little. */
-        fun similarity(a: String, b: String): Double {
+        fun compare(a: String, b: String): Double {
             val x = itemKey(a)
             val y = itemKey(b)
             if (x == y) return 1.0

@@ -17,12 +17,28 @@ internal class TagNames(private val page: TagPage) {
         val h = region.anchor.height
         val price = region.anchor.place
         val inSizes = sizes.flatMap { it.words }.toSet()
-        val lines = page.lines.mapNotNull { line -> nameLine(line.filter { it !in taken && region.holds(it.place) }, inSizes) }
+        val lines = page.lines.mapNotNull { line -> lineOf(line.filter { it !in taken && region.holds(it.place) }, inSizes) }
             .filter { it.height < h * 0.8 && it.place.centerY < price.centerY + h * 0.35 && price.top - it.place.bottom < h * MAX_DISTANCE }
         val block = blocks(lines).filter { b -> b.minOf { max(it.place.left - price.right, price.left - it.place.right) } < h * MAX_ASIDE }.filter { b -> b.sumOf { it.letters } >= 6 && b.sumOf { it.words.size } >= 2 || b.sumOf { it.letters } >= 8 }
             .minByOrNull { b -> max(0.0, price.top - b.maxOf { it.place.bottom }) / h - min(40, b.sumOf { it.letters }) / 40.0 }
             ?.takeIf { b -> price.top - b.maxOf { it.place.bottom } < h * 0.9 || hasPrintBetween(region, b) }
             ?: return NameReading("", emptyList())
+        return readings.getOrPut(block) { reading(block) }
+    }
+
+    /** The same lines come up for every way to split a row, so each is read once. */
+    private val nameLines = HashMap<List<Word>, Line?>()
+    private val readings = HashMap<List<Line>, NameReading>()
+
+    private fun lineOf(words: List<Word>, inSizes: Set<Word>): Line? {
+        if (words.isEmpty()) return null
+        // Only a number at the end depends on what the region holds.
+        if (words.last().letters == 0 && words.last() in inSizes) return nameLine(words, inSizes)
+        if (words !in nameLines) nameLines[words] = nameLine(words, emptySet())
+        return nameLines[words]
+    }
+
+    private fun reading(block: List<Line>): NameReading {
         val words = block.flatMap { it.words }
         val raw = words.joinToString(" ") { it.text }
         val size = SizeParser.parse(raw)
@@ -48,7 +64,6 @@ internal class TagNames(private val page: TagPage) {
     }
 
     private fun nameLine(words: List<Word>, inSizes: Set<Word>): Line? {
-        if (words.isEmpty()) return null
         val text = words.joinToString(" ") { it.upper }
         if (notAName.containsMatchIn(text)) return null
         val kept = words.dropWhile { it.letters == 0 }.dropLastWhile { it.letters == 0 && it !in inSizes }

@@ -68,6 +68,14 @@ class ShelfTrackerAttackTest {
     }
 
     @Test
+    fun `a run of misreads does not pass for the price that was read more often`() {
+        val tracker = ShelfTracker()
+        var seen = emptyList<ShelfTag>()
+        for (cents in listOf(384L, 384, 384, 384, 384, 384, 2384, 384, 2384, 2384, 2384)) seen = tracker.add(listOf(tag(names[0], cents, 100)))
+        assertTrue(seen.toString(), seen.single().let { it.priceCents == 384L || it.quality == ReadQuality.DOUBTFUL })
+    }
+
+    @Test
     fun `a wrong price is never certain while the right one is being read too`() {
         val random = Random(8)
         repeat(40) { round ->
