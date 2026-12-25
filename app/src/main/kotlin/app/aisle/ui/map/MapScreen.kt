@@ -125,7 +125,8 @@ private fun StoreMapPage(ready: MapState.Ready, actions: MapActions, modifier: M
     val go = { id: String -> target = Target(id) }
     Column(modifier.fillMaxSize().statusBarsPadding()) {
         Header(ready) {
-            target = null
+            // Taken away while its stop is still lit up, the light would stay on.
+            if (it != ready.view) target = null
             actions.show(it)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
