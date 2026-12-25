@@ -3,6 +3,8 @@ package app.aisle.ui.check
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -34,6 +36,8 @@ internal fun CheckScreen(container: AppContainer, nav: AisleNav, barcode: String
     val state by model.state.collectAsStateWithLifecycle()
     BackHandler(enabled = state.hasBack, model::back)
     val hasBack by rememberUpdatedState(state.hasBack)
+    // Kept here, so that coming back from a product finds the comparison where it was.
+    val compared = rememberLazyListState()
     val actions = remember(model, nav) {
         CheckActions(
             see = model::see,
@@ -51,8 +55,14 @@ internal fun CheckScreen(container: AppContainer, nav: AisleNav, barcode: String
             closeNaming = model::closeNaming,
             rename = model::rename,
             openSwap = model::openSwap,
-            openCompare = model::openCompare,
-            sortBy = model::sortBy,
+            openCompare = {
+                compared.requestScrollToItem(0)
+                model.openCompare()
+            },
+            sortBy = {
+                compared.requestScrollToItem(0)
+                model.sortBy(it)
+            },
             openProduct = model::openProduct,
             remove = model::remove,
             clear = model::clear,
@@ -63,7 +73,7 @@ internal fun CheckScreen(container: AppContainer, nav: AisleNav, barcode: String
             openList = nav::toList,
         )
     }
-    CheckContent(state, TypedBarcode(model.typed, model.typedProblem), camera, actions)
+    CheckContent(state, TypedBarcode(model.typed, model.typedProblem), camera, actions, compared = compared)
 }
 
 internal data class TypedBarcode(val digits: String = "", val problem: String? = null)
@@ -75,6 +85,7 @@ internal fun CheckContent(
     camera: CheckCamera,
     actions: CheckActions,
     modifier: Modifier = Modifier,
+    compared: LazyListState = rememberLazyListState(),
 ) {
     val notices = remember { SnackbarHostState() }
     Notices(state.notice, notices, actions)
@@ -87,7 +98,7 @@ internal fun CheckContent(
             // A new result starts at the top, where the answer is.
             is CheckView.Result -> key(view.id) { ResultView(view, notices, actions) }
             is CheckView.Label -> LabelView(view, camera, notices, actions)
-            is CheckView.Compare -> CompareView(view, notices, actions)
+            is CheckView.Compare -> CompareView(view, compared, notices, actions)
         }
     }
 }

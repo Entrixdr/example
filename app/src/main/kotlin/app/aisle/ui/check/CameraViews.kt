@@ -59,6 +59,7 @@ import app.aisle.ui.components.AisleIcons
 import app.aisle.ui.components.AisleSheet
 import app.aisle.ui.components.MainButton
 import app.aisle.ui.components.SideButton
+import app.aisle.ui.components.isLowWindow
 
 /** Over a camera picture the colours cannot follow the theme: the picture is bright or dark whatever the phone is set to. */
 private val Shade = Color(0x99000000)
@@ -80,7 +81,7 @@ internal fun ScanView(view: CheckView.Scan, typed: TypedBarcode, camera: CheckCa
             val compare = "Compare ${view.checked}"
             when {
                 view.checked < 2 -> SideButton("Type the barcode", actions.openTyping, Modifier.fillMaxWidth())
-                isLargeText() -> {
+                isLargeText() && !isLowWindow() -> {
                     MainButton(compare, actions.openCompare, Modifier.fillMaxWidth())
                     SideButton("Type the barcode", actions.openTyping, Modifier.fillMaxWidth())
                 }
@@ -190,12 +191,14 @@ private fun BoxScope.Torch(camera: CheckCamera) {
     }
 }
 
-/** Darkens everything around the guide. */
+/** Darkens everything around the guide. In a low window the torch has its room beside the guide, not below it. */
 @Composable
 private fun Frame(guide: Guide, modifier: Modifier) {
+    val isLow = isLowWindow()
     Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-        val room = size.height - TorchRoom.toPx()
-        val hole = Size(size.width * guide.width, room * guide.height)
+        val torch = TorchRoom.toPx()
+        val room = if (isLow) size.height else size.height - torch
+        val hole = if (isLow) Size(size.width - 2 * torch, room * 0.9f) else Size(size.width * guide.width, room * guide.height)
         val from = Offset((size.width - hole.width) / 2, (room - hole.height) / 2)
         val corner = CornerRadius(16.dp.toPx())
         drawRect(Shade)
