@@ -32,7 +32,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- In a task of its own, so that a shortcut on the app's icon does not close what is open in the app. -->
+        <activity
+            android:name=".FindShortcut"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- Counts steps during a trip to draw the shop's shape. Runs only between the first shelf scan or tick and "Finish trip". -->
         <service
