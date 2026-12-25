@@ -37,7 +37,7 @@ object SectionVisits {
     fun of(startedAtMillis: Long, path: List<WalkPoint>, trips: List<TripTrace>, finder: SectionFinder): WalkedTrip {
         val from = (path.firstOrNull()?.atMillis ?: startedAtMillis) - AROUND_MILLIS
         val to = (path.lastOrNull()?.atMillis ?: startedAtMillis) + AROUND_MILLIS
-        return WalkedTrip(startedAtMillis, path, visits(trips.flatMap { it.sightings }.filter { it.atMillis in from..to }, finder))
+        return WalkedTrip(startedAtMillis, path, visits(trips.flatMap { it.inShop() }.filter { it.atMillis in from..to }, finder))
     }
 
     private fun visits(sightings: List<Sighting>, finder: SectionFinder): List<SectionVisit> {

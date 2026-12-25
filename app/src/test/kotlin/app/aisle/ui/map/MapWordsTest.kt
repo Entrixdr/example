@@ -31,6 +31,13 @@ class MapWordsTest {
         assertEquals(expected.map { it.second }, expected.map { ago(at(it.first), now, belfast) })
     }
 
+    @Test
+    fun `two long months in a row are never one month`() {
+        val now = at("2026-09-01T09:00")
+        assertEquals("8 weeks ago", ago(at("2026-07-02T09:00"), now, belfast))
+        assertEquals("2 months ago", ago(at("2026-07-01T09:00"), now, belfast))
+    }
+
     private fun stop(number: Int, vararg wanted: String, certainty: Certainty = Certainty.SETTLED, isStale: Boolean = false) = Stop(
         MapSection("s$number", "Section $number", null, emptyList(), certainty, isStale, 0), number,
         wanted.mapIndexed { i, name -> item(number * 10L + i, name) },
@@ -62,7 +69,7 @@ class MapWordsTest {
     @Test
     fun `a stop is described in words, with what matters first`() {
         assertEquals(
-            "Section 6, stop 6 of 7. 2 on your list: Bleach, Foil. You were last here. Seen on one trip, so this is a sketch. Not seen lately.",
+            "Section 6, stop 6 of 7. 2 on your list: Bleach, Foil. You were last here. No two trips agree it is here yet, so this is a sketch. Not seen lately.",
             spoken(stop(6, "Bleach", "Foil", certainty = Certainty.SKETCH, isStale = true), 7, isHere = true),
         )
         assertEquals("Section 2, stop 2 of 7. Three or more trips agree it is here.", spoken(stops[1], 7, isHere = false))

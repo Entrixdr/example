@@ -84,7 +84,7 @@ class MapScreenshots {
 
     @Test fun `after eight trips, at the end`() {
         show(afterEightTrips().state(list))
-        compose.onNode(hasText("Seen on one trip") or hasText("Two trips agree")).performScrollTo()
+        compose.onNode(hasText("Still a sketch") or hasText("Two trips agree")).performScrollTo()
         shoot("map_eight_trips_end")
     }
 
@@ -133,6 +133,16 @@ class MapScreenshots {
     @Test fun `shape, with tracking off`() {
         show(shaped().let { it.copy(shape = it.shape.copy(here = null, tracking = Tracking.OFF)) })
         shootWith("map_shape_off", "Step tracking is off")
+    }
+
+    @Test fun `shape, with tracking no longer allowed`() {
+        show(shaped().let { it.copy(shape = it.shape.copy(here = null, tracking = Tracking.OFF, refusal = Refusal.ONLY_IN_SETTINGS)) })
+        shootWith("map_shape_refused", "Allow physical activity")
+    }
+
+    @Test fun `a map that could not be drawn`() {
+        show(empty.copy(hasFailed = true))
+        shootWith("map_failed", "The map could not be drawn")
     }
 
     @Test fun `shape, closer`() {

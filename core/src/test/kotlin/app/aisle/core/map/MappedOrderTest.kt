@@ -11,7 +11,7 @@ import kotlin.random.Random
 
 class MappedOrderTest {
     private fun section(vararg names: String, category: Category? = null, certainty: Certainty = Certainty.SETTLED, isStale: Boolean = false) =
-        MapSection(names[0], names[0], category, names.map { MapProduct(itemKey(it), it, null, NOW, 3) }, certainty, isStale, NOW)
+        MapSection(names[0], names[0], category, names.map { MapProduct(itemKey(it), it, null, null, NOW, 3) }, certainty, isStale, NOW)
 
     private fun map(vararg sections: MapSection) = StoreMap(sections.toList(), null, 3)
 

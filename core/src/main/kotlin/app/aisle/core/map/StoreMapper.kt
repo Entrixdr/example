@@ -36,7 +36,8 @@ object StoreMapper {
                 label = labels[s],
                 category = Places.commonest(products.map { walks.products[it].category }),
                 products = products.map { p ->
-                    MapProduct(walks.products[p].key, walks.products[p].name, walks.lastPrice[p], walks.lastSeen[p], walks.timesSeen[p])
+                    val product = walks.products[p]
+                    MapProduct(product.key, product.name, walks.lastPrice[p], walks.lastPriceAt[p], walks.lastSeen[p], walks.timesSeen[p])
                 }.sortedWith(compareBy({ -it.timesSeen }, { -it.lastSeenAtMillis }, { it.itemKey })),
                 certainty = certainty(s, layout.routes),
                 isStale = s in walkedPast || last != null && isForgotten(last, walks, nowMillis),
@@ -89,7 +90,8 @@ object StoreMapper {
         val noticed = List(sectionCount) { s -> passes[s].filter { routes.wasPassed(it, s) } }
         val usually = noticed.sumOf { it.size }.toDouble() / maxOf(1, passes.sumOf { it.size })
         return (0 until sectionCount).filterTo(HashSet()) { s ->
-            val lastSeen = trips.last { routes.wasPassed(it, s) }
+            // A tick that came late can end up in a section where nobody was seen to stop.
+            val lastSeen = trips.lastOrNull { routes.wasPassed(it, s) } ?: return@filterTo false
             val misses = passes[s].count { it > lastSeen }
             val chance = (noticed[s].size + 2 * usually) / (passes[s].size - misses + 2)
             misses >= FEWEST_MISSES && (1 - chance).pow(misses) < UNLIKELY

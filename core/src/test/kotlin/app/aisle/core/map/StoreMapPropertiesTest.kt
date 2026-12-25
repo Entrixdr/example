@@ -55,6 +55,28 @@ class StoreMapPropertiesTest {
         }
     }
 
+    /** A few things read on each shelf, and ticks that come late: at the next shelf, or a few further on. */
+    private fun lateTickTrips(random: Random): List<TripTrace> {
+        val bays = VillageShop.OPENING_LAYOUT.shuffled(random).take(random.nextInt(3, 15))
+        return List(random.nextInt(1, 4)) { t ->
+            TripWriter(NOW - (5 - t) * 7 * DAY).apply {
+                val late = ArrayDeque<String>()
+                for (bay in bays.filter { random.nextInt(5) > 0 }) {
+                    shelf(*bay.goods.shuffled(random).take(random.nextInt(1, 5)).toTypedArray())
+                    repeat(random.nextInt(4)) { late += (bay.goods + bay.listNames).random(random) }
+                    while (late.isNotEmpty() && random.nextInt(3) > 0) tick(late.removeFirst(), after = random.nextLong(4, 40) * SECOND)
+                }
+            }.trace()
+        }
+    }
+
+    @Test fun `ticks that come late give a proper map`() {
+        repeat(Integer.getInteger("late", 1_000)) { seed ->
+            val trips = lateTickTrips(Random(seed))
+            check(StoreMapper.build(trips, NOW), trips)
+        }
+    }
+
     private fun check(map: StoreMap, trips: List<TripTrace>) {
         val products = map.sections.flatMap { it.products }
         assertEquals("each product once", products.size, products.map { it.itemKey }.toSet().size)

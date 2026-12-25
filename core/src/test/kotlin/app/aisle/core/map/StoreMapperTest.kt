@@ -410,6 +410,64 @@ class StoreMapperTest {
         assertNotEquals(map.sectionOf("Lkj Mnb").id, map.sectionOf("Xq7 ZZkp").id)
     }
 
+    @Test fun `late ticks that no shelf keeps do not stop the map`() {
+        val others = listOf(
+            "Heinz Baked Beans", "Barilla Penne", "Kelloggs Corn Flakes", "Domestos Bleach", "Andrex Toilet Roll", "Pedigree Dog Food",
+            "Head Shoulders Shampoo", "Birds Eye Garden Peas",
+        )
+        for (count in 4..others.size) {
+            val bakery = build(trip(1) {
+                shelf("Hovis Soft White 800g", "Brennans Wholemeal 800g", "Warburtons Toastie 800g")
+                shelf("Fruit Scones 4 Pack", "Apple Tart")
+                tick("soda farls", "caramel squares", after = 10 * SECOND)
+                for (other in others.take(count)) shelf(other)
+                shelf("Coca Cola Zero", "Fanta Lemonade")
+            })
+            assertEquals(Certainty.SKETCH, bakery.sectionOf("soda farls").certainty)
+            val water = build(trip(1) {
+                shelf("Carrots", "Bananas")
+                for (other in others.take(count)) shelf(other)
+                shelf("Deep River Rock Water", "Ballygowan Still Water")
+                tick("Robinsons Summer Fruits", "water", after = 10 * SECOND)
+                shelf("Tropicana Orange Juice", "Innocent Apple Juice")
+            })
+            assertFalse(water.sectionOf("Robinsons Summer Fruits").isStale)
+        }
+    }
+
+    @Test fun `a price keeps the day it was read when the product is noticed again without one`() {
+        val read = trip(6) { shelf("Avonmore Custard", price = 200) }
+        for (again in listOf(trip(0) { tick("Avonmore Custard") }, trip(0) { shelf("Avonmore Custard") })) {
+            val custard = build(read, again).sections.single().products.single()
+            assertEquals(200L, custard.lastPriceCents)
+            assertEquals(read.sightings.single().atMillis, custard.lastPriceAtMillis)
+            assertEquals(again.sightings.single().atMillis, custard.lastSeenAtMillis)
+        }
+        assertNull(build(trip(1) { shelf("Avonmore Custard") }).sections.single().products.single().lastPriceAtMillis)
+    }
+
+    @Test fun `packets checked at home are not in the shop`() {
+        val start = NOW - 2 * DAY - HOUR
+        fun checkedAtHome() = TripWriter(start).apply { scan("Avonmore Custard", "Kelloggs Krave", "Heinz Baked Beans") }
+        val before = StoreMapper.build(listOf(checkedAtHome().trace()), start + HOUR)
+        assertEquals(StoreMap(emptyList(), null, 0), before)
+
+        val after = build(checkedAtHome().apply { pause(2 * DAY); shelf(*FRUIT); shelf(*BREAD) }.trace())
+        assertEquals(listOf(FRUIT.toSet(), BREAD.toSet()), after.contents())
+    }
+
+    @Test fun `a barcode checked within half an hour of a shelf or a tick was checked in the shop`() {
+        fun names(write: TripWriter.() -> Unit) = build(trip(1, write)).contents().flatten().toSet()
+        assertEquals(FRUIT.toSet() + "Kelloggs Krave", names { shelf(*FRUIT); scan("Kelloggs Krave", after = 29 * MINUTE) })
+        assertEquals(FRUIT.toSet(), names { shelf(*FRUIT); scan("Kelloggs Krave", after = 31 * MINUTE) })
+        assertEquals(setOf("Kelloggs Krave", "milk"), names { scan("Kelloggs Krave"); tick("milk", after = 29 * MINUTE) })
+        assertEquals("not one by way of another", setOf("milk", "Kelloggs Krave"), names {
+            tick("milk"); scan("Kelloggs Krave", after = 20 * MINUTE); scan("Avonmore Custard", after = 20 * MINUTE)
+        })
+        val elsewhere = build(trip(2) { shelf(*FRUIT) }, trip(1) { scan("Kelloggs Krave") })
+        assertEquals("only a shelf of the same trip", listOf(FRUIT.toSet()), elsewhere.contents())
+    }
+
     @Test fun `nothing makes it crash`() {
         val words = listOf("", " ", "milk", "Milk 2L", "???", "牛乳", "0", "1l", "x", "chocolate", "avonmore custard", "CUSTARD", "🍎", "2 x", "pack of 4")
         val times = listOf(Long.MIN_VALUE, -1, 0, 1, NOW - 1, NOW, NOW + 1, NOW + 400 * DAY, Long.MAX_VALUE)

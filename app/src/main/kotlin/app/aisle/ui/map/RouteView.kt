@@ -93,7 +93,7 @@ private fun Key(ready: MapState.Ready) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (Certainty.SKETCH in certainties) KeyEntry("Seen on one trip") { StopMark(Certainty.SKETCH, 0, isHere = false, isStale = false, it) }
+        if (Certainty.SKETCH in certainties) KeyEntry("Still a sketch") { StopMark(Certainty.SKETCH, 0, isHere = false, isStale = false, it) }
         if (Certainty.LIKELY in certainties) KeyEntry("Two trips agree") { StopMark(Certainty.LIKELY, 0, isHere = false, isStale = false, it) }
         if (Certainty.SETTLED in certainties) KeyEntry("Settled") { StopMark(Certainty.SETTLED, 0, isHere = false, isStale = false, it) }
         if (ready.stops.any { it.toGet.isNotEmpty() }) {

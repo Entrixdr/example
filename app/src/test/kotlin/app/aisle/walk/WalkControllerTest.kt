@@ -70,6 +70,11 @@ class WalkControllerTest {
             pass(1)
         }
 
+        fun check() {
+            shop.check()
+            pass(1)
+        }
+
         fun walk(steps: Int) = repeat(steps) {
             sensors.step(clock())
             pass(500)
@@ -196,7 +201,36 @@ class WalkControllerTest {
         shop.switchTo(Store(2, "Big Barn"))
         pass(minute)
         assertTrue(isTracking)
+        repeat(4) {
+            pass(30 * minute)
+            scan()
+            assertTrue("something was scanned in the new shop", isTracking)
+        }
         assertEquals(1, shop.walksStarted)
+        pass(46 * minute)
+        assertAllQuiet()
+    }
+
+    @Test
+    fun `checking barcodes at home starts nothing, and near a shelf it counts`() = onPhone {
+        toFront()
+        repeat(3) { check() }
+        pass(minute)
+        assertEquals(0, timesStarted)
+        runService()
+        pass(1)
+        assertAllQuiet()
+        assertEquals(0, shop.walksStarted)
+        pass(2 * 24 * 60 * minute)
+        scan()
+        assertTrue(isTracking)
+        pass(20 * minute)
+        check()
+        pass(40 * minute)
+        assertTrue("the packet was in the shop", isTracking)
+        check()
+        pass(6 * minute)
+        assertAllQuiet()
     }
 
     @Test

@@ -5,7 +5,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.aisle.core.map.MapSection
+import app.aisle.core.map.StoreMap
+import app.aisle.core.map.StoreMapper
+import app.aisle.core.map.TripTrace
 import app.aisle.core.walk.FloorPlan
+import app.aisle.core.walk.FloorPlanner
+import app.aisle.core.walk.WalkedTrip
+import app.aisle.data.ListItem
 import app.aisle.data.RoomShoppingRepository
 import app.aisle.data.RoomStoreMapRepository
 import app.aisle.data.SeenProduct
@@ -73,8 +80,11 @@ class MapViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun open(saved: SavedStateHandle = SavedStateHandle()) =
-        MapViewModel(shopping, storeMap, settings, walk, saved, clock = { now }, uptime = { uptime })
+    private fun open(
+        saved: SavedStateHandle = SavedStateHandle(),
+        draw: (List<TripTrace>, Long) -> StoreMap = StoreMapper::build,
+        plan: (List<WalkedTrip>) -> FloorPlan = FloorPlanner::plan,
+    ) = MapViewModel(shopping, storeMap, settings, walk, saved, draw, plan, clock = { now }, uptime = { uptime })
             .also { model ->
                 models += model
                 watching.launch { model.state.collect {} }
@@ -169,6 +179,94 @@ class MapViewModelTest {
     }
 
     @Test
+    fun `a double tap on add adds once, and not the next thing along`() {
+        shopWith()
+        look(*desserts)
+        val model = open()
+        model.await { it.stops.size == 1 }
+        model.add("Sherry trifle")
+        model.add("Sherry trifle")
+        model.add("Chocolate mousse")
+        uptime += 1_000
+        model.add("Avonmore custard")
+        val added = model.await { it.listSize > 1 }.stops.single().toGet
+        assertEquals(listOf("Sherry trifle" to 1, "Avonmore custard" to 1), added.map { it.name to it.quantity })
+    }
+
+    @Test
+    fun `a double tap on add does not tick what it has just added`() {
+        shopWith()
+        look(*desserts)
+        val model = open()
+        model.await { it.stops.size == 1 }
+        model.add("Sherry trifle")
+        val added = model.await { it.listSize == 1 }.stops.single().toGet.single()
+        // It is under the thumb now, where the button was.
+        model.tick(added.id)
+        uptime += 1_000
+        model.add("Chocolate mousse")
+        assertEquals(emptyList<ListItem>(), model.await { it.listSize == 2 }.stops.single().picked)
+        uptime += 1_000
+        model.tick(added.id)
+        assertEquals(listOf(added.id), model.await { it.stops.single().picked.isNotEmpty() }.stops.single().picked.map { it.id })
+    }
+
+    @Test
+    fun `a new trip starts at the door, not where the last one ended`() {
+        shopWith("Custard", "Bleach")
+        look(*fruit)
+        look(*desserts)
+        look(*household)
+        val model = open()
+        assertEquals("Bleach", model.await { it.here != null }.next!!.stop.toGet.single().name)
+        runBlocking { shopping.finishTrip(keepUnticked = true) }
+        now += 20 * 60_000
+        for (looking in listOf(model, open())) {
+            val ready = looking.await { it.stops.size == 3 && it.here == null }
+            assertEquals("Custard", ready.next!!.stop.toGet.single().name)
+            assertNull(ready.next.stopsOn)
+        }
+        look(*fruit)
+        assertEquals(1, model.await { it.here != null }.next!!.stopsOn)
+    }
+
+    @Test
+    fun `a map that cannot be drawn leaves the screen standing until it can`() {
+        val unreadable = object : AbstractList<MapSection>() {
+            override val size = 1
+            override fun get(index: Int): MapSection = error("a fault in the map")
+        }
+        var map: () -> StoreMap = { error("a fault in the mapper") }
+        shopWith("Custard")
+        look(*desserts)
+        val model = open(draw = { trips, now -> if (trips.last().sightings.size > 3) StoreMapper.build(trips, now) else map() })
+        val ready = model.await { it.hasFailed }
+        assertEquals(emptyList<Stop>(), ready.stops)
+        assertEquals(1, ready.listSize)
+        model.show(MapView.SHAPE)
+        val shape = model.await { it.shape.hasFailed }.shape
+        assertNull(shape.plan)
+        assertEquals("the rest goes on", Tracking.OFF, shape.tracking)
+
+        map = { StoreMap(unreadable, null, 1) }
+        assertEquals(emptyList<Stop>(), open(draw = { _, _ -> map() }).await { it.hasFailed }.stops)
+
+        look(*household)
+        assertEquals(2, model.await { !it.hasFailed }.stops.size)
+    }
+
+    @Test
+    fun `a shape that cannot be drawn leaves the route standing`() {
+        shopWith("Custard")
+        look(*desserts)
+        val model = open(plan = { error("a fault in the planner") })
+        model.show(MapView.SHAPE)
+        val ready = model.await { it.shape.hasFailed }
+        assertEquals(false, ready.hasFailed)
+        assertEquals("Custard", ready.next!!.stop.toGet.single().name)
+    }
+
+    @Test
     fun `another shop has another map`() {
         shopWith("Custard")
         look(*desserts)
@@ -236,6 +334,19 @@ class MapViewModelTest {
     }
 
     @Test
+    fun `allowing it in the phone's settings is enough after any refusal`() {
+        shopWith()
+        look(*desserts)
+        val model = open()
+        model.show(MapView.SHAPE)
+        model.answered(canAskAgain = true)
+        model.await { it.shape.refusal == Refusal.CAN_ASK_AGAIN }
+        isAllowed = true
+        model.lookAtPermission()
+        assertNull(model.await { it.shape.tracking == Tracking.WAITING }.shape.refusal)
+    }
+
+    @Test
     fun `it follows the tracking that is going on`() {
         isAllowed = true
         settings.state.value = settings.state.value.copy(stepTracking = true)
@@ -246,9 +357,12 @@ class MapViewModelTest {
         model.await { it.shape.tracking == Tracking.WAITING }
         val service = watching.launch { walk.track() }
         model.await { it.shape.tracking == Tracking.RUNNING }
-        walk.stop()
+        model.stopTracking()
         model.await { it.shape.tracking == Tracking.STOPPED }
         runBlocking { service.join() }
+        assertTrue("only this trip", settings.state.value.stepTracking)
+        runBlocking { shopping.finishTrip(keepUnticked = true) }
+        model.await { it.shape.tracking == Tracking.WAITING }
     }
 
     @Test

@@ -15,7 +15,7 @@ import app.aisle.data.SettingsRepository
 import app.aisle.data.ShoppingRepository
 import app.aisle.data.StoreMapRepository
 
-/** Watches for the first scan or tick of a trip while the app is in front, and has the steps tracked from there. */
+/** Watches for the first shelf scan or tick of a trip while the app is in front, and has the steps tracked from there. */
 @Composable
 internal fun TrackSteps(controller: WalkController) {
     val owner = LocalLifecycleOwner.current

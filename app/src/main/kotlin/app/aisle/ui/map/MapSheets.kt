@@ -89,7 +89,7 @@ private fun likeIt(item: ListItem, section: MapSection, nowMillis: Long): String
 }
 
 @Composable
-private fun lastTime(item: ListItem): String? = item.priceCents?.let { "${money(it)} last time" }
+private fun lastTime(item: ListItem): String? = item.priceCents?.let { if (item.priceIsRemembered) "${money(it)} last time" else money(it) }
 
 @Composable
 private fun NotFound(missing: List<Missing>, actions: MapActions, onGo: (String) -> Unit) {
