@@ -231,7 +231,8 @@ class CheckViewModelTest {
         val first = model.scan(BISCUITS)
         assertEquals(1, (model.await<CheckView.Result> { it.swaps is Swaps.Found }.swaps as Swaps.Found).products.size)
         model.openSwap(OATS)
-        model.await<CheckView.Result> { it.diet?.headline == "Contains milk" }
+        // The page before says the same.
+        model.await<CheckView.Result> { it.id != first.id && it.diet?.headline == "Contains milk" }
         model.back()
         assertEquals(Swaps.Found(emptyList()), model.await<CheckView.Result> { it.id == first.id && it.swaps is Swaps.Found }.swaps)
     }
