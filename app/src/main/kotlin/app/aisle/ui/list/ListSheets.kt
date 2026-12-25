@@ -161,7 +161,8 @@ private fun ShopName(name: String, action: String, onDone: (String) -> Unit) {
 @Composable
 private fun ColumnScope.ChangeShop(from: Store, to: Store, actions: ListActions) {
     Text(
-        "You ticked or scanned things at ${from.name}. Moving on ends that trip. What is left on your list comes with you.",
+        "You ticked or scanned things at ${from.name}. Moving on ends that trip. What is left on your list comes with you. " +
+            "If you were at ${to.name} all along, the shelves you scanned go on its map.",
         style = MaterialTheme.typography.bodyLarge,
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

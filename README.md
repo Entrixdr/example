@@ -17,6 +17,26 @@ UK allergens, UK price tags and receipts, £ and €.
 - **Receipt check.** Photograph the receipt to see if anything rang up above the shelf price.
 - **Store map.** A picture of each shop that fills in as you scan shelves and tick things off. If you turn on step tracking, your
   steps during a trip give the map its shape.
+- **Find a product.** Someone asks where the cornflour is. Type a few letters and the app says the aisle, what stands next to it and
+  when it was last seen there. It knows everyday words such as "loo roll", and needs neither a signal nor a shopping list.
+
+## Map a shop and find things in it
+
+1. On the Map tab, tap **Add shelves** and say which aisle you are in. Use the shop's own names: "Aisle 4", "Freezers", "Butcher".
+2. Walk along the shelves with the camera about 30 cm from the labels. What was read shows in a list. Take back what is wrong, or
+   put its name right. Barcodes work too, and anything the camera cannot read can be typed.
+3. At the end of the aisle, tap **Next**. If the app thinks that you have walked on without saying so, it asks.
+4. To find something, type it at the top of the Map tab. From the home screen, hold the app's icon and tap **Find a product**.
+
+How sure an answer is shows in how it looks:
+
+- **A solid sign with the aisle:** it was seen there.
+- **"Close match":** nothing has that name, but this comes near.
+- **"Was in":** it was not seen for six weeks, or that shelf was read again without it. It may have moved.
+- **"Maybe", with a dashed edge:** a guess. Nobody has seen it, but things like it are there.
+
+When something has gone, tap it and then **Not here any more**. When shelves were moved, walk along them again. **Aisles** on the Map
+tab renames, arranges and removes aisles. Finishing a trip or changing shop never takes anything off a map. Deleting the shop does.
 
 ## What the ratings are based on
 
@@ -44,6 +64,13 @@ About 95,000 UK and Irish products are built in, and text and barcodes are read 
 - Product data is written by volunteers. It has gaps and can be out of date. About a quarter of the built-in products
   have no ingredients, and as many have no Nutri-Score.
 - Handwritten tags, glare and small print often do not read. You can always type the price.
+- **The app only knows what it was shown.** If a product was moved and nobody has walked past it since, the app still names the old
+  aisle, and sounds sure for up to six weeks.
+- Not every label is read. From a distance most are not, so check the list as you walk and go closer, or scan the barcode or
+  type the name.
+- On the first walk through a shop the app cannot notice that you are in another aisle. Tap **Next** each time.
+- A search can miss a word that customers use and labels do not. Then there is a guess or nothing, and you can add the product by hand.
+- Finding products and adding shelves have been tested with made-up shops and photos of shelves, not yet in a real shop.
 - The map is a sketch, not a floor plan. Its shape appears only when separate trips agree with each other. So far it has only been tested
   with simulated walks.
 - The built-in products need about 60 MB of free space. On a phone with less, every barcode you check is
