@@ -27,7 +27,14 @@ internal class TripLine private constructor(
      * The displacement between two moments and its variance. Of it, [guessedX] and [guessedY] were walked while the
      * tracker had to guess how the phone was carried. Someone who turned while they put it away went another way there.
      */
-    class Leg(val dx: Double, val dy: Double, val variance: Double, val guessedX: Double, val guessedY: Double)
+    class Leg(
+        val dx: Double,
+        val dy: Double,
+        val variance: Double,
+        val guessedX: Double,
+        val guessedY: Double,
+        val pieces: List<GridPull.Piece>,
+    )
 
     companion object {
         /**
@@ -87,6 +94,10 @@ internal class TripLine private constructor(
         private val doubt = DoubleArray(path.size)
         private val guessedX = DoubleArray(path.size)
         private val guessedY = DoubleArray(path.size)
+        private val stepX = DoubleArray(path.size - 1)
+        private val stepY = DoubleArray(path.size - 1)
+        private val minutes = DoubleArray(path.size - 1) { (path[it + 1].atMillis - path[0].atMillis) / 60_000.0 }
+        private val guessed: DoubleArray
         val onGrid: Boolean
 
         init {
@@ -94,14 +105,13 @@ internal class TripLine private constructor(
             val missed = missedSteps(path)
             val dx = DoubleArray(steps) { (path[it + 1].x - path[it].x) * (1 + missed[it]) }
             val dy = DoubleArray(steps) { (path[it + 1].y - path[it].y) * (1 + missed[it]) }
-            val minutes = DoubleArray(steps) { (path[it + 1].atMillis - path[0].atMillis) / 60_000.0 }
             val grown = DoubleArray(steps) {
                 max(0.0, square(path[it + 1].driftMetres) - square(path[it].driftMetres)) * (1 + missed[it])
             }
             val heading = DriftModel.Heading()
             // The tracker counts on a heading that drifts more and more. What it doubted beyond that is where it had to
             // guess how the phone was carried.
-            val guessed = DoubleArray(steps) {
+            guessed = DoubleArray(steps) {
                 val metres = hypot(dx[it], dy[it])
                 if (metres < 0.01) 0.0
                 else max(0.0, DriftModel.headingVariance(metres, grown[it]) - heading.variance(minutes[it], atan2(dy[it], dx[it])))
@@ -113,8 +123,10 @@ internal class TripLine private constructor(
                 val metres = hypot(dx[i], dy[i])
                 val c = cos(aisles?.get(i) ?: 0.0)
                 val s = sin(aisles?.get(i) ?: 0.0)
-                x[i + 1] = x[i] + c * dx[i] + s * dy[i]
-                y[i + 1] = y[i] - s * dx[i] + c * dy[i]
+                stepX[i] = c * dx[i] + s * dy[i]
+                stepY[i] = c * dy[i] - s * dx[i]
+                x[i + 1] = x[i] + stepX[i]
+                y[i + 1] = y[i] + stepY[i]
                 val wasGuessed = guessed[i] > DriftModel.SURE
                 guessedX[i + 1] = guessedX[i] + if (wasGuessed) x[i + 1] - x[i] else 0.0
                 guessedY[i + 1] = guessedY[i] + if (wasGuessed) y[i + 1] - y[i] else 0.0
@@ -142,6 +154,7 @@ internal class TripLine private constructor(
         fun leg(from: Int, to: Int) = Leg(
             x[to] - x[from], y[to] - y[from], doubt[to] - doubt[from] + STANDING_VARIANCE,
             guessedX[to] - guessedX[from], guessedY[to] - guessedY[from],
+            GridPull.straightPieces(stepX, stepY, minutes, guessed, from until to),
         )
     }
 }

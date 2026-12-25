@@ -152,6 +152,8 @@ internal class WalkingDirection {
             restUp = up
             restSince = at
         }
+        // Smoothing never gets from one direction to its opposite, as when the phone is turned over.
+        if (at - restSince > REST_MILLIS && smoothUp!!.angleTo(restUp) > RESTING) smoothUp = restUp
         followCarry(at, gap)
 
         val newest = if (sampleCount > 0) samples[((sampleCount - 1) % HISTORY).toInt()] else null
@@ -193,7 +195,9 @@ internal class WalkingDirection {
         val since = movingSince
         if (since == null) {
             val moved = up.angleTo(current.up)
-            if (moved > MOVED || moved > MOVED_GRIP && gripOf(up) != current.grip || isTrusted(current) && isUpright(up)) {
+            if (moved > MOVED || moved > MOVED_GRIP && gripOf(up) != current.grip ||
+                isTrusted(current) && isUpright(up) || current.grip == Grip.UPRIGHT && isLowered(up)
+            ) {
                 movingSince = at
                 departure = departureFrom(current, at)
             } else {
@@ -227,6 +231,8 @@ internal class WalkingDirection {
 
     /** Well past where a phone in the hand is, so that one held on the limit does not go back and forth. */
     private fun isUpright(up: Axis) = atan2(up.y, up.z) > FRONT_UNTIL + 0.12
+
+    private fun isLowered(up: Axis) = gripOf(up) == Grip.IN_FRONT && atan2(up.y, up.z) < FRONT_UNTIL - 0.07
 
     private fun gripOf(up: Axis): Grip {
         val pitch = atan2(up.y, up.z)
@@ -415,8 +421,8 @@ internal class WalkingDirection {
         const val CALM = 12 * PI / 180
         const val AT_REST = 5 * PI / 180
 
-        /** Radians of pitch. Steeper than this the phone may as well stand in a pocket. */
-        const val FRONT_UNTIL = 1.0
+        /** Radians of pitch. People read a phone at up to about 70 degrees. Steeper, it may as well stand in a pocket. */
+        const val FRONT_UNTIL = 1.35
         const val REST_MILLIS = 300L
         const val SETTLE_MILLIS = 500L
         const val SETTLE_AT_MOST_MILLIS = 2_000L

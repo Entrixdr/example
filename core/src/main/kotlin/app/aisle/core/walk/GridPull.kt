@@ -74,6 +74,39 @@ internal object GridPull {
         return angles
     }
 
+    /** A straight piece of a walk. [metres] counts less where the direction was guessed. */
+    class Piece(val angle: Double, val metres: Double)
+
+    fun straightPieces(dx: DoubleArray, dy: DoubleArray, minutes: DoubleArray, guessed: DoubleArray, part: IntRange): List<Piece> =
+        stretches(dx, dy, minutes, guessed, part).map { Piece(it.angle, it.weight) }
+
+    /** The direction modulo a quarter turn that most pieces run along, and how much that says. */
+    class Aisles(val angle: Double, private val clearness: Double, private val metres: Double) {
+        /** Also when they go every way after so many metres: then the shop has none, and any direction will do. */
+        val isKnown get() = clearness > CROWDED || metres > ENOUGH_METRES
+        override fun toString() = "z=%.2f metres=%.0f".format(clearness, metres)
+    }
+
+    /**
+     * People cut corners and cross wide aisles at an angle, so the aisles run where the [pieces] crowd together, which is
+     * not their average.
+     */
+    fun aislesOf(pieces: List<Piece>): Aisles? {
+        val total = pieces.sumOf { it.metres }
+        if (total < LEAST_METRES) return null
+        fun off(piece: Piece, angle: Double) = foldAngle(4 * (piece.angle - angle)) / 4
+        fun near(piece: Piece, angle: Double) = piece.metres * exp(-square(off(piece, angle) / CROWD) / 2)
+        fun crowd(angle: Double) = pieces.sumOf { near(it, angle) }
+        var angle = (0 until 90).map { it * PI / 180 }.maxBy(::crowd)
+        repeat(5) { angle += pieces.sumOf { near(it, angle) * off(it, angle) } / crowd(angle) }
+
+        val count = total * total / pieces.sumOf { square(it.metres) }
+        val byChance = CROWD * sqrt(2 * PI) / (PI / 2)
+        return Aisles(angle, (crowd(angle) / total - byChance) * sqrt(count), total)
+    }
+
+    private fun square(v: Double) = v * v
+
     /** Runs of steps with the phone carried one way: the doubt stays the same and they did not stop. */
     private fun parts(minutes: DoubleArray, guessed: DoubleArray): List<IntRange> {
         val parts = mutableListOf<IntRange>()
@@ -172,6 +205,13 @@ internal object GridPull {
 
     private const val CLEAR = 0.45
     private const val CLEAR_OF_CHANCE = 2.0
+
+    private const val CROWD = 6 * PI / 180
+
+    // Of simulated plans above the first 1 in 50 lay more than 15 degrees askew, below it half. Shops where people really
+    // walk every way stay below it for good, so after the second the best guess has to do.
+    private const val CROWDED = 1.1
+    private const val ENOUGH_METRES = 600.0
 
     private const val SMOOTH_MINUTES = 1.5
     private const val HOLD_METRES = 4.0

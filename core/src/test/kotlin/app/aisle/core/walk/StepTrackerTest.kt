@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.atan2
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -75,6 +76,28 @@ class StepTrackerTest {
         script.walk(10) { held(90.0) }
         assertAt(0.0, 20 * step, script.tracker, 0.5)
     }
+
+    @Test fun `a phone read at a steep angle leads the way from shelf to shelf`() {
+        for (steep in listOf(50.0, 62.0, 68.0)) {
+            val script = Script()
+            // Each shelf, the way they leave it and how far the phone leans while they walk there. The walk starts at a shelf.
+            val legs = listOf(Triple(90.0, 15.0, steep), Triple(-80.0, 100.0, 40.0), Triple(10.0, -120.0, steep), Triple(180.0, 60.0, steep))
+            val went = legs.map { (shelf, leaves, pitch) ->
+                script.stand(3_000) { held(shelf, 88.0) }
+                val from = script.tracker.here!!
+                script.walk(10) { part ->
+                    val done = (part * 12).coerceAtMost(1.0)
+                    held(shelf + foldDegrees(leaves - shelf) * done, 88 + (pitch - 88) * done)
+                }
+                Math.toDegrees(atan2(script.tracker.y - from.y, script.tracker.x - from.x))
+            }
+            for ((i, leg) in legs.withIndex()) {
+                assertEquals("way ${i + 1} at $steep: $went", 0.0, foldDegrees(went[i] - went[0] - (leg.second - legs[0].second)), 15.0)
+            }
+        }
+    }
+
+    private fun foldDegrees(angle: Double) = Math.toDegrees(foldAngle(Math.toRadians(angle)))
 
     @Test fun `the path keeps its direction when the phone goes into a pocket and back`() {
         val script = Script()

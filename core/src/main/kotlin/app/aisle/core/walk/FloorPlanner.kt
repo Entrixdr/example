@@ -103,8 +103,13 @@ object FloorPlanner {
         /** How far the trips are from agreeing: at most 1 when they do. */
         val strain = typicalMiss / max(1e-3, minOf(MISS_METRES, MISS_SHARE * size))
         val mostShared = solver.disagreements.maxOfOrNull { it.size } ?: 0
+
+        /** The aisles in the axes of the draft. */
+        val aisles by lazy { GridPull.aislesOf(solver.joined.flatMap { it.piecesOn(solver.x, solver.y) }) }
+
         val isAgreed = solver.joined.size >= 2 && mostShared >= SHARED_SECTIONS && shown.size >= SHARED_SECTIONS &&
-            strain < (if (solver.joined.size < SEVERAL_TRIPS) FEW_TRIPS_STRAIN else 1.0) && againstChance() > BEYOND_CHANCE
+            strain < (if (solver.joined.size < SEVERAL_TRIPS) FEW_TRIPS_STRAIN else 1.0) && againstChance() > BEYOND_CHANCE &&
+            aisles?.isKnown == true
 
         /**
          * How unlikely it is that trips with nothing in common would agree this well, as -ln of the probability. The best
@@ -181,7 +186,7 @@ object FloorPlanner {
             if (count > 8 && count % 8 != 0) continue
             val firstLines = lines.take(count)
             val first = draftOf(firstLines)?.takeIf { it.isAgreed } ?: continue
-            val aisles = aisleAngle(draft)
+            val aisles = -(draft.aisles?.angle ?: 0.0)
             val between = angleBetween(first, lowestStart(firstLines, first), draft)
             return aisles + QUARTER * Math.rint((between - aisles) / QUARTER)
         }
@@ -190,7 +195,7 @@ object FloorPlanner {
 
     /** Of the four angles that put the aisles along x and y the one that has the starts of the trips lowest. */
     private fun lowestStart(lines: List<TripLine>, draft: Draft): Double {
-        val aisles = aisleAngle(draft)
+        val aisles = -(draft.aisles?.angle ?: 0.0)
         return (0 until 4).map { aisles + it * QUARTER }.minBy { height(lines, draft, it) }
     }
 
@@ -217,15 +222,6 @@ object FloorPlanner {
         val c = pairs.sumOf { (a, b) -> (a.first - ax) * (b.first - bx) + (a.second - ay) * (b.second - by) }
         val s = pairs.sumOf { (a, b) -> (a.second - ay) * (b.first - bx) - (a.first - ax) * (b.second - by) }
         return atan2(s, c)
-    }
-
-    /** The angle that turns the aisles onto the axes, from the trips that show them or else from the ways between sections. */
-    private fun aisleAngle(draft: Draft): Double {
-        val onGrid = draft.solver.joined.filter { it.onGrid }
-        val angles = if (onGrid.isNotEmpty()) onGrid.map { it.angle to 1.0 } else draft.solver.joined.flatMap { it.directions() }
-        val c = angles.sumOf { (angle, weight) -> weight * cos(4 * angle) }
-        val s = angles.sumOf { (angle, weight) -> weight * sin(4 * angle) }
-        return -atan2(s, c) / 4
     }
 
     private fun median(values: List<Double>) = if (values.isEmpty()) Double.MAX_VALUE else values.sorted()[values.size / 2]
