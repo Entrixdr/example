@@ -43,6 +43,9 @@ internal object TagTruth {
     val photos: List<String> = FixtureJson.resource("/ocr/tags/truth.json").asMap().keys
         .filter { TagTruth::class.java.getResource("/ocr/tags/$it.json") != null }
 
+    val otherPhotos: List<String> = FixtureJson.resource("/ocr/tags/truth.json").asMap().keys
+        .filter { TagTruth::class.java.getResource("/ocr/tags/other/$it.json") != null }
+
     fun of(photo: String): List<TruthTag> = FixtureJson.resource("/ocr/tags/truth.json").asMap()[photo].asList().map { t ->
         val m = t.asMap()
         TruthTag(
@@ -103,9 +106,9 @@ internal object TagTruth {
 
     private fun near(a: Double, b: Double) = abs(a - b) <= 0.01 * b
 
-    fun score(photo: String): PhotoScore {
+    fun score(photo: String, folder: String = "/ocr/tags"): PhotoScore {
         val truth = of(photo)
-        val tags = ShelfTagParser.parse(FixtureJson.frame("/ocr/tags/$photo.json"))
+        val tags = ShelfTagParser.parse(FixtureJson.frame("$folder/$photo.json"))
         val matched = tags.map { it to match(it, truth) }
         val right = matched.filter { (tag, t) -> rightPrice(tag, t) }
         val wrong = matched.filter { (tag, t) -> !rightPrice(tag, t) }

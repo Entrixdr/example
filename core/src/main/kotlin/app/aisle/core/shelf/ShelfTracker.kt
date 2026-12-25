@@ -19,6 +19,9 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
     /** One physical tag on the shelf. [box] is where it should be in the current frame. */
     private class Track(var box: OcrBox) {
         val readings = ArrayDeque<Reading>()
+
+        /** How often each price was read since the tag came into view. */
+        val votes = HashMap<Long, Int>()
         var lastSeen = 0
         var shown: ShelfTag? = null
     }
@@ -54,12 +57,13 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
             track.box = tag.box
             track.lastSeen = frame
             track.readings += Reading(frame, tag)
+            track.votes.merge(tag.priceCents, 1, Int::plus)
         }
         for (track in tracks) {
             track.readings.removeAll { it.frame <= frame - window }
             if (track.lastSeen == frame) track.shown = settled(track)
-            if (track.shown != null && track !in shown) shown += track
         }
+        shown += inShelfOrder(tracks.filter { it.shown != null && it !in shown }) { it.box }
         tracks.removeAll { frame - it.lastSeen >= if (it.shown != null) window * 2 else window }
         shown.removeAll { it !in tracks }
         return shown.mapNotNull { it.shown }
@@ -86,9 +90,11 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
         val sizeFits = if (tag.size == null || sizes.isEmpty()) null else sizes.any { sameSize(it, tag.size) }
         // Tags differ in how much of them was read, so their middles are only roughly comparable.
         val reach = max(max(track.box.width, tag.box.width), 2 * max(track.box.height, tag.box.height)).toDouble()
-        val distance = if (moved) hypot((track.box.centerX - tag.box.centerX).toDouble(), (track.box.centerY - tag.box.centerY).toDouble()) / reach else null
+        val apart = hypot((track.box.centerX - tag.box.centerX).toDouble(), (track.box.centerY - tag.box.centerY).toDouble()) / reach
+        val distance = if (moved) apart else null
         if (distance != null && distance > 0.8) return null
-        val isHere = distance != null && distance < 0.35
+        // Without a tag to tell how the picture moved, only what was in the same spot a moment ago can be the same tag.
+        val isHere = if (moved) apart < 0.35 else apart < 0.2 && frame - track.lastSeen <= 2
         val sameProduct = alike != null && alike >= 0.75 && sizeFits != false
         if (!samePrice && !(isHere && (alike == null || alike >= 0.4)) && !(sameProduct && !(moved && !isHere))) return null
         if (samePrice && alike != null && alike < 0.4 && !isHere) return null
@@ -142,7 +148,10 @@ class ShelfTracker(private val needed: Int = 3, private val window: Int = 6) {
             else -> now
         }
         val own = readings.filter { it.priceCents == price }.ifEmpty { return track.shown?.copy(box = track.box, quality = ReadQuality.DOUBTFUL) }
-        val disputed = counts.any { it.key != price && it.value * 3 > own.size }
+        // One rival reading in five is a slip. Judged over all readings so far too, so that a slip does not unsettle a
+        // tag that was read well for a while.
+        val ever = track.votes.getValue(price)
+        val disputed = counts.any { it.key != price && it.value * 4 > own.size && track.votes.getValue(it.key) * 4 > ever }
 
         val printed = majority(own.mapNotNull { it.printedUnitPrice }, ::sameUnitPrice)
         val size = majority(own.mapNotNull { it.size }, ::sameSize)

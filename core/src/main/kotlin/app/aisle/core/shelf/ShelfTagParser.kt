@@ -5,6 +5,7 @@ import app.aisle.core.MultiBuy
 import app.aisle.core.OcrBox
 import app.aisle.core.OcrFrame
 import app.aisle.core.PackSize
+import app.aisle.core.SizeUnit
 import app.aisle.core.UnitPrice
 import kotlin.math.abs
 import kotlin.math.max
@@ -118,6 +119,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
                     places += read.words.map { it.place }
                     done += waiting.filter { a -> a.words.any { it in read.words } }
                     val tag = toTag(region, read, typicalHeight)
+                    done += waiting.filter { a -> isSmallPrintUnder(a, region.anchor.amount!!) }
                     if (tag == null) done += waiting.filter { a -> isLeftover(a, region) }
                     else {
                         out += Candidate(tag, region.anchor.amount!!, read)
@@ -134,6 +136,10 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         }
         return withoutLooseOffers(out)
     }
+
+    /** A much smaller number right under the price is a unit price or a saving whose words could not be read. */
+    private fun isSmallPrintUnder(a: Amount, main: Amount) = a.height < main.height * 0.7 && a.place.overlapX(main.place) > 0 &&
+        a.place.top - main.place.bottom in -main.height * 0.3..main.height * 0.8
 
     /** With the large price unreadable, "$1.43" below it is a unit price or a saving and must not take its place. */
     private fun isLeftover(a: Amount, refused: Region): Boolean {
@@ -208,9 +214,8 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
 
     /** Large numbers that lost digits to the photo's edge or a neighbour: no price, but proof of another tag. */
     private fun cutOffNumbers(anchors: List<Anchor>): List<Anchor> {
-        val taken = amounts.prices.flatMap { it.words }.toSet()
         return page.words.filter { w ->
-            w !in taken && w.digits >= 1 && Regex("[$€£S]?[\\d.,]{2,5}").matches(w.upper) && anchors.any {
+            !amounts.explains(w) && w.digits >= 1 && Regex("[$€£S]?[\\d.,]{2,5}").matches(w.upper) && anchors.any {
                 w.place.height > it.height * 0.75 && abs(w.place.centerY - it.place.centerY) < it.height
             }
         }.map { Anchor(it.place, null) }
@@ -275,11 +280,13 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val sizeCheck = if (main.form == PriceForm.LOOSE) amounts.unitPrices.first { u -> main.words.any { it in u.words } }.printed!!
             .let { SizeCheck(PackSize(1.0, it.unit), it, agrees = true, contradicts = false) }
         else inCents ?: check(confirmed.map { it.cents }, sizes + listOfNotNull(name.size), units, others)
+        // An unexplained number under the price is most likely its unit price. If the size does not fit it, the size is wrong.
+        val size = sizeCheck.size.takeIf { sizeCheck.agrees || units.isNotEmpty() || others.none { labels.isEmpty() && isSmallPrintUnder(it, main) } }
         val saveCheck = roles.regular != null && saves.any { roles.regular.cents - it.cents == (roles.member ?: roles.price).cents }
 
         val repeated = repeats.mapNotNull { it.printed?.cents?.toLong() }
         val verified = sizeCheck.agrees || saveCheck || confirmed.any { it.cents in repeated }
-        val parts = listOf(name.text.isNotEmpty(), sizeCheck.size != null, units.isNotEmpty() || sizeCheck.unitPrice != null).count { it } +
+        val parts = listOf(name.text.isNotEmpty(), size != null, units.isNotEmpty() || sizeCheck.unitPrice != null).count { it } +
             (if (labels.values.any { it != null } || saves.isNotEmpty() || others.any { it.cents == main.cents }) 1 else 0)
         val formOk = confirmed.all { amount ->
             when (amount.form) {
@@ -294,7 +301,7 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             priceCents = roles.price.cents,
             memberCents = roles.member?.cents,
             multiBuy = multiBuy,
-            size = sizeCheck.size,
+            size = size,
             unitPrice = sizeCheck.unitPrice,
             name = name.text,
             verified = verified,
@@ -380,8 +387,6 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
         val unlabelled: Amount? = null,
     )
 
-    private fun unusual(unit: UnitReading): List<UnitPrice> = unit.shifted - unit.usual.toSet()
-
     private fun unitPriceIn(small: Amount, cents: Long, sizes: List<SizeReading>): SizeCheck? {
         val size = sizes.firstNotNullOfOrNull { it.printed } ?: return null
         val implied = UnitPrice(small.cents / 10 / 10.0, size.unit)
@@ -396,19 +401,17 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             if (agrees(cents, s, u)) return SizeCheck(matchDimension(s, u), u, agrees = true, contradicts = false)
         }
         // A reading with a restored point or a dropped case count needs a much closer match to count.
-        fun close(cents: Long, s: PackSize, u: UnitPrice) = agrees(cents, s, u, tolerance = 0.006, slackCents = 0.0)
         for (cents in prices) for (unit in units) for (size in sizes) {
-            val plainSizes = listOfNotNull(size.printed, size.afterDash)
-            val pairs = plainSizes.flatMap { s -> (listOfNotNull(unit.printed) + unit.shifted).map { s to it } } +
-                size.shifted.flatMap { s -> listOfNotNull(unit.printed).map { s to it } }
-            pairs.firstOrNull { (s, u) -> u !in unusual(unit) && close(cents, s, u) }?.let { (s, u) ->
-                return SizeCheck(matchDimension(s, u), u, agrees = true, contradicts = false)
-            }
-            // Both may have lost their point: 12 oz at 1.1658 or .12 oz at 116.58. The price is right either way.
-            size.shifted.firstNotNullOfOrNull { s -> unit.usual.firstOrNull { u -> close(cents, s, u) }?.let { s to it } }?.let { (s, u) ->
-                return SizeCheck(matchDimension(s, u), u, agrees = true, contradicts = false)
-            }
-            if (pairs.any { (s, u) -> close(cents, s, u) }) return SizeCheck(null, null, agrees = true, contradicts = false)
+            val sizeReadings = listOfNotNull(size.printed, size.afterDash).map { it to 0 } + size.shifted.map { it to 1 }
+            val unitReadings = listOfNotNull(unit.printed).map { it to 0 } + unit.shifted.map { it to if (it in unit.usual) 1 else 3 }
+            val fitting = sizeReadings.flatMap { s -> unitReadings.map { u -> Triple(s.first, u.first, s.second + u.second) } }
+                .filter { (s, u) -> agrees(cents, s, u, tolerance = 0.006, slackCents = 0.0) }
+            val fewest = fitting.minOfOrNull { it.third } ?: continue
+            val likely = fitting.filter { it.third == fewest }
+            val amounts = likely.map { it.first.baseAmount }
+            // "85 OZ" at "9.00" may be 85 oz at 9.0¢ or .85 oz at $9.00. The price is right either way, the size is anyone's guess.
+            if (fewest >= 3 || amounts.max() > amounts.min() * 1.01) return SizeCheck(null, null, agrees = true, contradicts = false)
+            return likely.first().let { (s, u) -> SizeCheck(matchDimension(s, u), u, agrees = true, contradicts = false) }
         }
         val size = sizes.firstOrNull { s -> s.printed != null && units.any { u -> u.printed != null && matchDimension(s.printed, u.printed) != null } }?.printed
             ?: sizes.mapNotNull { it.printed }.let { all -> all.firstOrNull { it.dimension != Dimension.COUNT } ?: all.firstOrNull() }
@@ -423,8 +426,9 @@ private class TagReader(private val page: TagPage, private val amounts: TagAmoun
             }
         }
         if (size != null && unit == null) {
+            val per = if (size.unit == SizeUnit.G || size.unit == SizeUnit.ML) 100.0 else 1.0
             for (cents in prices) for (perUnit in units.mapNotNull { it.centsPerUnknownUnit }) {
-                val implied = UnitPrice(perUnit, size.unit)
+                val implied = UnitPrice(perUnit, size.unit, per)
                 if (agrees(cents, size, implied)) return SizeCheck(size, implied, agrees = true, contradicts = false)
             }
         }

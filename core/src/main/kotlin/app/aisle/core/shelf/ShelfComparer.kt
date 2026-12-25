@@ -1,6 +1,7 @@
 package app.aisle.core.shelf
 
 import app.aisle.core.Dimension
+import app.aisle.core.OcrBox
 import app.aisle.core.SizeUnit
 import app.aisle.core.UnitPrice
 import app.aisle.core.itemKey
@@ -23,7 +24,7 @@ object ShelfComparer {
         val priced = products.mapNotNull { priced(it, useMemberPrices) }
         val groups = priced.groupBy { it.unit.dimension }.values.sortedByDescending { it.size }
         val comparable = groups.flatMap(::rankAlike)
-        val rest = shelfOrder(products.filter { tag -> priced.none { it.tag === tag } })
+        val rest = inShelfOrder(products.filter { tag -> priced.none { it.tag === tag } }) { it.box }
         return ShelfComparison(comparable + rest.map { RankedTag(it, unitPrice = null, isBest = false) })
     }
 
@@ -77,14 +78,15 @@ object ShelfComparer {
             else -> null
         }
     }
+}
 
-    /** Row by row from the top, each from left to right. */
-    private fun shelfOrder(tags: List<ShelfTag>): List<ShelfTag> {
-        val rows = mutableListOf<MutableList<ShelfTag>>()
-        for (tag in tags.sortedBy { it.box.centerY }) {
-            val row = rows.lastOrNull()?.takeIf { row -> row.any { tag.box.centerY < it.box.bottom && it.box.centerY > tag.box.top } }
-            if (row != null) row += tag else rows += mutableListOf(tag)
-        }
-        return rows.flatMap { row -> row.sortedBy { it.box.left } }
+/** Row by row from the top, each from left to right. */
+internal fun <T> inShelfOrder(things: List<T>, box: (T) -> OcrBox): List<T> {
+    val rows = mutableListOf<MutableList<T>>()
+    for (thing in things.sortedBy { box(it).centerY }) {
+        val b = box(thing)
+        val row = rows.lastOrNull()?.takeIf { row -> row.any { b.centerY < box(it).bottom && box(it).centerY > b.top } }
+        if (row != null) row += thing else rows += mutableListOf(thing)
     }
+    return rows.flatMap { row -> row.sortedBy { box(it).left } }
 }

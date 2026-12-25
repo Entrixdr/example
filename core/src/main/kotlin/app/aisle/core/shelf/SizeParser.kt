@@ -103,6 +103,7 @@ object SizeParser {
             if (m.value.none { it.isDigit() }) m.value else m.value.replace('O', '0').replace('I', '1').replace('L', '1')
         }
         .replace(Regex("(?<=\\d\\s?)0Z(?![A-Z0-9])"), "OZ")
+        .replace(Regex("(?<=\\d\\.\\d\\s)02(?![A-Z0-9.,])"), "OZ")
         .replace(Regex("(?<=(?:PER|FL\\.?)\\s?)0Z(?![A-Z0-9])"), "OZ")
         .replace(Regex("(?<![A-Z0-9])O(?=[.,]\\d)"), "0")
         // "24s": how British packs state a count.

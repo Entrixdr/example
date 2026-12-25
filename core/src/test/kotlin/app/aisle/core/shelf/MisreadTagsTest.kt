@@ -105,4 +105,66 @@ class MisreadTagsTest {
         assertEquals(1660.0, size("Heinz Baked Beans 4 pack 415g", "£3.75", "22.6p per 100g"), 0.1)
         assertEquals(150.0, size("Tayto Cheese Onion 6 pack 150g", "£2.00", "£1.33 per 100g"), 0.1)
     }
+
+    @Test
+    fun `a size and a unit price that fit in two ways give no size`() {
+        // .85 oz at $9.00 an ounce, or 85 oz at 9.0¢: a hundredfold difference in value.
+        val tag = Sheet().text("SPICE ISLAND ROSEMARY", 100, 100, 24).text("85 OZ", 120, 130, 14).text("9.00 PER OZ", 100, 150, 16).text("$7.65", 280, 130, 50).read().single()
+        assertEquals(765L, tag.priceCents)
+        assertTrue(tag.toString(), tag.size == null || tag.size!!.baseAmount < 30)
+        assertTrue(tag.toString(), tag.printedUnitPrice == null || tag.printedUnitPrice!!.cents == 900.0)
+    }
+
+    @Test
+    fun `a pound sign read as the letter C still starts a price`() {
+        assertEquals(listOf(125L, 125L), Sheet().text("C1.25", 100, 200, 24).text("c1,25", 330, 196, 24).read().map { it.priceCents })
+    }
+
+    @Test
+    fun `a unit price in cents without its point still confirms the price`() {
+        val tag = Sheet().text("CMPBL COND SOUP CONSOMME", 100, 100, 11).text("10.5 02", 90, 118, 12).text("249", 170, 126, 45).text("238¢", 270, 150, 14).read().single()
+        assertEquals(ReadQuality.GOOD, tag.quality)
+        assertEquals(PackSize(10.5, SizeUnit.OZ), tag.size)
+        assertEquals(23.8, tag.printedUnitPrice!!.cents, 1e-9)
+    }
+
+    @Test
+    fun `pence per something unreadable are never per ounce`() {
+        val tag = Sheet().text("Alpro Big Pot", 283, 259, 13).text("Yog Alt 500G", 285, 281, 14).text("£2.30", 380, 261, 25).text("46p per o", 288, 301, 10).read().single()
+        assertEquals(ReadQuality.GOOD, tag.quality)
+        assertEquals(SizeUnit.G to 100.0, tag.printedUnitPrice!!.let { it.unit to it.per })
+    }
+
+    @Test
+    fun `a logo read as a sign behind the price does not hide it`() {
+        val tag = Sheet().text("FRONTIER HERB BERBERE ORG", 100, 100, 22).text("5.99%", 110, 126, 64).text("$2.61 UNIT PRICE PER WOZ", 100, 194, 24).read().single()
+        assertEquals(599L, tag.priceCents)
+    }
+
+    @Test
+    fun `a lost point in the unit price alone leaves the size as printed`() {
+        val tag = Sheet().text("TOASTED SESAME", 100, 100, 14).text("2 OZ", 330, 104, 14).text("$10.49", 120, 120, 50).text("$5245 PER OZ", 330, 150, 12).read().single()
+        assertEquals(PackSize(2.0, SizeUnit.OZ), tag.size)
+        assertEquals(524.5, tag.printedUnitPrice!!.cents, 1e-9)
+    }
+
+    @Test
+    fun `a unit price below the price does not cut its tag in two`() {
+        val seen = Sheet(1600, 993).text("4 OZ", 4, 413, 13).text("FRONTIER HERB", 203, 382, 23).text("PUMPKIN PIE SPICE", 200, 408, 20)
+            .text("1.72 OZ", 411, 414, 15).text("5.99", 201, 432, 60).text("$3.49", 203, 493, 42).text("UNIT PRICE", 296, 498, 14).text("PER WOZ", 297, 511, 17)
+            .text("FRONTIER HERB", 668, 384, 23).text("SAFFRON", 664, 404, 24).text("0.5 GM", 878, 412, 15).text("13.49", 665, 434, 60)
+            .text("85", 1539, 433, 60).text("$2.86", 1543, 498, 33).read()
+        assertEquals(listOf(599L, 1349L), seen.map { it.priceCents })
+        assertEquals(PackSize(1.72, SizeUnit.OZ), seen[0].size)
+        assertEquals("FRONTIER HERB PUMPKIN PIE SPICE", seen[0].name)
+        assertEquals(PackSize(0.5, SizeUnit.G), seen[1].size)
+    }
+
+    @Test
+    fun `a small number right under the price is not a tag of its own`() {
+        val seen = Sheet().text("SPICY CURRY POWDER", 100, 100, 22).text("$8.39", 100, 124, 52).text("$3.00", 104, 178, 26)
+            .text("CURRY PWDR", 500, 100, 22).text("749", 500, 124, 58).text("$9.25", 502, 184, 30).read()
+        assertTrue(seen.toString(), seen.none { it.priceCents == 300L || it.priceCents == 925L })
+        assertTrue(seen.toString(), seen.any { it.priceCents == 839L })
+    }
 }

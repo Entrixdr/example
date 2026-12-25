@@ -178,5 +178,50 @@
   "tag_uk7502_1": [
     {"box": [300, 213, 531, 335], "price": 39, "name": "Everyday Essentials Strawberry Jam", "size": "454g", "unit": ["8.6p per 100g"], "counted": true}
   ],
-  "tag_uk63756_0": []
+  "tag_uk63756_0": [],
+  "tag_120489_0": [
+    {"box": [162, 353, 497, 588], "price": 749, "name": "SIMPLY ORGANIC CURRY PWDR ORG", "size": "3 OZ", "unit": ["$2.50 per OZ"], "counted": true},
+    {"box": [588, 351, 914, 580], "price": 839, "name": "SIMPLY ORGANIC SPICY CURRY POWDER ORG", "size": "2.8 OZ", "unit": ["$3.00 per OZ"], "counted": true},
+    {"box": [1008, 349, 1336, 577], "price": 749, "name": "SIMPLY ORGANIC DILL WEED C/S ORG", "size": "0.81 OZ", "unit": ["$9.25 per OZ"], "counted": true},
+    {"box": [0, 370, 35, 575], "name": "", "counted": false, "price": null, "note": "cut off by the photo's edge"},
+    {"box": [1435, 360, 1503, 565], "name": "SIMPLY EVERY", "counted": false, "price": null, "note": "cut off by the photo's edge"}
+  ],
+  "tag_120492_0": [
+    {"box": [158, 375, 505, 620], "price": 599, "name": "FRONTIER HERB PUMPKIN PIE SPICE", "size": "1.72 OZ", "unit": ["$3.49 per OZ"], "counted": true},
+    {"box": [630, 375, 965, 620], "price": 1349, "name": "FRONTIER HERB SAFFRON 1/2 GRAM", "size": "0.5 G", "unit": ["$26.98 per G"], "counted": true},
+    {"box": [1115, 375, 1450, 620], "price": 599, "name": "FRONTIER HERB BERBERE ORG", "size": "2.3 OZ", "unit": ["$2.61 per OZ"], "counted": true},
+    {"box": [0, 375, 70, 620], "name": "", "counted": false, "price": null, "note": "cut off by the photo's edge"},
+    {"box": [1505, 375, 1600, 620], "name": "FRONTI CAJUN", "counted": false, "price": null, "note": "cut off by the photo's edge"}
+  ],
+  "tag_125749_0": [
+    {"box": [130, 690, 378, 808], "price": 249, "name": "CMPBL BROTH CHICKEN CONDENSED", "size": "10.5 OZ", "unit": ["23.8¢ per OZ"], "counted": true},
+    {"box": [378, 690, 630, 810], "price": 249, "name": "CMPBL COND SOUP CONSOMME", "size": "10.5 OZ", "unit": ["23.8¢ per OZ"], "counted": true},
+    {"box": [720, 695, 985, 815], "price": 199, "name": "S SEL COND SOUP CREAM OF CHICKEN", "size": "10.5 OZ", "unit": ["19.0¢ per OZ"], "counted": true},
+    {"box": [968, 700, 1285, 965], "price": 199, "name": "S SEL COND SOUP CREAM OF CHICKEN HEALTHY", "size": "10.5 OZ", "unit": ["19.0¢ per OZ"], "counted": true},
+    {"box": [1255, 700, 1575, 970], "price": 199, "name": "S SEL SOUP CREAM OF CHICKEN 98% FAT FREE", "size": "10.5 OZ", "unit": ["19.0¢ per OZ"], "counted": true},
+    {"box": [0, 690, 48, 805], "name": "", "counted": false, "price": null, "note": "cut off by the photo's edge"},
+    {"box": [1535, 590, 1600, 770], "name": "", "counted": false, "price": null, "note": "cut off by the photo's edge"}
+  ],
+  "tag_128053_0": [
+    {"box": [248, 295, 492, 433], "price": 649, "name": "SPICE ISLANDS POPPY SEED", "size": "2.6 OZ", "unit": ["$2.50 per OZ"], "counted": true},
+    {"box": [503, 278, 756, 418], "price": 759, "name": "SPICE ISLAND PAPRIKA", "size": "2.1 OZ", "unit": ["$3.61 per OZ"], "counted": true},
+    {"box": [858, 262, 1106, 408], "price": 765, "name": "SPICE ISLAND ROSEMARY", "size": "0.85 OZ", "unit": ["$9.00 per OZ"], "counted": true},
+    {"box": [1150, 252, 1480, 398], "price": 1399, "name": "SPICE ISLAND VANILLA BEAN", "size": "0.12 OZ", "unit": ["$116.58 per OZ"], "counted": true},
+    {"box": [0, 303, 58, 443], "name": "", "counted": false, "price": null, "note": "cut off by the photo's edge"}
+  ],
+  "tag_12376_0": [
+    {"box": [738, 282, 1030, 408], "price": 375, "name": "Yakult Original", "size": "8 x 65ml", "unit": ["72.1p per 100ml"], "counted": true},
+    {"box": [0, 305, 243, 428], "price": 430, "name": "Raspberry No Sugar", "size": "6 x 67.5g", "unit": ["£1.06 per 100g"], "counted": false, "note": "cut off by the photo's edge"},
+    {"box": [1092, 282, 1168, 390], "name": "Yakult", "counted": false, "price": null, "note": "cut off by the photo's edge"}
+  ],
+  "tag_12710_0": [
+    {"box": [262, 240, 465, 330], "price": 230, "name": "Alpro Big Pot Vanilla Yog Alt", "size": "500 g", "unit": ["46p per 100g"], "counted": true},
+    {"box": [515, 228, 705, 325], "price": 265, "member": 175, "name": "Alpro No Bits Strawberry", "unit": ["53p per 100g", "35p per 100g"], "counted": true},
+    {"box": [65, 240, 268, 345], "price": 230, "name": "Alpro Sugar Alternative", "unit": ["46p per 100g"], "counted": true},
+    {"box": [785, 222, 875, 315], "price": 225, "name": "C/Nut Collab Yog With Granola Clusters", "size": "135 g", "unit": ["£1.67 per 100g"], "counted": true}
+  ],
+  "tag_uk12344_0": [
+    {"box": [283, 220, 487, 297], "price": 125, "name": "Sainsbury's Sweetened Soya Drink", "size": "1 L", "unit": ["£1.25 per litre"], "counted": true},
+    {"box": [535, 212, 715, 288], "price": 125, "name": "Sainsbury's Sweetened Soya Drink", "size": "1 L", "unit": ["£1.25 per litre"], "counted": true}
+  ]
 }
