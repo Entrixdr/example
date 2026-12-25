@@ -377,6 +377,14 @@ class MapContentTest {
     }
 
     @Test
+    fun `until it is clear which way a trip goes, the words do not put the user at the dot`() {
+        // Ten metres on from the first shelf of the trip, which could be in any direction.
+        show(shaped().let { it.copy(shape = it.shape.copy(here = it.shape.here!!.copy(uncertaintyMetres = 10.0))) })
+        compose.onAllNodesWithText("The dot is about where you are", substring = true).assertCountEquals(0)
+        compose.onNodeWithText("You are in or near the circle.", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `tracking can be stopped wherever it says that it is going on`() {
         show(shapeWith(Tracking.RUNNING))
         for (shape in listOf(shapeWith(Tracking.RUNNING), shaped())) {

@@ -277,7 +277,7 @@ private fun PlanWords(ready: MapState.Ready, actions: MapActions) {
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
         Text(
             "A sketch from your footsteps. Things can be a few metres out." +
-                if (ready.shape.here != null) " The dot is about where you are." else "",
+                if (ready.shape.here != null) " You are in or near the circle." else "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
