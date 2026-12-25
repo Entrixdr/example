@@ -54,7 +54,7 @@ private fun ReceiptCamera(state: ReceiptState, model: ReceiptViewModel, goBack: 
         state = state,
         camera = CameraControls(
             torchIsOn = camera.torchIsOn,
-            setTorch = camera::setTorch.takeIf { camera.isReady },
+            setTorch = camera::setTorch.takeIf { camera.hasTorch },
             takePhoto = {
                 model.takingPhoto()
                 scope.launch {

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -84,8 +85,8 @@ class ReceiptContentTest {
     private fun report(check: ReceiptCheck, state: ReceiptState = ReceiptState(), dark: Boolean = false, fontScale: Float = 1f) =
         show(dark, fontScale) { ReceiptReport(state.copy(check = check), check, actions) { done += "back" } }
 
-    private fun aim(state: ReceiptState, fontScale: Float = 1f, hasFailed: Boolean = false) = show(fontScale = fontScale) {
-        ReceiptAim(state, CameraControls(false, {}, { done += "photo" }, hasFailed), { done += "back" }) { Box(Modifier.fillMaxSize().background(Color(0xFF6B655C))) }
+    private fun aim(state: ReceiptState, fontScale: Float = 1f, hasFailed: Boolean = false, hasTorch: Boolean = true) = show(fontScale = fontScale) {
+        ReceiptAim(state, CameraControls(false, if (hasTorch) { _ -> } else null, { done += "photo" }, hasFailed), { done += "back" }) { Box(Modifier.fillMaxSize().background(Color(0xFF6B655C))) }
     }
 
     private fun scrollTo(text: String) = compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true))
@@ -100,6 +101,12 @@ class ReceiptContentTest {
         shoot("aim")
         compose.onNodeWithText("Take photo").performClick()
         assertEquals(listOf("photo"), done)
+    }
+
+    @Test fun `a phone without a torch gets no button for one`() {
+        aim(ReceiptState(), hasTorch = false)
+        compose.onNodeWithContentDescription("Torch").assertDoesNotExist()
+        compose.onNodeWithText("Take photo").assertIsDisplayed()
     }
 
     @Test fun `the next photo starts where the last one ended`() {

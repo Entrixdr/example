@@ -66,7 +66,7 @@ private fun ShelfCamera(model: ShelfViewModel, nav: AisleNav) {
         actions = model,
         camera = CameraControls(
             torchIsOn = camera.torchIsOn,
-            setTorch = camera::setTorch.takeIf { camera.isReady },
+            setTorch = camera::setTorch.takeIf { camera.hasTorch },
             takePhoto = {
                 model.takingPhoto()
                 scope.launch {
