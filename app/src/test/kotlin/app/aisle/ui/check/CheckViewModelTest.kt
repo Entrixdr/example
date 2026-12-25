@@ -2,6 +2,7 @@ package app.aisle.ui.check
 
 import android.app.Application
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.aisle.core.OcrFrame
@@ -31,9 +32,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -63,6 +65,7 @@ class CheckViewModelTest {
     private val products = FakeProducts()
     private val settings = FakeSettings(milkAndNuts)
     private val watching = CoroutineScope(Dispatchers.Unconfined + Job())
+    private val models = mutableListOf<CheckViewModel>()
     private var now = 1_000L
 
     @Before
@@ -77,14 +80,18 @@ class CheckViewModelTest {
 
     @After
     fun tearDown() {
-        watching.cancel()
+        // Whatever still reads when the storage closes would fail, and be blamed on the next test.
+        runBlocking { for (scope in models.map { it.viewModelScope } + watching) scope.coroutineContext.job.cancelAndJoin() }
         db.close()
         Dispatchers.resetMain()
     }
 
     private fun open(barcode: String? = null, saved: SavedStateHandle = SavedStateHandle()) =
         CheckViewModel(barcode, products, compare, shopping, map, settings, saved, clock = { now }, uptime = { now })
-            .also { model -> watching.launch { model.state.collect {} } }
+            .also { model ->
+                models += model
+                watching.launch { model.state.collect {} }
+            }
 
     private inline fun <reified T : CheckView> CheckViewModel.await(crossinline what: (T) -> Boolean = { true }): T = runBlocking {
         try {

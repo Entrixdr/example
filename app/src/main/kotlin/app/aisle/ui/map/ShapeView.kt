@@ -154,7 +154,7 @@ private fun NotYet(plan: FloorPlan.NotYet, tracking: Tracking) = Page {
             else -> "${plan.trackedTrips} trips tracked so far. The shape takes about ${plan.moreTrips} more."
         },
     )
-    Words("It comes sooner when you scan a shelf in a few different parts of the shop on each trip.")
+    Words("It comes sooner when you keep the phone in your hand, and scan a shelf in a few different parts of the shop on each trip.")
     trackingInWords(tracking)?.let { Text(it, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
 }
 
