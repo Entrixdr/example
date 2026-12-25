@@ -2,9 +2,11 @@ package app.aisle.ui.check
 
 import android.Manifest
 import android.app.Application
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -44,6 +47,8 @@ import app.aisle.ui.check.Samples.porridge
 import app.aisle.ui.check.Samples.rated
 import app.aisle.ui.check.Samples.result
 import app.aisle.ui.check.Samples.sweets
+import app.aisle.ui.list.BetweenBars
+import app.aisle.ui.list.ON_ITS_SIDE
 import app.aisle.ui.list.PHONE
 import app.aisle.ui.theme.AisleTheme
 import org.junit.Assert.assertEquals
@@ -94,9 +99,9 @@ class CheckContentTest {
     @Before
     fun allowCamera() = shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.CAMERA)
 
-    private fun show(state: CheckState) {
+    private fun show(state: CheckState, modifier: Modifier = Modifier) {
         this.state = state
-        compose.setContent { AisleTheme(dark = false) { CheckContent(this.state, typed, camera, actions) } }
+        compose.setContent { AisleTheme(dark = false) { CheckContent(this.state, typed, camera, actions, modifier) } }
     }
 
     private fun show(view: CheckView, notice: CheckNotice? = null) = show(CheckState(view, notice = notice))
@@ -408,6 +413,40 @@ class CheckContentTest {
         tap("Least artificial")
         assertEquals(listOf("open 1", "remove 2", "sort LEAST_ARTIFICIAL"), heard)
         assertEverythingIsBigEnoughToHit()
+    }
+
+    /** Nothing of it is cut off by what lies around it. */
+    private fun assertWhole(what: SemanticsMatcher, useUnmergedTree: Boolean = false) =
+        compose.onNode(what, useUnmergedTree).run { assertEquals(getUnclippedBoundsInRoot(), getBoundsInRoot()) }
+
+    @Test
+    @Config(qualifiers = ON_ITS_SIDE)
+    fun `on its side the comparison shows a whole product between the bars, also under a heading`() {
+        show(CheckState(comparison()), BetweenBars)
+        assertWhole(hasText("Porridge oats") and hasClickAction())
+        for (button in listOf("Healthiest", "Least artificial", "Scan next")) assertWhole(hasText(button) and hasClickAction())
+        assertEverythingIsBigEnoughToHit()
+        state = CheckState(comparison().copy(suitable = emptyList()))
+        assertWhole(hasText("Wheaten bread") and hasClickAction())
+        tap("Least artificial")
+        tap("Scan next")
+        assertEquals(listOf("sort LEAST_ARTIFICIAL", "scan"), heard)
+    }
+
+    /** 360 by 640, less the status bar and the buttons at the side, which Android does not count in before 15. */
+    @Test
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    fun `on a small phone on its side the comparison shows a whole product`() {
+        show(CheckState(comparison()), Modifier.padding(bottom = 80.dp))
+        assertWhole(hasText("Porridge oats") and hasClickAction())
+        for (button in listOf("Healthiest", "Least artificial", "Scan next")) assertWhole(hasText(button) and hasClickAction())
+    }
+
+    @Test
+    @Config(qualifiers = "w592dp-h336dp-land-xhdpi")
+    fun `on a small phone on its side with its own buttons the headline of the result stays in view`() {
+        show(result(bare, listed = item("Wheaten bread")), Modifier.padding(bottom = 80.dp))
+        assertWhole(hasText("Can’t tell"), useUnmergedTree = true)
     }
 
     @Test

@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -25,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -40,14 +43,33 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
-/** A page with its buttons at the bottom, in reach of a thumb. Notices appear just above them. */
+/**
+ * A page with its buttons at the bottom, in reach of a thumb. Notices appear just above them. With [isAside] the buttons
+ * stand beside the page instead, which leaves it the whole height of a low window.
+ */
 @Composable
-internal fun Docked(notices: SnackbarHostState, dock: @Composable ColumnScope.() -> Unit, content: @Composable BoxScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+internal fun Docked(
+    notices: SnackbarHostState,
+    dock: @Composable ColumnScope.() -> Unit,
+    isAside: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val page: @Composable (Modifier) -> Unit = {
+        Box(it) {
             content()
             SnackbarHost(notices, Modifier.align(Alignment.BottomCenter))
         }
+    }
+    if (isAside) Row(Modifier.fillMaxSize().statusBarsPadding()) {
+        page(Modifier.weight(1f).fillMaxHeight())
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(
+            Modifier.width(280.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(12.dp),
+            Arrangement.spacedBy(8.dp, Alignment.Bottom),
+            content = dock,
+        )
+    } else Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        page(Modifier.weight(1f).fillMaxWidth())
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp), content = dock)

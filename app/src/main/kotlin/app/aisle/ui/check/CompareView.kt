@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.aisle.core.quality.RankBy
 import app.aisle.ui.components.MainButton
+import app.aisle.ui.components.isLowWindow
 
 @Composable
 internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, actions: CheckActions) {
@@ -44,6 +45,7 @@ internal fun CompareView(view: CheckView.Compare, notices: SnackbarHostState, ac
             if (view.size > 1) SortSwitch(view.by, actions.sortBy)
             MainButton(if (view.size == 0) "Scan a product" else "Scan next", actions.scanAnother, Modifier.fillMaxWidth())
         },
+        isAside = isLowWindow(),
     ) {
         LazyColumn(Modifier.fillMaxSize().semantics { paneTitle = "Compare" }, contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
@@ -96,6 +98,8 @@ private fun SortSwitch(by: RankBy, onChange: (RankBy) -> Unit) {
                 onClick = { onChange(choice) },
                 shape = SegmentedButtonDefaults.itemShape(i, RankBy.entries.size, MaterialTheme.shapes.medium),
                 modifier = Modifier.heightIn(min = 56.dp).fillMaxHeight(),
+                // Beside the page there is little width, and a word of large letters has to stay in one piece.
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                 icon = {},
             ) {
                 Text(
