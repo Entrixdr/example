@@ -381,7 +381,7 @@ internal class CheckViewModel(
 
     private suspend fun addAnother(listed: ListItem, where: String): CheckNotice {
         shopping.updateItem(listed.id, listed.name, listed.quantity + 1)
-        return CheckNotice.Added("${listed.quantity + 1} $where", UndoAdd.Quantity(listed))
+        return CheckNotice.Added("${listed.quantity + 1} $where", UndoAdd.OneLess(listed.id))
     }
 
     private fun change(facts: ProductFacts, change: suspend (ListItem?) -> CheckNotice) = write {
@@ -412,7 +412,9 @@ internal class CheckViewModel(
                 is CheckNotice.Added -> when (val undo = notice.undo) {
                     is UndoAdd.Remove -> shopping.removeItem(undo.itemId)
                     is UndoAdd.PutBack -> shopping.untick(undo.itemId)
-                    is UndoAdd.Quantity -> shopping.updateItem(undo.item.id, undo.item.name, undo.item.quantity)
+                    // The list may have changed since.
+                    is UndoAdd.OneLess -> shopping.activeTrip.first()?.items?.find { it.id == undo.itemId && it.quantity > 1 }
+                        ?.let { shopping.updateItem(it.id, it.name, it.quantity - 1) }
                 }
                 CheckNotice.NoShop, CheckNotice.NotSaved -> Unit
             }

@@ -74,8 +74,12 @@ fun ChoiceContent(choice: Choice, actions: ShelfActions, onSetUpShop: () -> Unit
         if (!choice.hasShop) {
             MainButton("Set up your shop", onSetUpShop, Modifier.fillMaxWidth())
         } else {
-            val asNew = target == null && choice.hasOptions
-            MainButton(if (asNew) "Add to trolley as new" else "Add to trolley", { actions.addToTrolley(target?.id) }, Modifier.fillMaxWidth(), !choice.isSaving)
+            val add = when {
+                choice.isOneMore -> "Add one more to the trolley"
+                target == null && choice.hasOptions -> "Add to trolley as new"
+                else -> "Add to trolley"
+            }
+            MainButton(add, { actions.addToTrolley(target?.id) }, Modifier.fillMaxWidth(), !choice.isSaving)
             SideButton(if (target != null) "Save the price only" else "Add to list for later", actions::addToList, Modifier.fillMaxWidth(), !choice.isSaving)
         }
     }
@@ -87,11 +91,16 @@ private val Choice.hasOptions get() = matches.likely.isNotEmpty() || matches.oth
 private fun Name(choice: Choice, actions: ShelfActions) {
     if (choice.isEditingName) {
         val focus = LocalFocusManager.current
+        val problem = when {
+            choice.nameIsMissing -> "Type a name first"
+            choice.nameIsTaken -> "This name is on your list already. Type another one."
+            else -> null
+        }
         OutlinedTextField(
             choice.name, actions::setName, Modifier.fillMaxWidth(),
             label = { Text("What is it?") },
-            isError = choice.nameIsMissing,
-            supportingText = if (choice.nameIsMissing) ({ Text("Type a name first", style = MaterialTheme.typography.bodySmall) }) else null,
+            isError = problem != null,
+            supportingText = problem?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),

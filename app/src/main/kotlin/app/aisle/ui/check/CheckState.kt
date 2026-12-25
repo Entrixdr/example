@@ -103,7 +103,7 @@ internal sealed interface CheckNotice {
 internal sealed interface UndoAdd {
     data class Remove(val itemId: Long) : UndoAdd
     data class PutBack(val itemId: Long) : UndoAdd
-    data class Quantity(val item: ListItem) : UndoAdd
+    data class OneLess(val itemId: Long) : UndoAdd
 }
 
 /** Everything the check screen can ask for. */

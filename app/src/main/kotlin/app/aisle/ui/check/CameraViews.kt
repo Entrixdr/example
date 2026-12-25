@@ -110,15 +110,22 @@ internal fun LabelView(view: CheckView.Label, camera: CheckCamera, notices: Snac
     Docked(
         notices,
         dock = {
-            Text(
-                when (view.problem) {
-                    null -> if (view.productName == null) "Get the whole list in, from the word “Ingredients” on." else "Ingredients of ${view.productName}"
-                    LabelProblem.NO_LIST -> "No ingredients list found. Get the word “Ingredients” in the frame, close enough to read."
-                    LabelProblem.NO_PICTURE -> "The camera could not take the picture. Try again."
-                },
-                Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            val text = when (view.problem) {
+                null -> when {
+                    view.productName != null -> "Ingredients of ${view.productName}"
+                    camera.hasFailed -> null
+                    else -> "Get the whole list in, from the word “Ingredients” on."
+                }
+                LabelProblem.NO_LIST -> "No ingredients list found. Get the word “Ingredients” in the frame, close enough to read."
+                LabelProblem.NO_PICTURE -> "The camera could not take the picture. Try again."
+            }
+            text?.let {
+                Text(
+                    it,
+                    Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
             if (isCameraOn) {
                 MainButton(
                     if (view.isReading) "Reading the label" else "Read the label",
@@ -136,7 +143,7 @@ internal fun LabelView(view: CheckView.Label, camera: CheckCamera, notices: Snac
             }
             Picture(
                 camera, LabelGuide,
-                hint = if (camera.hasFailed) "The camera could not be opened." else "Fill the frame with the ingredients list",
+                hint = if (camera.hasFailed) "The camera could not be opened. Read the ingredients on the packet yourself." else "Fill the frame with the ingredients list",
             )
         }
         CompositionLocalProvider(LocalContentColor provides OnShade) {

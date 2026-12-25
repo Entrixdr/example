@@ -263,7 +263,7 @@ private fun Advice(state: ShelfState, camera: CameraControls) = Column(
     verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     val (title, text) = if (camera.hasFailed) {
-        "The camera did not open" to "Close other apps that use it, then come back here."
+        "The camera did not open" to "Close other apps that use it. Then leave this page and open it again."
     } else when (state.help) {
         ShelfHelp.TRY_PHOTO -> "These labels are hard to read" to "Glass doors reflect the lights. Open the door or tilt the phone, or take a photo instead."
         ShelfHelp.PHOTO_FAILED -> "The photo did not work" to "Hold the phone still and try again."

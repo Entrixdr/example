@@ -153,8 +153,8 @@ release, tax calculation.
 - Member prices ("Member Price", "with Prime") are kept apart from the price anyone pays. They count
   toward ranking and totals only when the user has switched on "I have this store's card".
 - "Add to cart" fills in the price of the matching list item, raises the quantity of the same thing already in the cart
-  at the same price and offer, or adds a new one. The share of an offer and a price per kilo are not the price of one,
-  so that is left empty.
+  unless its price or offer is known to be another one, or adds a new one. The share of an offer and a price per kilo are
+  not the price of one, so that is left empty.
 - A shutter button reads one full-resolution photo for shelves the live view struggles with.
 
 ### Receipt check

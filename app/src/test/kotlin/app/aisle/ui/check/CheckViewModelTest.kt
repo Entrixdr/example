@@ -498,6 +498,22 @@ class CheckViewModelTest {
     }
 
     @Test
+    fun `undo takes back one, also when the quantity was changed on the list meanwhile`() {
+        runBlocking { shopping.addStore("Corner Shop") }
+        val model = open(BISCUITS)
+        model.await<CheckView.Result>()
+        model.addToTrolley()
+        model.await<CheckView.Result> { it.listed != null }
+        now += 2_000
+        model.addToTrolley()
+        model.await<CheckView.Result> { it.listed?.quantity == 2 }
+        val line = items().single()
+        runBlocking { shopping.updateItem(line.id, "Biscuits for work", 6) }
+        model.undo()
+        eventually("Biscuits for work" to 5) { items().single().let { it.name to it.quantity } }
+    }
+
+    @Test
     fun `adding to the list can be undone`() {
         runBlocking { shopping.addStore("Corner Shop") }
         val model = open(BISCUITS)

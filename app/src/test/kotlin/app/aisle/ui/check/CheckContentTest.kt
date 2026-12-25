@@ -152,6 +152,14 @@ class CheckContentTest {
     }
 
     @Test
+    fun `a camera that does not open does not ask for a picture of the label`() {
+        camera.hasFailed = true
+        show(CheckView.Label(null))
+        compose.onNodeWithText("The camera could not be opened. Read the ingredients on the packet yourself.").assertIsDisplayed()
+        compose.onNodeWithText("Get the whole list in", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `a barcode can be typed, and a wrong one is explained`() {
         show(CheckView.Scan(0, isTyping = true))
         compose.onNodeWithText("Check this product").assertIsNotEnabled()

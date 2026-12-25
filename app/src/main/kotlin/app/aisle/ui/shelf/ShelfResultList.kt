@@ -78,16 +78,17 @@ fun ShelfResultList(
         }
         if (results.notCompared.isNotEmpty()) {
             item(contentType = "heading") { GroupHeading("Can't compare") }
-            item { Remark("No pack size could be read on these tags.") }
+            val lacksPrice = results.notCompared.any { it.size != null && it.priceCents == null }
+            item { Remark(if (lacksPrice) "The pack size or the price without a card could not be read on these tags." else "No pack size could be read on these tags.") }
             rows(results.notCompared, onChoose)
         }
     }
 }
 
 private val Dimension.words get() = when (this) {
-    Dimension.WEIGHT -> "Sold by weight"
-    Dimension.VOLUME -> "Sold by volume"
-    Dimension.COUNT -> "Sold by the piece"
+    Dimension.WEIGHT -> "Compared by weight"
+    Dimension.VOLUME -> "Compared by volume"
+    Dimension.COUNT -> "Compared by the piece"
 }
 
 private fun LazyListScope.rows(rows: List<ShelfRow>, onChoose: (String) -> Unit) = itemsIndexed(rows, contentType = { _, _ -> "row" }) { i, row ->
